@@ -7,17 +7,17 @@ ulimit -c 0
 for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
     for target in generic generic_sd bpf supreme ttgo naws ht one_w bv5dj c3 old_c6 new_c6; do
         case "$target" in
-            generic) board="-DOWN_BOARD -DOLED" ;;
-            generic_sd) board="-DOWN_BOARD -DOLED -DSDCARD" ;;
-            bpf) board="-DT_BEAM_S3_BPF -DOLED" ;;
-            supreme) board="-DT_BEAM_S3_SUPREME -DOLED" ;;
-            ttgo) board="-DTTGO_T_Beam_V1_2 -DOLED" ;;
-            naws) board="-DNAWS4 -DRF2 -DPCF85063" ;;
-            ht) board="-DAPRS_LORA_HT -DOLED" ;;
-            one_w) board="-DT_BEAM_S3_1W -DOLED" ;;
-            bv5dj) board="-DBV5DJ_BOARD -DOLED" ;;
-            c3) board="-DOWN_BOARD -DOLED" ;;
-            old_c6|new_c6) board="-DESP32_C6_DEVKIT -DHT_CT62 -DOLED -DCONFIG_IDF_TARGET_ESP32C6=1" ;;
+            generic) board="-DOWN_BOARD -DFW_BOARD=own_board -DOLED" ;;
+            generic_sd) board="-DOWN_BOARD -DFW_BOARD=own_board -DOLED -DSDCARD" ;;
+            bpf) board="-DT_BEAM_S3_BPF -DFW_BOARD=t_beam_s3_bpf -DOLED" ;;
+            supreme) board="-DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme -DOLED" ;;
+            ttgo) board="-DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2 -DOLED" ;;
+            naws) board="-DNAWS4 -DFW_BOARD=naws4 -DRF2 -DPCF85063" ;;
+            ht) board="-DAPRS_LORA_HT -DFW_BOARD=aprs_lora_ht -DOLED" ;;
+            one_w) board="-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DOLED" ;;
+            bv5dj) board="-DBV5DJ_BOARD -DFW_BOARD=bv5dj -DOLED" ;;
+            c3) board="-DOWN_BOARD -DFW_BOARD=own_board -DOLED" ;;
+            old_c6|new_c6) board="-DESP32_C6_DEVKIT -DFW_BOARD=esp32_c6_devkit -DHT_CT62 -DOLED -DCONFIG_IDF_TARGET_ESP32C6=1" ;;
         esac
         case "$target" in
             c3) core="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=1 -DSOC_HP_I2C_NUM=1 -DTEST_CONTROLLERS=1" ;;

@@ -156,6 +156,9 @@ using PinMask = uint64_t;
 template <typename... Pins>
 constexpr PinMask pinMask(Pins... pins) { return ((pins < 0 ? 0 : PinMask{1} << pins) | ... | 0); }
 
+// What a new device of the board is set to beyond its parts, see config/board_defaults.cpp.
+enum class Preset : uint8_t { None, LoraTracker, Naws4, NoRadioBus };
+
 struct Profile {
     const char *name;
     const char *file = ""; // Of its firmware on the server of the author, if there is one.
@@ -199,6 +202,7 @@ struct Profile {
     PinMask notAnalog = 0; // Not for an analog input
     // The pins that the maker or a devkit leaves to the user. 0: nobody has told.
     PinMask header = 0;
+    Preset preset = Preset::None;
 
     constexpr bool hasRailFor(RailUse use) const
     {

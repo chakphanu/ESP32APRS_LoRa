@@ -12,15 +12,15 @@ for header in config sensor weather; do
 done
 python3 writers.py
 for uart in 2 3; do
-    "${CXX:-c++}" -std=c++17 -Os -DOWN_BOARD -I. -I"$tmp" -I"$json" -I../../include -I../../src -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS \
+    "${CXX:-c++}" -std=c++17 -Os -DOWN_BOARD -DFW_BOARD=own_board -I. -I"$tmp" -I"$json" -I../../include -I../../src -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS \
         ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp test.cpp -o "$tmp/test"
     "$tmp/test"
 done
-"${CXX:-c++}" -std=c++17 -Os -DOWN_BOARD -I. -I"$tmp" -I"$json" -I../../include -I../../src -I../../src/config -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
+"${CXX:-c++}" -std=c++17 -Os -DOWN_BOARD -DFW_BOARD=own_board -I. -I"$tmp" -I"$json" -I../../include -I../../src -I../../src/config -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
     ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp conversion.cpp -o "$tmp/conversion"
 "$tmp/conversion"
 # The battery of these two boards had another factor.
-for board in -DOWN_BOARD -DHELTEC_HTIT_TRACKER "-DBUOY -DHT_CT62"; do
+for board in "-DOWN_BOARD -DFW_BOARD=own_board" "-DHELTEC_HTIT_TRACKER -DFW_BOARD=heltec_tracker" "-DBUOY -DHT_CT62 -DFW_BOARD=ht_ct62"; do
     "${CXX:-c++}" -std=c++17 -Os $board -I. -I"$tmp" -I"$json" -I../../include -I../../src -DBOOT_PIN=0 -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
         old_rows.cpp ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp ../../src/sensors/rows.cpp \
         ../../src/weather/aprs.cpp ../../src/weather/json.cpp ../../src/weather/fields.cpp ../../src/weather/rain.cpp -o "$tmp/rows"

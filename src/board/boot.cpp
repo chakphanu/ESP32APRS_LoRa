@@ -71,7 +71,7 @@ void restoreRtcClock()
 
 void initBoardPins()
 {
-    if constexpr (FW_IS_BUOY) // Its LED is on the pin of the button.
+    if constexpr (fw::feature::buoy) // Its LED is on the pin of the button.
     {
         pinMode(BOOT_PIN, OUTPUT_OPEN_DRAIN);
         digitalWrite(BOOT_PIN, LOW);

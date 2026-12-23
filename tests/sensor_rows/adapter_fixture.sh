@@ -6,7 +6,7 @@ shift
 root=$(realpath ../..)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-"${CXX:-c++}" -std=c++17 -Os -D__XTENSA__ -DSOC_I2C_NUM=2 -DOWN_BOARD \
+"${CXX:-c++}" -std=c++17 -Os -D__XTENSA__ -DSOC_I2C_NUM=2 -DOWN_BOARD -DFW_BOARD=own_board \
     -DSENSOR_TEST_ADAPTER_CLOCK -DSENSOR_TEST_PULSE_LOCK \
     -I../sensor_inputs/mock -I../i2c_device/mock -I"$root/include" -pthread \
     -ffunction-sections -fdata-sections -Wl,--gc-sections \

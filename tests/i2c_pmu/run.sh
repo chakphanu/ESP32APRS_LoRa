@@ -5,7 +5,7 @@ source=$(realpath "${SOURCE_ROOT:-../..}")
 fixture=$PWD
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-flags="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=2 -DNAWS4"
+flags="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=2 -DNAWS4 -DFW_BOARD=naws4"
 "${CXX:-g++}" -std=c++17 -Os -Wall -Wextra -Werror $flags \
     -Imock -I../i2c_device/mock -I../i2c_owner/mock -I../power_lifecycle/mock -I"$source/include" \
     ../power_lifecycle/board_test.cpp mock_bus.cpp \

@@ -40,16 +40,13 @@ MORE = {
     "lora-tracker -DBUOY": "lora_tracker buoy BATTERY_ADC BUOY",
 }
 OWN = {
-    "-DOWN_BOARD": "own_board",
-    # The names that older envs of a user have.
-    "-DHT_CT62": "ht_ct62",
-    "-DTTGO_LORA32_V1": "ttgo_lora32_v1",
+    "-DFW_BOARD=own_board": "own_board",
 }
 FLAGS = ["HAS_AXP2101", "HAS_AXP152", "HAS_IP5306", "HAS_BATTERY_ADC", "HAS_FAN", "HAS_ENCODER", "HAS_PIXELS", "IS_BUOY"]
 PROGRAM = '#include "board/profile.h"\n' + "".join(
     f"#if FW_{flag}\nconst char *{flag} = fw::board::profile.name;\n#endif\n" for flag in FLAGS) + """
 static_assert(fw::board::profile.name[0] != 0);
-static_assert(!FW_IS_BUOY || fw::board::profile.file[0] == 0);
+static_assert(!fw::feature::buoy || fw::board::profile.file[0] == 0);
 """
 
 
@@ -103,7 +100,7 @@ def main():
     assert used == files, f"profiles that no build selects: {files - used}"
     # Whoever builds for another board has to read where a profile goes.
     unknown = compile_with(["-DSOME_OTHER_BOARD"], "-fsyntax-only", tmp / "profile.cpp")
-    assert unknown.returncode != 0 and "include/board/profiles" in unknown.stderr and "-DOWN_BOARD" in unknown.stderr
+    assert unknown.returncode != 0 and "include/board/profiles" in unknown.stderr and "-DFW_BOARD=own_board" in unknown.stderr
     print(f"The profiles of {len(envs)} envs passed")
 
 

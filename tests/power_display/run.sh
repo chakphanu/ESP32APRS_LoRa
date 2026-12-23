@@ -12,7 +12,7 @@ run() {
     for file in panel.cpp "$root"/src/display/boot.cpp "$root"/src/display/runtime.cpp "$root"/src/display/panel_state.cpp \
         "$root"/src/display/driver.cpp "$root"/src/display/warning.cpp; do
         object=$tmp/$(basename "$file" .cpp).o
-        "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -Wno-unused-parameter $1 -DT_BEAM_S3_SUPREME -include names.h -I. \
+        "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -Wno-unused-parameter $1 -DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme -include names.h -I. \
             -I../i2c_display/mock -I"$root/include" -I"$root/src" -c "$file" -o "$object"
         objects="$objects $object"
     done
@@ -28,7 +28,7 @@ run() {
     done
 }
 oled="-DOLED -DSSD1306"
-run "$oled" -DT_BEAM_S3_SUPREME cut_a cut_b cut_c button rail_a rail_b
-run -DST7735_160x80 -DT_BEAM_S3_SUPREME cut_a cut_b cut_c button rail_a rail_b # No board has both.
-run "$oled" -DHELTEC_V3_GPS pin36
-run -DST7735_160x80 -DHELTEC_HTIT_TRACKER pin3
+run "$oled" -DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme cut_a cut_b cut_c button rail_a rail_b
+run -DST7735_160x80 -DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme cut_a cut_b cut_c button rail_a rail_b # No board has both.
+run "$oled" -DHELTEC_V3_GPS -DFW_BOARD=heltec_v3 pin36
+run -DST7735_160x80 -DHELTEC_HTIT_TRACKER -DFW_BOARD=heltec_tracker pin3

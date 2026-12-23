@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 cp ../../include/config.h ../../include/sensor.h "$tmp/"
 touch "$tmp/main.h"
 # A PA with a known curve, none, and two radios of which nobody knows it.
-for board in -DT_BEAM_S3_1W -DTTGO_T_Beam_V1_2 "-DNAWS4 -DRF2"; do
+for board in "-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w" "-DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2" "-DNAWS4 -DFW_BOARD=naws4 -DRF2"; do
     "${CXX:-c++}" -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
         -DBOARD_HAS_PSRAM $board -DPPPOS -DMQTT -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DVERSION='"0.9"' -DVERSION_BUILD='"e"' \
         -Imock -I../config_save/adapter -I"$tmp" -I../../include -I../../src -I../../src/web -I../../lib/LibAPRS_LoRa \

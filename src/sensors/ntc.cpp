@@ -9,9 +9,9 @@ double getTempNTC(double Vout)
     constexpr double nominalTemperature = 298.15;
     // Every NTC is taken for one like that of the fan, an NCP18XH103F03RB (10k, B25/50 = 3380 K)
     // on the low side.
-    const double resistance = FW_HAS_FAN ? seriesResistor * (3300 - Vout) / Vout
+    const double resistance = fw::board::hasFan ? seriesResistor * (3300 - Vout) / Vout
                                          : seriesResistor * Vout / (3300 - Vout);
-    constexpr double beta = FW_HAS_FAN ? 3380.0 : 3950.0;
+    constexpr double beta = fw::board::hasFan ? 3380.0 : 3950.0;
     // Simplified Steinhart equation, using the thermistor's B parameter.
     const double kelvin = 1 / (1 / nominalTemperature + std::log(resistance / nominalResistance) / beta);
     return kelvin - 273.15F;

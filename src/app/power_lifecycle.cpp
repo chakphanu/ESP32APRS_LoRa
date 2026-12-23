@@ -177,7 +177,7 @@ bool tasksMissing()
 bool lowBatteryCut()
 {
     // The battery service of a buoy may cut power independently of this coordinator.
-    return FW_IS_BUOY && !pwr_status && fw::board::batterySnapshot().voltage < 3.3F;
+    return fw::feature::buoy && !pwr_status && fw::board::batterySnapshot().voltage < 3.3F;
 }
 
 void startMissingTasks()

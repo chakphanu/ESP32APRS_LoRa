@@ -21,13 +21,13 @@ highest()
         ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp limit.cpp -o "$tmp/limit"
     "$tmp/limit"
 }
-highest 12 RF_SX1278 -DT_BEAM_S3_BPF
-highest 12 RF_SX1262 -DT_BEAM_S3_BPF
-highest 22 RF_SX1262 -DT_BEAM_S3_1W
-highest 20 RF_SX1278 -DTTGO_T_Beam_V1_2
-highest 22 RF_SX1262 -DHELTEC_V3_GPS
+highest 12 RF_SX1278 -DT_BEAM_S3_BPF -DFW_BOARD=t_beam_s3_bpf
+highest 12 RF_SX1262 -DT_BEAM_S3_BPF -DFW_BOARD=t_beam_s3_bpf
+highest 22 RF_SX1262 -DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w
+highest 20 RF_SX1278 -DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2
+highest 22 RF_SX1262 -DHELTEC_V3_GPS -DFW_BOARD=heltec_v3
 
-for board in -DT_BEAM_S3_1W -DT_BEAM_S3_BPF -DAPRS_LORA_HT -DESP32_DIY_LoRa_GPS -DTTGO_T_Beam_V1_2; do
+for board in "-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w" "-DT_BEAM_S3_BPF -DFW_BOARD=t_beam_s3_bpf" "-DAPRS_LORA_HT -DFW_BOARD=aprs_lora_ht" "-DESP32_DIY_LoRa_GPS -DFW_BOARD=esp32_diy_lora_gps" "-DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2"; do
     "${CXX:-c++}" -std=c++17 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined $board -I../../include -I../../src \
         ../../src/display/power_text.cpp output.cpp -o "$tmp/output"
     "$tmp/output"

@@ -13,7 +13,7 @@ for source in ../../src/aprs/parse_*.cpp; do
         -c "$source" -o "$tmp/$(basename "$source" .cpp).o"
 done
 for size in "20 -DRF2" 30; do
-    "${CXX:-c++}" -std=gnu++17 -g -O1 -DOWN_BOARD -Wall -Wextra -Werror -Wno-format-truncation -ftrivial-auto-var-init=pattern -fsanitize=address,undefined \
+    "${CXX:-c++}" -std=gnu++17 -g -O1 -DOWN_BOARD -DFW_BOARD=own_board -Wall -Wextra -Werror -Wno-format-truncation -ftrivial-auto-var-init=pattern -fsanitize=address,undefined \
         -pthread -funsigned-char -DTLMLISTSIZE=5 -DPKGLISTSIZE=$size -Imock \
         -I../packet_history -I../ax25/host -I../realtime -I../../include -I../../src/aprs -I../../src/web -I"$lib" \
         test.cpp ../../src/web/api_stations.cpp ../../src/web/stations.cpp ../../src/aprs/history.cpp ../../src/aprs/packet_type.cpp \

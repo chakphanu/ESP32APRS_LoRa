@@ -42,12 +42,12 @@ for path in sorted([*own, *(path for path in (root / "tests").iterdir() if path.
         bad_names += 1
 
 # A board is known by its profile. The other choices for a new device may ask for its name.
-profile = (root / "include/board/profile.h").read_text(encoding="utf-8")
-board_names = set(re.findall(r"^#(?:el)?if defined\((\w+)\)|^#ifdef (\w+)", profile, re.M))
-board_names = {a or b for a, b in board_names}
-assert {"BUOY", "OWN_BOARD", "T_BEAM_S3_1W"} <= board_names
-board_condition = re.compile(r"^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b.*\b(?:" + "|".join(sorted(board_names)) + r")\b")
-may_name_boards = {"include/board/profile.h", "src/config/board_defaults.cpp"}
+# The macro of a board has the name of its header, with more or less capitals.
+board_names = {path.stem for path in (root / "include/board/profiles").glob("*.h")}
+board_names |= {"bv5dj_board", "heltec_v3_gps", "heltec_htit_tracker"}
+assert {"buoy", "own_board", "t_beam_s3_1w"} <= board_names
+board_condition = re.compile(r"^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b.*\b(?:" + "|".join(sorted(board_names)) + r")\b", re.I)
+may_name_boards = {"include/board/profile.h", "include/core/features.h", "src/config/board_defaults.cpp"}
 board_conditions = 0
 
 inc_files = implementation_includes = stale_references = sdk_names = 0
@@ -89,7 +89,7 @@ for path in sorted((root / "tests").rglob("*")):
 
 # A feature of platformio.ini whose conditions have left the function bodies. What remains
 # are declarations, tables, includes and whole definitions; the number must not grow.
-feature_limits = {"MQTT": 8, "LOG_FILE": 11, "PPPOS": 8, "BLUETOOTH": 6, "RF2": 13, "SDCARD": 11, "NO_WIREGUARD": 2, "FW_HAS_FAN": 4, "FW_HAS_DISPLAY": 19, "OLED": 35, "ST7735_160x80": 17, "SSD1306_72x40": 15, "FW_HAS_AXP2101": 20, "FW_HAS_AXP152": 16, "FW_HAS_IP5306": 7, "PCF85063": 5, "STRIP_PIN": 4, "FW_HAS_ENCODER": 3, "BOARD_HAS_PSRAM": 2, "FW_IS_BUOY": 13}
+feature_limits = {"MQTT": 8, "LOG_FILE": 11, "PPPOS": 8, "BLUETOOTH": 6, "RF2": 13, "SDCARD": 11, "NO_WIREGUARD": 2, "FW_HAS_FAN": 3, "FW_HAS_DISPLAY": 19, "OLED": 35, "ST7735_160x80": 17, "SSD1306_72x40": 15, "FW_HAS_AXP2101": 20, "FW_HAS_AXP152": 15, "FW_HAS_IP5306": 7, "PCF85063": 5, "STRIP_PIN": 4, "FW_HAS_ENCODER": 2, "BOARD_HAS_PSRAM": 2, "FW_IS_BUOY": 11}
 feature_conditions = 0
 for feature, limit in feature_limits.items():
     condition = re.compile(rf'^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b.*\b{feature}\b', re.MULTILINE)

@@ -10,7 +10,7 @@ cp ../../include/config.h ../../include/sensor.h "$tmp/"
 flags="-std=gnu++17 -O1 -g -fsanitize=address,undefined -DESP32 -DRF2 -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS -DMQTT -DLOG_FILE -DST7735_160x80
     -I$tmp -Imock -I../web_server/mock -I$library -isystem $json -I../../include -I../../src -I../../src/web"
 # A board with wired pins.
-board=-DTTGO_T_Beam_V1_2
+board=-DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2
 for source in WebServer WebRequest WebResponses WebHandlers; do
     "${CXX:-c++}" $flags $board -w -c "$library/$source.cpp" -o "$tmp/$source.o" &
 done
@@ -41,7 +41,7 @@ PY
 "$tmp/test" > "$tmp/answers"
 "$tmp/test" limits > "$tmp/limits.now"
 python3 limits.py "$tmp/limits.now"
-for board in -DOWN_BOARD "-DOWN_BOARD -DOLED" "-DOLED -DAPRS_LORA_HT"; do
+for board in "-DOWN_BOARD -DFW_BOARD=own_board" "-DOWN_BOARD -DFW_BOARD=own_board -DOLED" "-DOLED -DAPRS_LORA_HT -DFW_BOARD=aprs_lora_ht"; do
     "${CXX:-c++}" $flags $board -Wall -Wextra -Werror used.cpp ../../src/web/used_anyway.cpp ../../src/config/serial_settings.cpp -o "$tmp/used"
     "$tmp/used"
 done

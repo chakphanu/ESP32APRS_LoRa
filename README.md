@@ -75,21 +75,20 @@ See the [firmware architecture and module ownership guide (Thai)](doc/firmware-a
 
 ## Building for another board
 
-An environment in `platformio.ini` names its board with a flag such as `-DHT_CT62`,
-and `include/board/profile.h` selects the profile of that board in
-`include/board/profiles`. The profile has its name, the pins that the maker has wired,
-the radio chip and the parts that need code of their own (`FW_HAS_...`). No other file asks
-for the name of a board, except `src/config/board_defaults.cpp` for choices that are not
-hardware; `tests/domain_layout` checks it. For a board that is not in the list, choose one of these ways:
+An environment in `platformio.ini` names its board with `-DFW_BOARD=<name>`, such as
+`-DFW_BOARD=ht_ct62`, and the firmware takes the profile `include/board/profiles/<name>.h`.
+The profile has its name, the pins that the maker has wired, the radio chip and the parts that
+need code of their own (`FW_HAS_...`). No file asks for the name of a board;
+`tests/domain_layout` checks it. For a board that is not in the list, choose one of these ways:
 
-- Add `-DOWN_BOARD` to the `build_flags` of your environment. Nothing is known about the
-  board then, the radio starts off, and you set the pins on the web page.
-- Copy the profile that is closest to `include/board/profiles/<your_board>.h`, change it,
-  add two lines for it to `include/board/profile.h`, and use its flag in your environment.
-  To add the board for everybody, also add it to the lists in `tests/board_profile/test.py`
-  and `tests/radio_drive/boards.py`.
+- Add `-DFW_BOARD=own_board` to the `build_flags` of your environment. Nothing is known about
+  the board then, the radio starts off, and you set the pins on the web page.
+- Copy the profile that is closest to `include/board/profiles/<your_board>.h`, change it, and
+  use `-DFW_BOARD=<your_board>` in your environment. To add the board for everybody, also add
+  it to the lists in `tests/board_profile/test.py` and `tests/radio_drive/boards.py`.
 
-An environment of your own that has one of the names in `profile.h` builds as before.
+An environment of your own with a flag such as `-DHT_CT62` from an older version must now use
+`-DFW_BOARD=ht_ct62`; the build stops with a message until it does.
 
 ## KISS frame format
 

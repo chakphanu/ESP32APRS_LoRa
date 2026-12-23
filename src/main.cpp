@@ -409,7 +409,7 @@ void setup()
     // Without one it is core 0, where taskAPRS attaches the radio's, although a
     // pulse sensor of taskSensor on core 1 could attach first.
     startEncoder();
-    if (!FW_HAS_ENCODER)
+    if (!fw::board::hasEncoder)
         fw::board::installGpioIsrService(0);
 
     startBootTasks();

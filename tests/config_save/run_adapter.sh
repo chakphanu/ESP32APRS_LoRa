@@ -56,7 +56,7 @@ assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTa
 # The coordinator's Pause ownership and rollback are exercised dynamically
 # by tests/power_lifecycle/run.sh.
 PY
-"${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -DBUOY -DHT_CT62 -I../adc_battery/mock -iquote mock -I../../include \
+"${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -DBUOY -DHT_CT62 -DFW_BOARD=ht_ct62 -I../adc_battery/mock -iquote mock -I../../include \
     -I../power_lifecycle/mock buoy_test.cpp ../../src/board/battery.cpp ../../src/board/battery_voltage.cpp ../../src/board/battery_state.cpp -o "$tmp/buoy"
 "$tmp/buoy"
 for uart in 2 3; do
@@ -65,7 +65,7 @@ for uart in 2 3; do
         psram="-DBOARD_HAS_PSRAM"
     fi
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread -Iadapter -I"$tmp" -I../../include -I../../src/config \
-        -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS -DOWN_BOARD $psram \
+        -DSOC_UART_NUM=$uart -DSOC_I2C_NUM=2 -DPPPOS -DOWN_BOARD -DFW_BOARD=own_board $psram \
         ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp adapter/test.cpp -o "$tmp/test"
     for mode in success fallback no_slot no_mutex no_completion converted converted_unsaved factory_button kept_file; do
         timeout 10s "$tmp/test" "$mode"

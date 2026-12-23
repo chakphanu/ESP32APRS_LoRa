@@ -14,6 +14,7 @@ inline constexpr Profile ownProfile = {
     .i2c = {21, 20, false},
     .power = {2, false},
     .display = false,
+    .preset = Preset::LoraTracker,
 };
 
 } // namespace fw::board

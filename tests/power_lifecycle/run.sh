@@ -33,13 +33,13 @@ for readiness in online gpio incomplete busy; do
 done
 for board in supreme v1_2 bpf one_watt c3 buoy naws; do
     case "$board" in
-        supreme) flags="-D__XTENSA__ -DT_BEAM_S3_SUPREME -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
-        v1_2) flags="-D__XTENSA__ -DTTGO_T_Beam_V1_2 -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
-        bpf) flags="-D__XTENSA__ -DT_BEAM_S3_BPF -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
-        one_watt) flags="-D__XTENSA__ -DT_BEAM_S3_1W -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
-        c3) flags="-U__XTENSA__ -DOWN_BOARD" ;;
-        buoy) flags="-U__XTENSA__ -DBUOY -DHT_CT62" ;;
-        naws) flags="-D__XTENSA__ -DNAWS4 -DPOWER_LIFECYCLE_APP_TEST -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
+        supreme) flags="-D__XTENSA__ -DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
+        v1_2) flags="-D__XTENSA__ -DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2 -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
+        bpf) flags="-D__XTENSA__ -DT_BEAM_S3_BPF -DFW_BOARD=t_beam_s3_bpf -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
+        one_watt) flags="-D__XTENSA__ -DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
+        c3) flags="-U__XTENSA__ -DOWN_BOARD -DFW_BOARD=own_board" ;;
+        buoy) flags="-U__XTENSA__ -DBUOY -DHT_CT62 -DFW_BOARD=ht_ct62" ;;
+        naws) flags="-D__XTENSA__ -DNAWS4 -DFW_BOARD=naws4 -DPOWER_LIFECYCLE_APP_TEST -DSOC_PM_SUPPORT_RTC_SLOW_MEM_PD=1" ;;
     esac
     echo "BOARD $board"
     "${CXX:-c++}" -std=c++17 -Os -pthread -Wall -Wextra -Werror $flags $fsm_flags \
@@ -67,7 +67,7 @@ for board in supreme v1_2 bpf one_watt c3 buoy naws; do
         fi
     done
 done
-for flags in "-D__XTENSA__ -DT_BEAM_S3_1W" "-U__XTENSA__ -DOWN_BOARD" "-D__XTENSA__ -DHELTEC_V3_GPS" "-D__XTENSA__ -DHELTEC_HTIT_TRACKER"; do
+for flags in "-D__XTENSA__ -DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w" "-U__XTENSA__ -DOWN_BOARD -DFW_BOARD=own_board" "-D__XTENSA__ -DHELTEC_V3_GPS -DFW_BOARD=heltec_v3" "-D__XTENSA__ -DHELTEC_HTIT_TRACKER -DFW_BOARD=heltec_tracker"; do
     "${CXX:-c++}" -std=c++17 -Os -pthread -Wall -Wextra -Werror $flags -DPOWER_TEST_LOG \
         -Imock -I"$source/include" -I"$source/src" \
         "$source/src/board/power.cpp" board_test.cpp -o "$tmp/board"

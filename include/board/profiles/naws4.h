@@ -23,6 +23,7 @@ inline constexpr Profile ownProfile = {
     .sd = {18, 48},
     .pmuReset = 3,
     .cpuMhz = 160,
+    .preset = Preset::Naws4,
 };
 
 } // namespace fw::board

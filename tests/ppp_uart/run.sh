@@ -12,11 +12,11 @@ for version in old new; do
     if [ "$version" = old ]; then
         core=$old_core
         ppp=../../lib_extra/PPP/src
-        flags=-DOWN_BOARD
+        flags=-DOWN_BOARD -DFW_BOARD=own_board
     else
         core=$new_core
         ppp="$new_core/../../libraries/PPP/src"
-        flags="-DNAWS4 -DMOCK_NEW_PPP"
+        flags="-DNAWS4 -DFW_BOARD=naws4 -DMOCK_NEW_PPP"
     fi
     cp "$core"/WString.cpp "$core"/WString.h "$core"/stdlib_noniso.h "$core"/stdlib_noniso.c \
        "$core"/Stream.cpp "$core"/Stream.h "$core"/Print.cpp "$core"/Print.h "$core"/Printable.h "$tmp/"

@@ -55,4 +55,11 @@ inline constexpr bool psram = true;
 inline constexpr bool psram = false;
 #endif
 
+// A buoy: another use of one of the boards, see board/profiles/buoy.h.
+#ifdef BUOY
+inline constexpr bool buoy = true;
+#else
+inline constexpr bool buoy = false;
+#endif
+
 } // namespace fw::feature

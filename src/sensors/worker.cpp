@@ -341,7 +341,7 @@ void taskSensor(void *pvParameters)
             if (parkAtBoundary() || !pwr_status)
                 continue;
             setupFixedSensors();
-            if (FW_HAS_FAN && parkAtBoundary())
+            if (fw::board::hasFan && parkAtBoundary())
                 continue; // With a fan, a park request is taken here too.
             workerCore.fixedSetupComplete(millis());
         }
@@ -359,7 +359,7 @@ void taskSensor(void *pvParameters)
             }
         }
 
-        if constexpr (FW_HAS_FAN)
+        if constexpr (fw::board::hasFan)
         {
             fanTask(); // Temperature controlled cooling fan (1 Hz).
             if (parkAtBoundary())

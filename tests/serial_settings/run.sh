@@ -61,7 +61,7 @@ PY
 # Compile the actual board defaults with just the hardware service stubs.
 "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -pthread \
     -I../config_save/adapter -I"$tmp" -I../../include -I../../src \
-    -DNAWS4 -DPPPOS -DRF2 -DMQTT -DCORE_DEBUG_LEVEL=4 -DARDUINO_USB_CDC_ON_BOOT=0 \
+    -DNAWS4 -DFW_BOARD=naws4 -DPPPOS -DRF2 -DMQTT -DCORE_DEBUG_LEVEL=4 -DARDUINO_USB_CDC_ON_BOOT=0 \
     -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 \
     ../../src/config/defaults.cpp ../../src/config/board_defaults.cpp ../../src/config/serial_settings.cpp boot.cpp -o "$tmp/boot"
 "$tmp/boot"

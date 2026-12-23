@@ -15,6 +15,7 @@ inline constexpr Profile ownProfile = {
     .pullUps = pinMask(27, 32, 34, 35, 25, 26),
     .low = pinMask(13),
     .notAnalog = pinMask(13), // Also in a build without the SD card
+    .preset = Preset::NoRadioBus,
 };
 
 } // namespace fw::board

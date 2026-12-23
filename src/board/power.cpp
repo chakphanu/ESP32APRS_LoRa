@@ -489,7 +489,7 @@ namespace {
 
 void powerOffFan()
 {
-    if constexpr (FW_HAS_FAN)
+    if constexpr (fw::board::hasFan)
         fanStop(); // external cooling fan off while the system sleeps
 }
 

@@ -8,7 +8,7 @@ ulimit -c 0
 failed=0
 for board in T_BEAM_S3_1W HELTEC_HTIT_TRACKER HELTEC_V3_GPS APRS_LORA_HT BUOY; do
     case "$board" in
-        BUOY) only=full_battery; arch="-DCONFIG_IDF_TARGET_ESP32C3 -DSOC_I2C_NUM=1 -DHT_CT62" ;;
+        BUOY) only=full_battery; arch="-DCONFIG_IDF_TARGET_ESP32C3 -DSOC_I2C_NUM=1 -DHT_CT62 -DFW_BOARD=ht_ct62" ;;
         *) only=; arch="-D__XTENSA__ -DSOC_I2C_NUM=2" ;;
     esac
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror $arch -D"$board" \

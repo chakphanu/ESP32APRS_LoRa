@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 library=../../lib/RadioLib/src
-flags="-std=gnu++17 -O1 -g -DARDUINO=10819 -DESP32 -DOWN_BOARD -Imock -isystem $library -I../../include"
+flags="-std=gnu++17 -O1 -g -DARDUINO=10819 -DESP32 -DOWN_BOARD -DFW_BOARD=own_board -Imock -isystem $library -I../../include"
 for source in Module ArduinoHal Hal protocols/PhysicalLayer/PhysicalLayer utils/CRC utils/Cryptography utils/FEC \
     modules/SX126x/SX126x modules/SX126x/SX1262 modules/SX126x/SX1268 \
     modules/SX127x/SX127x modules/SX127x/SX1272 modules/SX127x/SX1273 modules/SX127x/SX1276 modules/SX127x/SX1278 \

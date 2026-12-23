@@ -7,11 +7,11 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
     for std in c++17 c++20; do
         for target in legacy_2 hp_3 legacy_lp new_lp onew; do
             case "$target" in
-                legacy_2) traits="-DSOC_UART_NUM=2 -DSOC_UART_HP_NUM=2 -DESP_ARDUINO_VERSION=30103 -DOWN_BOARD" ;;
-                hp_3) traits="-DSOC_UART_NUM=3 -DSOC_UART_HP_NUM=3 -DESP_ARDUINO_VERSION=30306 -DAPRS_LORA_HT" ;;
-                legacy_lp) traits="-DSOC_UART_NUM=3 -DSOC_UART_HP_NUM=2 -DESP_ARDUINO_VERSION=30103 -DOWN_BOARD" ;;
-                new_lp) traits="-DSOC_UART_NUM=3 -DSOC_UART_HP_NUM=2 -DESP_ARDUINO_VERSION=30306 -DSOC_UART_LP_NUM=1 -DOWN_BOARD" ;;
-                onew) traits="-DSOC_UART_NUM=3 -DSOC_UART_HP_NUM=3 -DESP_ARDUINO_VERSION=30306 -DT_BEAM_S3_1W" ;;
+                legacy_2) traits="-DSOC_UART_NUM=2 -DSOC_UART_HP_NUM=2 -DESP_ARDUINO_VERSION=30103 -DOWN_BOARD -DFW_BOARD=own_board" ;;
+                hp_3) traits="-DSOC_UART_NUM=3 -DSOC_UART_HP_NUM=3 -DESP_ARDUINO_VERSION=30306 -DAPRS_LORA_HT -DFW_BOARD=aprs_lora_ht" ;;
+                legacy_lp) traits="-DSOC_UART_NUM=3 -DSOC_UART_HP_NUM=2 -DESP_ARDUINO_VERSION=30103 -DOWN_BOARD -DFW_BOARD=own_board" ;;
+                new_lp) traits="-DSOC_UART_NUM=3 -DSOC_UART_HP_NUM=2 -DESP_ARDUINO_VERSION=30306 -DSOC_UART_LP_NUM=1 -DOWN_BOARD -DFW_BOARD=own_board" ;;
+                onew) traits="-DSOC_UART_NUM=3 -DSOC_UART_HP_NUM=3 -DESP_ARDUINO_VERSION=30306 -DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w" ;;
             esac
             for mode in 0 1; do
                 for cdc in 0 1; do

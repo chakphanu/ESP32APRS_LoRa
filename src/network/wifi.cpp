@@ -63,7 +63,7 @@ static unsigned long wifiForceAPTimeout = 0;
 
 uint8_t wifiModeEffective()
 {
-    constexpr bool alwaysAP = FW_IS_BUOY; // The only way into a buoy.
+    constexpr bool alwaysAP = fw::feature::buoy; // The only way into a buoy.
     return alwaysAP || wifiForceAP ? (config.wifi_mode | WIFI_AP_FIX) : config.wifi_mode;
 }
 
