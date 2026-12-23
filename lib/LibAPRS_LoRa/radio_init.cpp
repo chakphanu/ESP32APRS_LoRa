@@ -312,20 +312,14 @@ bool APRS_txUnderWay(uint8_t channel)
 {
     if (APRS_radioStatus(channel).state == fw::radio::LinkState::Failed)
         return false;
-#ifdef RF2
-    if (channel == 2)
+    if (channel == 2 && radioCount > 1)
         return APRS_rf2TxBusy();
-#endif
     return ax25_stateTx;
 }
 
 fw::radio::RadioStatus APRS_radioStatus(uint8_t channel)
 {
-    if (channel == 1)
-        return rf1Port.link.status();
-#ifdef RF2
-    if (channel == 2)
-        return rf2Port.link.status();
-#endif
+    if (channel >= 1 && channel <= radioCount)
+        return radioPorts[channel - 1]->link.status();
     return {};
 }

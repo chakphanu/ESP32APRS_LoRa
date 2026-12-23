@@ -85,6 +85,8 @@ bool APRS_init(Configuration *cfg);
 bool APRS_init2(Configuration *cfg);
 void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length, uint32_t queuedMs = millis());
 bool APRS_rf2TxBusy(void);
+#else
+inline bool APRS_rf2TxBusy(void) { return false; }
 #endif
 // A frame of radio 1 or 2 is on its way, so its settings must stay. That is not so for
 // a frame that waits for the next setup of a Failed radio.

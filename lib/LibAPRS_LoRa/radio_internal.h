@@ -150,4 +150,19 @@ bool pollRf2();
 RestAnswer rf2MayRest(bool &frameWaits); // Both locks are held.
 void dropRf2Frame();
 bool tx2Enqueue(uint8_t *data, size_t len, uint32_t queuedMs); // Any task, no lock needed.
+inline bool rf2Enabled() { return rf2Format.load().enabled; }
+
+// The radios of this build, RF1 first, for what every radio gets alike.
+constexpr const RadioPort *radioPorts[] = {&rf1Port, &rf2Port};
+#else
+// Without the second radio: it is never on air, has no frame and lets the other one rest.
+constexpr bool rf2TxActive = false;
+inline bool rf2Enabled() { return false; }
+inline void captureRf2Settings(const Configuration &) {}
+inline bool pollRf2() { return false; }
+inline RestAnswer rf2MayRest(bool &) { return RestAnswer::Resting; }
+inline void dropRf2Frame() {}
+
+constexpr const RadioPort *radioPorts[] = {&rf1Port};
 #endif
+constexpr uint8_t radioCount = sizeof(radioPorts) / sizeof(radioPorts[0]);

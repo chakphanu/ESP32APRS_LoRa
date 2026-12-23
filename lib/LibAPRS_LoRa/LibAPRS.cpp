@@ -29,9 +29,7 @@ static uint32_t settingsSeen = UINT32_MAX; // No generation seen yet: the first 
 static void captureSettings(const Configuration &c)
 {
     captureRf1Settings(c);
-#ifdef RF2
     captureRf2Settings(c);
-#endif
 }
 
 // Radio::Radio()
@@ -93,7 +91,6 @@ RadioRestoreGuard::RadioRestoreGuard()
     if (!radioMutex || xSemaphoreTakeRecursive(radioMutex, 0) != pdTRUE)
         return;
 
-#ifdef RF2
     // RF2 can stay on air after APRS_poll releases radioMutex, even when
     // the live enable setting changes. Only the active handoff matters.
     if (rf2TxActive)
@@ -101,7 +98,6 @@ RadioRestoreGuard::RadioRestoreGuard()
         xSemaphoreGiveRecursive(radioMutex);
         return;
     }
-#endif
 
     // Match APRS_init's acquisition order without waiting on a FIFO worker.
     if (!fifoMutex || xSemaphoreTakeRecursive(fifoMutex, 0) != pdTRUE)
@@ -128,11 +124,7 @@ bool APRS_radioResting() { return restLevel != RadioRest::None; }
 bool APRS_radioInUse()
 {
     const auto runs = [](uint8_t channel) { return APRS_radioStatus(channel).state != fw::radio::LinkState::Off; };
-#ifdef RF2
-    if (rf2Format.load().enabled || runs(2))
-        return true;
-#endif
-    return rf1Format.load().enabled || runs(1);
+    return rf2Enabled() || runs(2) || rf1Format.load().enabled || runs(1);
 }
 
 RestAnswer mayRest(const RadioPort &port, const fw::radio::LinkFacts &facts)
@@ -170,10 +162,8 @@ RestAnswer APRS_rest(RadioRest level, bool *began)
     restLevel = level;
     bool rf1Waits = false, rf2Waits = false;
     RestAnswer answer = rf1MayRest(rf1Waits);
-#ifdef RF2
     if (answer == RestAnswer::Resting)
         answer = rf2MayRest(rf2Waits);
-#endif
     if (answer != RestAnswer::Resting)
     {
         restLevel = before;
@@ -185,19 +175,13 @@ RestAnswer APRS_rest(RadioRest level, bool *began)
     {
         if (rf1Waits)
             dropRf1Frame();
-#ifdef RF2
         if (rf2Waits)
             dropRf2Frame();
-#endif
-        putToSleep(rf1Port);
-#ifdef RF2
-        putToSleep(rf2Port);
-#endif
+        for (const RadioPort *port : radioPorts)
+            putToSleep(*port);
     }
-    keepPins(rf1Port);
-#ifdef RF2
-    keepPins(rf2Port);
-#endif
+    for (const RadioPort *port : radioPorts)
+        keepPins(*port);
     return answer;
 }
 
@@ -210,11 +194,10 @@ uint64_t APRS_wakePins()
         const int8_t pin = tells ? port.slot.receivePin() : -1;
         return pin >= 0 ? 1ULL << pin : 0;
     };
-#ifdef RF2
-    return pinOf(rf1Port) | pinOf(rf2Port);
-#else
-    return pinOf(rf1Port);
-#endif
+    uint64_t pins = 0;
+    for (const RadioPort *port : radioPorts)
+        pins |= pinOf(*port);
+    return pins;
 }
 
 // The interrupt of a frame that ended in a light sleep is lost, but its pin is high.
@@ -243,10 +226,8 @@ void APRS_resume()
     RadioLock fifoGuard(fifoMutex);
     if (!APRS_radioResting())
         return;
-    goOn(rf1Port);
-#ifdef RF2
-    goOn(rf2Port);
-#endif
+    for (const RadioPort *port : radioPorts)
+        goOn(*port);
     restLevel = RadioRest::None;
 }
 
@@ -462,17 +443,15 @@ bool APRS_poll(void)
             radioReadSettings(&settingsSeen, captureSettings);
     }
     bool ret = pollRf1();
-#ifdef RF2
     if (pollRf2())
         ret = true;
-    const RadioReports rf2Reports = takeReports(rf2Port);
-#endif
-    const RadioReports rf1Reports = takeReports(rf1Port);
+    RadioReports reports[radioCount];
+    for (uint8_t i = 0; i < radioCount; ++i)
+        reports[i] = takeReports(*radioPorts[i]);
     lock.unlock(); // Writing a log line can block on the serial port.
-    logReports("RF1", rf1Reports);
-#ifdef RF2
-    logReports("RF2", rf2Reports);
-#endif
+    static constexpr const char *names[] = {"RF1", "RF2"};
+    for (uint8_t i = 0; i < radioCount; ++i)
+        logReports(names[i], reports[i]);
     return ret;
 }
 
