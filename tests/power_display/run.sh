@@ -28,7 +28,7 @@ run() {
     done
 }
 oled="-DOLED -DSSD1306"
-run "$oled" -DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme cut_a cut_b cut_c button rail_a rail_b
-run -DST7735_160x80 -DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme cut_a cut_b cut_c button rail_a rail_b # No board has both.
-run "$oled" -DHELTEC_V3_GPS -DFW_BOARD=heltec_v3 pin36
-run -DST7735_160x80 -DHELTEC_HTIT_TRACKER -DFW_BOARD=heltec_tracker pin3
+run "$oled" "-DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme" cut_a cut_b cut_c button rail_a rail_b
+run -DST7735_160x80 "-DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme" cut_a cut_b cut_c button rail_a rail_b # No board has both.
+run "$oled" "-DHELTEC_V3_GPS -DFW_BOARD=heltec_v3" pin36
+run -DST7735_160x80 "-DHELTEC_HTIT_TRACKER -DFW_BOARD=heltec_tracker" pin3

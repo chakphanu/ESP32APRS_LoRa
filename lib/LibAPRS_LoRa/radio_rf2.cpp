@@ -1,5 +1,6 @@
 #include "radio_internal.h"
 
+#ifdef RF2
 // The second radio: its state, interrupts, FIFO worker, frame queue,
 // asynchronous transmit and poll step. Other files reach it through rf2Port.
 
@@ -394,3 +395,4 @@ bool pollRf2()
         return false;
     }
 }
+#endif

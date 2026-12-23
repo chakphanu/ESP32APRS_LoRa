@@ -4,7 +4,8 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/adc-battery.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 for board in HELTEC_HTIT_TRACKER HELTEC_V3_GPS APRS_LORA_HT T_BEAM_S3_1W NAWS4; do
-    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -D"$board" \
+    case "$board" in HELTEC_HTIT_TRACKER) stem=heltec_tracker ;; HELTEC_V3_GPS) stem=heltec_v3 ;; *) stem=$(printf %s "$board" | tr A-Z a-z) ;; esac
+    "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -D"$board" -DFW_BOARD="$stem" \
         -Imock -I../../include -I../power_lifecycle/mock test.cpp ../../src/board/battery.cpp ../../src/board/battery_voltage.cpp ../../src/board/battery_state.cpp -o "$tmp/test"
     printf "%s\n" "$board"
     "$tmp/test" failure

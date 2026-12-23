@@ -12,7 +12,7 @@ lib="$tree/lib/LibAPRS_LoRa"
 . ./sources.sh
 cases="lora-ax25 lora-text lora-fixed g3ruh-fixed g3ruh-fifo g3ruh-sx126x gfsk-fixed gfsk-fifo gfsk-sx126x gfsk-text-fixed gfsk-text-fifo gfsk-text-sx126x ais ais-fixed cadence init-fail"
 for variant in single dual one_watt; do
-    flags=-DOWN_BOARD -DFW_BOARD=own_board
+    flags="-DOWN_BOARD -DFW_BOARD=own_board"
     if [ "$variant" = dual ]; then flags="-DOWN_BOARD -DFW_BOARD=own_board -DRF2"; fi
     if [ "$variant" = one_watt ]; then flags="-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DCONFIG_IDF_TARGET_ESP32S3=1"; fi
     # shellcheck disable=SC2086

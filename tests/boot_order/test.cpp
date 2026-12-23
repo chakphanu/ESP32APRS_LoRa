@@ -43,6 +43,7 @@ void startEncoder() { if (FW_HAS_ENCODER) install(); }
 void pinMode(int, int) {}
 void initMaintenanceTimers() {}
 void setEncoderPage(uint8_t) {}
+namespace fw { namespace board { constexpr bool hasEncoder = FW_HAS_ENCODER; } }
 
 #include "production.h"
 

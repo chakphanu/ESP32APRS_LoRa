@@ -20,6 +20,8 @@ bool sendOledCommand(uint8_t command);
 void setUpTft();
 // The light behind the colour panel as in the settings. Only runtime.cpp writes it.
 void lightDisplay();
+// The PWM of that light, for runtime.cpp alone.
+void setPanelLight(uint8_t value);
 
 #ifdef OLED
 #include <Adafruit_GFX.h>
@@ -65,7 +67,7 @@ inline constexpr int SCREEN_HEIGHT = 80;
 #define WHITE ST77XX_WHITE
 
 // mini 160x80; the other one is rotated left (INITR_MINI160x80_PLUGIN)
-inline constexpr uint8_t ST7735_MODEL = fw::display::nv3022b3 ? INITR_MINI160x80 : INITR_MINI160x80_PLUGIN;
+#define ST7735_MODEL (fw::display::nv3022b3 ? INITR_MINI160x80 : INITR_MINI160x80_PLUGIN)
 
 typedef Adafruit_ST7735 display_t;
 typedef Adafruit_GFX_Buffer<display_t> GFXBuffer_t;
@@ -73,5 +75,11 @@ extern GFXBuffer_t display;
 extern SPIClass TFT_SPI;
 
 inline void wipePanel() { display.fillScreen(BLACK); }
+inline bool flushDisplay()
+{
+    drawWarningMark();
+    display.display();
+    return true;
+}
 inline constexpr uint16_t warningGround = ST77XX_RED;
 #endif

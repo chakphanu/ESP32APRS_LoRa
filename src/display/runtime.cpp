@@ -22,9 +22,12 @@ bool started = false, unpowered = false;
 // Only when there is something to show, because it takes a second.
 void wakeTft()
 {
-    if (unpowered)
-        setUpTft();
-    unpowered = false;
+    if constexpr (st7735)
+    {
+        if (unpowered)
+            setUpTft();
+        unpowered = false;
+    }
 }
 
 // Nobody else writes the light, or a dark panel would show its old picture again.
@@ -34,7 +37,8 @@ uint8_t light = 0;
 void setLight(uint8_t value)
 {
     light = value;
-    ledcWrite(fw::board::profile.panel.light, light);
+    if constexpr (st7735)
+        setPanelLight(value);
 }
 
 // A display disabled or unavailable at boot has no usable framebuffer.

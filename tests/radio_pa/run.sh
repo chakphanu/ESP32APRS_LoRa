@@ -20,7 +20,7 @@ export flags tmp
 printf '%s\0' "${radiolib[@]}" | xargs -0 -P 8 -I{} sh -c '"${CXX:-g++}" $flags -c "$1" -o "$tmp/$(basename "$1").o"' - {}
 failed=0
 for variant in one_watt single dual; do
-    board=-DOWN_BOARD -DFW_BOARD=own_board
+    board="-DOWN_BOARD -DFW_BOARD=own_board"
     if [ "$variant" = dual ]; then board="-DOWN_BOARD -DFW_BOARD=own_board -DRF2"; fi
     if [ "$variant" = one_watt ]; then board="-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DCONFIG_IDF_TARGET_ESP32S3=1"; fi
     # shellcheck disable=SC2086

@@ -16,7 +16,7 @@ using namespace fw::board::detail;
 
 // The mapping that the display uses, as the start approved it.
 int8_t displaySda = -1;
-int8_t displayScl = -1;
+[[maybe_unused]] int8_t displayScl = -1;
 
 I2cStatus approveBootBus(int controller, bool enabled, int sda, int scl, uint32_t clockHz)
 {
@@ -52,7 +52,7 @@ void reportStatus(int controller, I2cStatus status)
         log_e("I2C%d unavailable at boot (status %u)", controller, static_cast<unsigned>(status));
 }
 
-bool hasBootMapping(I2cStatus status, int sda, int scl)
+[[maybe_unused]] bool hasBootMapping(I2cStatus status, int sda, int scl)
 {
     // A pin claim can prevent startup after the owner has reserved the
     // requested pair. Distinguish that case from a rejected mapping.

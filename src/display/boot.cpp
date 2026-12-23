@@ -193,6 +193,8 @@ void setColours()
 
 } // namespace
 
+void setPanelLight(uint8_t value) { ledcWrite(fw::board::profile.panel.light, value); }
+
 void setUpTft()
 {
     display.initR(ST7735_MODEL); // initialize a ST7735S chip, mini display

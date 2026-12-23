@@ -138,13 +138,4 @@ bool sendOledCommand(uint8_t command)
     sendCommand(command);
     return true;
 }
-#elif defined(ST7735_160x80)
-#include "driver.h"
-
-bool flushDisplay()
-{
-    drawWarningMark();
-    display.display();
-    return true;
-}
 #endif

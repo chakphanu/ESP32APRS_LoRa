@@ -21,7 +21,7 @@ done
 "${CXX:-g++}" -std=c++17 -Os -Wall -Wextra -Werror -I../power_lifecycle/mock -I"$source/include" \
     -c "$source/src/board/battery_state.cpp" -o "$tmp/battery_state.o"
 for board in T_BEAM_S3_SUPREME T_BEAM_S3_BPF TTGO_T_Beam_V1_2; do
-    flags="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=2 -D$board"
+    flags="-DESP_IDF_VERSION=50302 -DSOC_I2C_NUM=2 -DSOC_HP_I2C_NUM=2 -D$board -DFW_BOARD=$(printf %s "$board" | tr A-Z a-z)"
     # Compile the sensor sources against their real public headers. The
     # board power fixture has a minimal sensor.h for lifecycle-only tests.
     mkdir -p "$tmp/sensor"

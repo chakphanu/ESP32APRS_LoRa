@@ -4,6 +4,7 @@
 #include "Arduino.h"
 #include "freertos/task.h"
 #include "config_persistence.h"
+#include "core/chip.h"
 #include "sensors/lifecycle.h"
 
 struct Worker {};

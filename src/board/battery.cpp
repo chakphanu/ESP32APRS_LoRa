@@ -12,6 +12,7 @@
 #include "config_persistence.h"
 #include "gnss/quality.h"
 #include "position/gnss.h"
+#if FW_IS_BUOY
 #include "app/restart.h"
 #include "aprs/telemetry.h"
 #include "aprs/tx.h"
@@ -20,10 +21,12 @@
 #include "config.h"
 #include "display/runtime.h"
 #include "radio/rest_claim.h"
+#endif
 
 char morse[50];
 uint8_t morseState = 0;
 
+#if FW_IS_BUOY
 namespace
 {
 enum class BatteryShutdown { None, PowerOff, DeepSleep };
@@ -102,6 +105,12 @@ void serviceBuoyBattery(bool batteryValid, float batteryVoltage)
     fw::settings::service();
 }
 }
+#else
+namespace
+{
+void serviceBuoyBattery(bool, float) {}
+}
+#endif
 
 void serviceBattery()
 {
@@ -111,37 +120,35 @@ void serviceBattery()
         return;
     float batteryVoltage = 0;
     [[maybe_unused]] const bool batteryValid = fw::board::measureBattery(fw::board::BatteryUse::Maintenance, batteryVoltage);
-    if constexpr (fw::feature::buoy)
-        serviceBuoyBattery(batteryValid, batteryVoltage);
+    serviceBuoyBattery(batteryValid, batteryVoltage);
 }
 
+#if FW_IS_BUOY
 void serviceBuoyHeartbeat()
 {
-    if constexpr (fw::feature::buoy)
+    // Owned by this heartbeat only. Another reader cannot consume its update.
+    static fw::position::LocationCursor locationCursor;
+    const auto battery = fw::board::batterySnapshot();
+    fw::position::PositionSnapshot position{};
+    const auto status = fw::gnss::capturePosition(position);
+    // "GPS" means a new location commit since the previous heartbeat. A Busy
+    // or Empty read reports no GPS this time and keeps the pending update.
+    if (locationCursor.advance(status, position.value))
     {
-        // Owned by this heartbeat only. Another reader cannot consume its update.
-        static fw::position::LocationCursor locationCursor;
-        const auto battery = fw::board::batterySnapshot();
-        fw::position::PositionSnapshot position{};
-        const auto status = fw::gnss::capturePosition(position);
-        // "GPS" means a new location commit since the previous heartbeat. A Busy
-        // or Empty read reports no GPS this time and keeps the pending update.
-        if (locationCursor.advance(status, position.value))
-        {
-            if (battery.voltage > 4.1F)
-                sprintf(morse, "U "); // Bat Full & GPS
-            else
-                sprintf(morse, "I ");
-        }
+        if (battery.voltage > 4.1F)
+            sprintf(morse, "U "); // Bat Full & GPS
         else
-        {
-            if (battery.voltage > 4.1F)
-                sprintf(morse, "A "); // Bat Full & NoGPS
-            else
-                sprintf(morse, "E ");
-        }
-        fw::settings::service();
-        flash_morse_text(morse, strlen(morse));
-        fw::settings::service();
+            sprintf(morse, "I ");
     }
+    else
+    {
+        if (battery.voltage > 4.1F)
+            sprintf(morse, "A "); // Bat Full & NoGPS
+        else
+            sprintf(morse, "E ");
+    }
+    fw::settings::service();
+    flash_morse_text(morse, strlen(morse));
+    fw::settings::service();
 }
+#endif

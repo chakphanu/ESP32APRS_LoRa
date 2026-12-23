@@ -57,7 +57,8 @@ void serviceInput()
 {
     if constexpr (!fw::feature::buoy)
     {
-        serviceEncoder();
+        if constexpr (fw::board::hasEncoder)
+            serviceEncoder();
         if (digitalRead(BOOT_PIN) == LOW)
         {
             btn_count++;

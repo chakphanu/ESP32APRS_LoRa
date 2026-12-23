@@ -428,6 +428,7 @@ fw::data::ReadStatus fw::gnss::capturePosition(fw::position::PositionSnapshot &o
 }
 #endif
 
+#include "core/features.h"
 #include "weather_report.inc"
 
 static std::function<void(const Configuration &)> inspectSnapshot;

@@ -11,6 +11,10 @@ for board in T_BEAM_S3_1W HELTEC_HTIT_TRACKER HELTEC_V3_GPS APRS_LORA_HT BUOY; d
         BUOY) only=full_battery; arch="-DCONFIG_IDF_TARGET_ESP32C3 -DSOC_I2C_NUM=1 -DHT_CT62 -DFW_BOARD=ht_ct62" ;;
         *) only=; arch="-D__XTENSA__ -DSOC_I2C_NUM=2" ;;
     esac
+    if [ "$board" != BUOY ]; then
+        case "$board" in HELTEC_HTIT_TRACKER) stem=heltec_tracker ;; HELTEC_V3_GPS) stem=heltec_v3 ;; *) stem=$(printf %s "$board" | tr A-Z a-z) ;; esac
+        arch="$arch -DFW_BOARD=$stem"
+    fi
     "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror $arch -D"$board" \
         -DSENSOR_TEST_ADAPTER_CLOCK -DSENSOR_TEST_PULSE_LOCK -pthread \
         -ffunction-sections -fdata-sections -Wl,--gc-sections \
