@@ -176,6 +176,7 @@ link, IP, route และ reachability แยกกัน และ access point
   ผล ping เป็นหลักฐานของ route เท่านั้น
 - health pass สั่ง start modem ใหม่ได้ไม่เกินหนึ่งครั้งต่อ 600 วินาที cooldown 30 วินาที, retry เมื่อ settings
   ไม่ว่าง และการเลื่อน 60 วินาทีหลัง LOST_IP หรือ DISCONNECTED ยังเป็นของ owner เดิม
+- เมื่อ station หลุด VPN ต่อใหม่เฉพาะเมื่อ modem ใช้งานได้อยู่ (ถามสถานะ uplink ไม่ใช่ build flag)
 
 ## ทิศทางของ include
 
@@ -236,7 +237,6 @@ switch กลางแบบกลไก และเพดานจำนวน
 | Adapter หรือหนี้ชั่วคราว | ลบในระยะ |
 |---|---|
 | `PubSubClient`, `SerialBT`, `PMU`, pixel เป็น global ใน `main.cpp` | 11-12, 16 |
-| `events.cpp` ที่ถาม `feature::pppos` | 10 |
 | `LibAPRSesp.h` include `config.h`; web ใช้ `SD.h` | 11 |
 | encoder, pixel, Bluetooth, fan และ `darkenDisplay()` ยังเรียกโดยไม่ผ่าน `hooks` ของ catalog | 11-12 |
 | stub `pcf85063SaveSystemTime()` ที่ `network/wifi.cpp` และ `gnss/clock.cpp` เรียกตรง | 11 |

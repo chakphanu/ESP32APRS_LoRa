@@ -2,7 +2,7 @@
 #include "main.h"
 #include "bus/uart.h"
 #include "ppp_events.h"
-#include "core/features.h"
+#include "network/modem.h"
 #include <IPAddress.h>
 #include <WiFi.h>
 #include <freertos/FreeRTOS.h>
@@ -80,7 +80,7 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
         if (stationDropped())
         {
             log_d("WiFi reconnect requested");
-            if (fw::feature::pppos && config.vpn)
+            if (config.vpn && modemUp()) // The tunnel moves to the modem.
                 renewVpnIn(1000);
         }
         break;

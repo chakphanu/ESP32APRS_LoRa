@@ -19,6 +19,8 @@ uint32_t millis() { return now; }
 static int pppDeferred;
 static uint32_t pppDelay;
 fw::network::ModemInfo pppStatus;
+static bool modemOnline;
+bool fw::network::modemUp() { return modemOnline; }
 void deferPppRestart(uint32_t delayMs)
 {
     ++pppDeferred;
@@ -140,13 +142,15 @@ static void handler()
 
     for (int i = 0; i < 10; ++i)
     {
+        bool moves = false; // Only a modem that is up can take the tunnel over.
+#ifdef PPPOS
+        moves = modemOnline = i % 2;
+#endif
         now += 6000;
         post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
         requests = takeRequests();
         assert(requests.station == Request::Reconnect);
-#ifdef PPPOS
-        assert(requests.renewVpn && requests.renewVpnAt == now + 1000);
-#endif
+        assert(requests.renewVpn == moves && (!moves || requests.renewVpnAt == now + 1000));
     }
     now += 6000;
     post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);

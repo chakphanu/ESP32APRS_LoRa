@@ -47,9 +47,6 @@ constexpr bool probeInternet(const Links &links)
     return links.modem.enabled && links.modem.ip && links.modem.link;
 }
 
-// A tunnel that ran over the station moves to the modem.
-constexpr bool renewVpnAfterStationDrop(const Links &links) { return links.modem.ip; }
-
 // The health pass of the network task. A gateway that stays silent rebuilds the
 // station. An Internet address is probed over the default route, so its silence
 // counts against the modem only while that route is the modem's.

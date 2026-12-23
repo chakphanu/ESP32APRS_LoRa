@@ -81,8 +81,6 @@ void routes()
     // Without an address there is no gateway: the station retry reconnects, not a ping.
     static_assert(!probeGateway({off, up}) && !probeGateway({down, up}) && probeGateway({up, off}));
     static_assert(!probeInternet({up, off}) && !probeInternet({up, down}) && probeInternet({up, up}));
-    static_assert(renewVpnAfterStationDrop({down, up}));
-    static_assert(!renewVpnAfterStationDrop({down, down}) && !renewVpnAfterStationDrop({down, off}));
 }
 
 void noLink()
