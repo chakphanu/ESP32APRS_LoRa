@@ -8,7 +8,7 @@ for sanitizer in address,undefined thread; do
     for ppp in "" -DPPPOS; do
         "${CXX:-c++}" -std=gnu++17 -O1 -g -Wall -Wextra -Werror -fsanitize="$sanitizer" -fno-sanitize-recover=all \
             -pthread $ppp -Itests/network_events/mock -Iinclude -Isrc/network \
-            src/network/events.cpp tests/network_events/test.cpp -o "$tmp/test"
+            src/network/events.cpp src/network/ppp_events.cpp tests/network_events/test.cpp -o "$tmp/test"
         "$tmp/test"
     done
 done

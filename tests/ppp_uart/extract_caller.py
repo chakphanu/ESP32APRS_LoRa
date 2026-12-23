@@ -4,7 +4,8 @@ from pathlib import Path
 import sys
 
 source = Path("../../src/network/wifi.cpp").read_text()
-handler = Path("../../src/network/events.cpp").read_text()
+handler = Path("../../src/network/ppp_events.cpp").read_text()
+link = Path("../../src/network/ppp_link.cpp").read_text()
 task = source.split("void taskNetwork(void *pvParameters)", 1)[1]
 
 declaration = "PppRestart pppRestart;"
@@ -14,8 +15,8 @@ boot = boot.replace("if constexpr (fw::feature::pppos)", "")
 assert "pppRestart.service();" in task
 service = "pppRestart.service();"
 
-assert "checkModemLink(pppRestart, wifiFlag);" in task
-ping = source.split("void checkModemLink(PppRestart &pppRestart, bool wifiAnswered)\n{", 1)[1].split("\n}\n", 1)[0]
+assert "checkModemLink(pppRestart, wifiFlag, wifiConnection);" in task
+ping = link.split("void checkModemLink(PppRestart &pppRestart, bool wifiAnswered, void (&reconnectWifi)())\n{", 1)[1].split("\n}\n", 1)[0]
 
 event = handler.split("case ARDUINO_EVENT_PPP_LOST_IP:", 1)[1].split(
     "case ARDUINO_EVENT_PPP_DISCONNECTED:", 1
@@ -33,6 +34,7 @@ void callerService() {{
 }}
 void callerPing() {{
     const bool wifiAnswered = false;
+    auto &reconnectWifi = wifiConnection;
 {ping}
 }}
 void callerLostIp() {{

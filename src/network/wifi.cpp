@@ -223,85 +223,6 @@ static void wifiConnection()
     }
 }
 
-namespace {
-
-#ifdef PPPOS
-bool modemEnabled() { return config.ppp_enable; }
-
-void resetPppStatus()
-{
-    memset(&pppStatus, 0, sizeof(pppType));
-    strcpy(pppStatus.manufacturer, "N/A");
-    strcpy(pppStatus.model, "N/A");
-    strcpy(pppStatus.imei, "N/A");
-    strcpy(pppStatus.imsi, "N/A");
-    strcpy(pppStatus.oper, "N/A");
-    pppStatus.rssi= -127;
-    pppStatus.ip = 0;
-    pppStatus.gateway = 0;
-}
-
-void startVpnOverModem()
-{
-    if (PPP.connected())
-    {
-        wireguard_setup((netif *)PPP.netif());
-        vpnConnected = true;
-    }
-}
-
-// Ping through the modem and then an address of the Internet. Without an answer from
-// there, connect again on each side that had answered.
-void checkModemLink(PppRestart &pppRestart, bool wifiAnswered)
-{
-    bool pppAnswered = false;
-    const int16_t pppController = fw::settings::serialSettings().externalUart;
-    if (pppController >= 0)
-    {
-        if (PPP.connected())
-        {
-            // IPAddress pppIP(pppStatus.ip);
-            log_d("Ping PPP to %s", PPP.localIP().toString().c_str());
-            if ((PPP.linkUp() == true) && (ping_start(PPP.localIP(), 2, 0, 0, 30) == true))
-            {
-                pppAnswered = true;
-                log_d("PPP Ping Success!!");
-            }
-            else
-            {
-                log_d("PPP Ping Fail!");
-                pppRestart.request(pppController);
-            }
-        }
-    }
-    IPAddress googleIP;
-    googleIP.fromString("8.8.8.8");
-    if (ping_start(googleIP, 2, 0, 0, 10) == true)
-    {
-        log_d("Ping Google Success!!\n");
-    }
-    else
-    {
-        log_d("Ping Google Fail!\n");
-        if (wifiAnswered)
-        {
-            wifiConnection();
-        }
-        if (pppAnswered)
-        {
-            pppRestart.request(pppController);
-        }
-    }
-}
-#else
-bool modemEnabled() { return false; }
-void resetPppStatus() {}
-void startVpnOverModem() {}
-void checkModemLink(PppRestart &, bool) {}
-#endif
-
-} // namespace
-
 void taskNetwork(void *pvParameters)
 {
     int c = 0;
@@ -564,9 +485,9 @@ void taskNetwork(void *pvParameters)
                                 wireguard_setup(NULL);
                                 vpnConnected = true;
                             }
-                            else
+                            else if (startVpnOverModem())
                             {
-                                startVpnOverModem();
+                                vpnConnected = true;
                             }
                         }
                     }
@@ -680,7 +601,7 @@ void taskNetwork(void *pvParameters)
 
 //     }
 // }
-                checkModemLink(pppRestart, wifiFlag);
+                checkModemLink(pppRestart, wifiFlag, wifiConnection);
             }
         }
     } // for loop
