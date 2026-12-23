@@ -1,6 +1,7 @@
 #include "worker.h"
 #include "board/digital_input.h"
 #include "config_persistence.h"
+#include "config/standby_delay.h"
 #include "sensors/lifecycle.h"
 #include "../../../src/sensors/pulse.h"
 #include <cmath>
@@ -451,6 +452,7 @@ bool sleepAndWake(bool deep, bool rain)
     static bool parked, more;
     awake = 0;
     parked = more = false;
+    fw::settings::publishStandbyDelay(60); // As at boot. It bounds the time of the first rate.
     setupRow(0, PORT_CNT_0, 8, 60);
     if (rain) config.sensor[0].type = SENSOR_RAIN;
     delay_hook = [] {

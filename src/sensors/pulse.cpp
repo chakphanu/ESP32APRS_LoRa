@@ -11,6 +11,7 @@
 #include "local_inputs.h"
 #include "pulse.h"
 #include "board/digital_input.h"
+#include "config/standby_delay.h"
 #include <Arduino.h>
 #include <algorithm>
 
@@ -64,7 +65,8 @@ struct Channel {
 };
 
 // One pulse more or less must not matter much. The first rate stands for a whole period, so
-// it takes longer, as after a cold start. A whole period can be longer than the device is awake.
+// it takes longer, as after a cold start. A whole period can be longer than the device is awake,
+// and so can ten seconds: then it takes half of the standby delay, which leaves time to boot.
 constexpr uint32_t shortestRateMs = 1000, shortestFirstRateMs = 10000;
 
 Channel channels[2];
@@ -167,8 +169,10 @@ bool tooEarlyForRate(const SensorInfo &sensor, uint32_t nowMs)
         return false;
     const Channel &channel = channels[sensor.port == PORT_CNT_0 ? 0 : 1];
     uint32_t shortest = shortestRateMs;
-    if (channel.restarted)
-        shortest = std::clamp(uint32_t(sensor.samplerate) * 1000, shortestRateMs, shortestFirstRateMs);
+    if (channel.restarted) {
+        const uint32_t wanted = std::min(uint32_t(sensor.samplerate) * 1000, fw::settings::standbyDelayMs() / 2);
+        shortest = std::clamp(wanted, shortestRateMs, shortestFirstRateMs);
+    }
     return nowMs - channel.sinceMs < shortest;
 }
 

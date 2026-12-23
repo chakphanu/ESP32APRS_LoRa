@@ -107,6 +107,8 @@ a row is converted with its sample time: 0.24 with a sample time of 10 s becomes
 factor. It gives about one value a second now. The first value after a sleep has only the pulses since the device
 woke up, and comes after ten seconds, or after the sample time if that is shorter. Rain is still the
 sum of all pulses.
+With a standby delay under 20 s the first value comes after half of the delay, at least after one
+second, so that a device that sleeps soon still has one.
 
 ### Old sensor readings are left out
 

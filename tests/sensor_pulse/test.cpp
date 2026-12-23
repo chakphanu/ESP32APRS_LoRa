@@ -1,5 +1,6 @@
 #include "../sensor_rows/hal.h"
 #include "../../src/sensors/pulse.h"
+#include "config/standby_delay.h"
 
 #include <atomic>
 #include <cassert>
@@ -56,6 +57,7 @@ static void pulseDuringSample()
 
 int main()
 {
+    fw::settings::publishStandbyDelay(60);
     setupRow(0, PORT_CNT_0, SENSOR_NONE, 3);
     setupRow(1, PORT_CNT_1, SENSOR_RAIN, 4);
     setupRow(2, PORT_LOGIC, SENSOR_NONE, 5);
@@ -155,6 +157,22 @@ int main()
     inputs.sensor[1].type = SENSOR_RAIN;
     sen[1].sample = 0;
 
+    // A device that sleeps soon is not awake for ten seconds. It still gives a first rate, from
+    // half of the time that it is awake, and never from less than a second.
+    wind.samplerate = 60;
+    for (const auto &[standby, wanted] : {std::pair<uint16_t, uint32_t>{0, 1000}, {1, 1000}, {8, 4000}, {19, 9500}, {20, 10000}})
+    {
+        fw::settings::publishStandbyDelay(standby);
+        restartPulseTimes();
+        assert(tooEarlyForRate(wind, now_ms + wanted - 1) && !tooEarlyForRate(wind, now_ms + wanted));
+    }
+    fw::settings::publishStandbyDelay(8);
+    restartPulseTimes();
+    read0 = now_ms;
+    interrupts[3](), interrupts[3]();
+    sampleRow(0, 4000);
+    assert(sen[0].sample == 0.5 && pulses0() == 2);
+    fw::settings::publishStandbyDelay(60);
 
     constexpr unsigned count = 100000;
     std::atomic<bool> done{false};
