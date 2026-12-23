@@ -293,8 +293,12 @@ bool SensorCore::finishRead(const Ticket &ticket, uint16_t sampleSeconds, bool s
     if (!dispatch(WorkerEvent::FinishRead, nowMs, success ? WorkerReason::ReadSucceeded : WorkerReason::ReadFailed))
         return false;
     fw::sensor::finishRead(rows_[ticket.trigger], sampleSeconds, success, nowMs);
-    if (changes)
+    if (changes) {
         *changes = {applied_, uint16_t(resolved_ & ~applied_), averaged_, invalidated_};
+        for (int row = 0; row < SENSOR_NUMBER; ++row)
+            if (rows_[row].missing)
+                changes->missing |= rowBit(row);
+    }
     return true;
 }
 

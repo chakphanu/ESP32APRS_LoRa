@@ -3358,6 +3358,29 @@ int main(int argc, char **argv) {
             count("mb.read", 5, 6) == 1 && deReleasedOnSamePin(20) &&
             !sen[0].visable && sen[0].timeTick == 12200 &&
             count("adc", 4) == 1 && sen[1].visable && sen[1].timeSample == 11400;
+    } else if (test == "dead_sensor_latch") {
+        using namespace fw::sensor;
+        static bool dead = false;
+        fw::board::adcReadHook = [](uint16_t, uint32_t &) { return !dead; };
+        setupRow(0, PORT_ADC, 4, 1);
+        initialize(true);
+        ok = sampleRow(0);
+        SensorSnapshot snapshot;
+        ok &= copyCurrent(snapshot) == SnapshotStatus::Ok && snapshot.value.current(millis()) == 1;
+        const uint32_t sampled = snapshot.value.rows[0].sampledMs;
+        const auto seq = snapshot.value.rows[0].sampleSeq;
+        // millis() came round: the age of the sample looks small again.
+        const uint32_t wrapped = sampled + 100;
+        dead = true;
+        ok &= !sampleRow(0) && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+            snapshot.value.current(wrapped) == 1; // One failure alone hides nothing.
+        ok &= !sampleRow(0) && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+            millis() - sampled > 31000 && snapshot.value.rows[0].overdue(wrapped) &&
+            !snapshot.value.current(wrapped) && snapshot.value.valid(0) &&
+            snapshot.value.rows[0].sampleSeq == seq;
+        dead = false;
+        ok &= sampleRow(0) && copyCurrent(snapshot) == SnapshotStatus::Ok &&
+            snapshot.value.current(millis()) == 1;
     } else if (test == "stale_reading") {
         using namespace fw::sensor;
         setupRow(0, PORT_ADS1115_I2C0, 1, 1);

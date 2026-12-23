@@ -16,6 +16,7 @@ typedef struct SensorData_Struct
     unsigned long int timeTick;
     uint16_t sampleSeconds = 0; // Period when the sample was taken.
     bool atLimit = false; // The chip can measure no more, see Measured.
+    bool missing = false; // Was overdue; holds until the next good reading.
 } SensorData;
 
 namespace fw::sensor {

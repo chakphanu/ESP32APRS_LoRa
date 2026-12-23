@@ -14,9 +14,10 @@ struct Observation {
     uint32_t sourceEpoch;
     uint16_t sampleSeconds; // Period when the sample was taken.
     bool atLimit;
+    bool missing = false;
 
     bool overdue(uint32_t nowMs) const {
-        return sampleOverdue(nowMs - sampledMs, sampleSeconds);
+        return missing || sampleOverdue(nowMs - sampledMs, sampleSeconds);
     }
 };
 

@@ -28,6 +28,7 @@ struct ReadChanges {
     uint16_t failed = 0; // Explicitly failed recipients, independent of trigger result.
     uint16_t averaged = 0;
     uint16_t invalidated = 0; // The failed recipients that lost their measurement.
+    uint16_t missing = 0;     // Rows with an overdue measurement, see SensorData.
 };
 
 enum class WorkerEvent : uint8_t {

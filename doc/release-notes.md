@@ -15,6 +15,11 @@ now, which takes 2 KB of memory.
 When the device started with WiFi off and WiFi was switched on later, the web pages stayed
 closed until the next restart. They open now as soon as WiFi is on.
 
+### A dead sensor stays missing
+
+A sensor that stopped answering could count as fresh again after 49.7 days of uptime, and its
+last value was sent once more. It now stays left out until it gives a new reading.
+
 ### New web pages
 
 The pages have the same tabs, names and order as before, in softer colors, with a dark theme and

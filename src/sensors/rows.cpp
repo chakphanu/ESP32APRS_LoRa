@@ -39,6 +39,7 @@ void applyReading(SensorData &row, uint16_t sampleSeconds, uint16_t averageSecon
         row.counter = 0;
     }
     row.visable = true;
+    row.missing = false;
     if (mode == ReadingMode::Accumulate)
         row.sample += sample;
     else
@@ -70,6 +71,9 @@ bool isDue(const SensorData &row, uint32_t scanMs)
 void finishRead(SensorData &row, uint16_t sampleSeconds, bool success, uint32_t nowMs)
 {
     row.timeTick = nowMs + (success ? periodMs(sampleSeconds) : readRetryMs);
+    // The age wraps with millis() after 49.7 days, so a failed read keeps what it saw.
+    if (!success && row.visable && sampleOverdue(nowMs - uint32_t(row.timeSample), row.sampleSeconds))
+        row.missing = true;
 }
 
 void invalidateRows(SensorData (&rows)[SENSOR_NUMBER])

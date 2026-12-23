@@ -83,7 +83,7 @@ void invalidateSnapshotRows()
 
 void recordSnapshotRead(const ReadChanges &changes)
 {
-    const uint16_t changed = changes.applied | changes.invalidated;
+    const uint16_t changed = changes.applied | changes.invalidated | changes.missing;
     if (!changed)
         return;
     for (int row = 0; row < SENSOR_NUMBER; ++row)
@@ -115,6 +115,7 @@ void flushSnapshots()
                 dest.averagedMs = source.timeAvg;
                 dest.sampleSeconds = source.sampleSeconds;
                 dest.atLimit = source.atLimit;
+                dest.missing = source.missing;
                 dest.sampleSeq = identities[row].sampleSeq;
                 dest.sourceEpoch = identities[row].sourceEpoch;
                 if (source.visable)
