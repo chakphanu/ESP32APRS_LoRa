@@ -25,11 +25,13 @@ SensorData sen[SENSOR_NUMBER];
 
 namespace {
 // The battery is measured by the PMU where there is one.
-#if FW_HAS_AXP2101
-bool readBoardBattery(const fw::sensor::Reading &reading) { return fw::sensor::readAxp2101Battery(reading); }
-#else
-bool readBoardBattery(const fw::sensor::Reading &reading) { return fw::sensor::readBattery(reading); }
-#endif
+bool readBoardBattery(const fw::sensor::Reading &reading)
+{
+    if constexpr (FW_HAS_AXP2101)
+        return fw::sensor::readAxp2101Battery(reading);
+    else
+        return fw::sensor::readBattery(reading);
+}
 } // namespace
 
 void fw::sensor::dumpSensorData(const SensorInputs &inputs)

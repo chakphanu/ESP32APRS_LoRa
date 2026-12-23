@@ -19,25 +19,25 @@ static String upTime()
 }
 
 // The two panels that show it have always divided by different numbers.
-#if FW_HAS_AXP2101
+// Nothing on a board without that PMU.
 [[maybe_unused]] static void drawPmuBattery(int y, int millivoltsPerVolt)
 {
-    display.setCursor(3, y);
-    display.print("BAT:");
-    uint16_t millivolts;
-    int percent;
-    String str;
-    if (fw::board::readPmuBattery(&millivolts, &percent))
-        str = String((float)millivolts / millivoltsPerVolt, 2) + "V" + "(" + String(percent) + "%)";
-    else
-        str = "--";
-    const int x = str.length() * 6;
-    display.setCursor(126 - x, y);
-    display.print(str);
+    if constexpr (FW_HAS_AXP2101)
+    {
+        display.setCursor(3, y);
+        display.print("BAT:");
+        uint16_t millivolts;
+        int percent;
+        String str;
+        if (fw::board::readPmuBattery(&millivolts, &percent))
+            str = String((float)millivolts / millivoltsPerVolt, 2) + "V" + "(" + String(percent) + "%)";
+        else
+            str = "--";
+        const int x = str.length() * 6;
+        display.setCursor(126 - x, y);
+        display.print(str);
+    }
 }
-#else
-[[maybe_unused]] static void drawPmuBattery(int, int) {}
-#endif
 
 template <class Display> static void drawSmall(Display &display)
 {

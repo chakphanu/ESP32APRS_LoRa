@@ -2,11 +2,8 @@
 
 void initEarlyHardware();
 
-#ifdef PCF85063
+// Does nothing on a board without a clock chip.
 void restoreRtcClock();
-#else
-inline void restoreRtcClock() {}
-#endif
 
 void initBoardPins();
 

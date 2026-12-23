@@ -1,7 +1,6 @@
 #include "axp2101.h"
 #include "board/profile.h"
 
-#if FW_HAS_AXP2101
 #include "../devices.h"
 #include "board/pmu_bus.h"
 
@@ -56,4 +55,3 @@ bool readAxp2101Battery(const Reading &reading)
 }
 
 } // namespace fw::sensor
-#endif

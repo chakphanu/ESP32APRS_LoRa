@@ -62,4 +62,11 @@ inline constexpr bool buoy = true;
 inline constexpr bool buoy = false;
 #endif
 
+// The clock chip of the board that keeps the time without power.
+#ifdef PCF85063
+inline constexpr bool pcf85063 = true;
+#else
+inline constexpr bool pcf85063 = false;
+#endif
+
 } // namespace fw::feature

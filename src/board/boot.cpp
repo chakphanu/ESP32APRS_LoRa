@@ -6,9 +6,7 @@
 #include "board/power.h"
 #include "board/profile.h"
 
-#ifdef PCF85063
 #include "pcf85063.h"
-#endif
 
 namespace {
 
@@ -44,30 +42,31 @@ void initEarlyHardware()
     });
 }
 
-#ifdef PCF85063
 void restoreRtcClock()
 {
-    // PCF85063 RTC shares the PMU I2C bus (Wire) and restores the clock at boot
-    fw::bus::I2cDevice device;
-    if constexpr (fw::board::profile.pmu.bus >= 0)
-        device = fw::bus::I2cDevice::approved(fw::board::profile.pmu.bus, PCF85063_I2C_ADDRESS);
-    if (pcf85063Begin(device))
+    if constexpr (fw::feature::pcf85063)
     {
-        if (pcf85063LoadSystemTime())
+        // PCF85063 RTC shares the PMU I2C bus (Wire) and restores the clock at boot
+        fw::bus::I2cDevice device;
+        if constexpr (fw::board::profile.pmu.bus >= 0)
+            device = fw::bus::I2cDevice::approved(fw::board::profile.pmu.bus, PCF85063_I2C_ADDRESS);
+        if (pcf85063Begin(device))
         {
-            struct tm tmstruct;
-            getLocalTime(&tmstruct, 100);
-            log_d("PCF85063 RTC time loaded: %04d-%02d-%02d %02d:%02d:%02d UTC",
-                  tmstruct.tm_year + 1900, tmstruct.tm_mon + 1, tmstruct.tm_mday,
-                  tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
-        }
-        else
-        {
-            log_d("PCF85063 RTC has no valid time");
+            if (pcf85063LoadSystemTime())
+            {
+                struct tm tmstruct;
+                getLocalTime(&tmstruct, 100);
+                log_d("PCF85063 RTC time loaded: %04d-%02d-%02d %02d:%02d:%02d UTC",
+                      tmstruct.tm_year + 1900, tmstruct.tm_mon + 1, tmstruct.tm_mday,
+                      tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
+            }
+            else
+            {
+                log_d("PCF85063 RTC has no valid time");
+            }
         }
     }
 }
-#endif
 
 void initBoardPins()
 {
