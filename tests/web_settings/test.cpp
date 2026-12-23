@@ -1192,6 +1192,35 @@ static void printLimits()
     print("on");
 }
 
+// What a page shows of a number goes back without moving it, so a save without edits
+// keeps every byte. A page sends nothing then; this also covers a value typed again.
+static void testShownNumbers()
+{
+    reset();
+    static Configuration before;
+    const std::string group = "telemetry_number/1";
+    for (const char *typed : {"\"factor_a\":0.0001,\"factor_b\":0.00001,\"factor_c\":-10.123",
+                              "\"factor_a\":-0.00001,\"factor_b\":161.975,\"factor_c\":-1000000",
+                              "\"factor_a\":999999,\"factor_b\":0.000123,\"factor_c\":1000.12"})
+    {
+        assert(patch(group, get(group).tag(), "{" + std::string(typed) + "}").status == 200);
+        std::memcpy(&before, &config, sizeof(config));
+        const Answer page = get(group);
+        std::string shown;
+        for (const char *key : {"factor_a", "factor_b", "factor_c"})
+        {
+            const std::string field = page.field(key);
+            const size_t at = field.find("\"value\":") + 8;
+            shown += (shown.empty() ? "\"" : ",\"") + std::string(key) + "\":" + field.substr(at, field.find(',', at) - at);
+        }
+        for (const std::string &values : {std::string("{}"), "{" + shown + "}"})
+        {
+            assert(patch(group, get(group).tag(), values).status == 200);
+            assert(!std::memcmp(&before, &config, sizeof(config)));
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     // The names alone, for the check of doc/web-ui-map.md.
@@ -1218,6 +1247,7 @@ int main(int argc, char **argv)
     testRefused();
     testRows();
     testStations();
+    testShownNumbers();
     testMembers();
     testOneBody();
     testChangedMeanwhile();

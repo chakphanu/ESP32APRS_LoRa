@@ -451,8 +451,37 @@ static void testUnusableFiles()
     LITTLEFS = {};
 }
 
+// A save and a load give every number back with the same bits, also twice. The text of
+// EQNS on the air depends on them, also on the sign of zero.
+static void testNumbersKeepTheirBits()
+{
+    const float values[] = {0, -0.0F, 1, -1, 0.0001F, -0.0001F, 0.00001F, 0.000012345678F, 0.333333333F, -10.123F,
+                            100.50177F, 161.975F, 999999.5F, 1000000, -1000000, 16777216};
+    for (const float value : values)
+    {
+        LITTLEFS = {};
+        Configuration config{};
+        float *const numbers[] = {&config.wx_lat, &config.tlm0_EQNS[0][0], &config.tlm0_EQNS[4][2], &config.igate_tlm_factor[4],
+                                  &config.digi_tlm_offset[0], &config.trk_tlm_EQNS[2][1], &config.sensor[9].eqns[2]};
+        for (float *number : numbers)
+            *number = value;
+        for (int turn = 0; turn < 2; ++turn)
+        {
+            assert(saveConfiguration(primary, config));
+            Configuration loaded{};
+            assert(loadConfiguration(primary, loaded));
+            float *const back[] = {&loaded.wx_lat, &loaded.tlm0_EQNS[0][0], &loaded.tlm0_EQNS[4][2], &loaded.igate_tlm_factor[4],
+                                   &loaded.digi_tlm_offset[0], &loaded.trk_tlm_EQNS[2][1], &loaded.sensor[9].eqns[2]};
+            for (float *number : back)
+                assert(!std::memcmp(number, &value, sizeof(value)));
+            config = loaded;
+        }
+    }
+}
+
 int main()
 {
+    testNumbersKeepTheirBits();
     testUnusableFiles();
     testOtherJson();
     testMessageCommandsStayOff();

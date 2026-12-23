@@ -536,10 +536,12 @@ template <typename T> const T &at(const void *base, const Entry &entry)
 
 // Writes a number that a load reads as the same float. The library writes only six decimals,
 // which moves a position by meters and leaves two digits of 0.0000125. With nine digits,
-// also if they are zeros, it reads through a double.
+// also if they are zeros, it reads through a double. It writes -0 as 0, and EQNS on the
+// air has the sign.
 void writeFloat(JsonVariant target, float value)
 {
-    if (!std::isfinite(value) || (std::fabs(value) < 1e6f && value == std::trunc(value)))
+    const bool whole = std::fabs(value) < 1e6f && value == std::trunc(value) && !(value == 0 && std::signbit(value));
+    if (!std::isfinite(value) || whole)
     {
         target.set(value);
         return;
