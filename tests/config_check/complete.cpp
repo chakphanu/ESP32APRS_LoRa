@@ -66,6 +66,15 @@ struct Visitor
         const std::string old(text, N);
         // The rest of a sensor unit is for the longer texts of older files.
         const size_t room = std::is_same_v<char[N], decltype(SensorInfo::unit)> && name.find("sensor[") == 0 && name.find(".unit") != name.npos ? unitBytes : N - 1;
+        if (!room) // The string of a feature that this build does not have holds no text.
+        {
+            if (!unused(name))
+            {
+                printf("%s holds no text\n", name.c_str());
+                ++lost;
+            }
+            return;
+        }
         memset(text, 'q', room);
         text[room] = 0;
         const std::string before = fileOf(config);
