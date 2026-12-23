@@ -24,49 +24,120 @@ LoginNonces nonces;
 // Stale: the password is right, but the nonce is not worth anything any more.
 enum class Login : uint8_t { Unknown, None, Wrong, Stale, Good, AfterLogout };
 
-// The value of a field of the header, or nullptr if it is not there or there twice. The library
-// takes the last one of two, so a second nc in front of an overheard one would pass for a new one.
-const char *fieldOf(const char *header, const char *name)
+// What a request sends to log in, read once. All that is checked comes from here.
+struct Sent
 {
-    const size_t length = std::strlen(name);
-    const char *value = nullptr;
-    for (const char *at = header; (at = std::strstr(at, name)); at += length)
-    {
-        if (at[length] != '=' || (at != header && std::isalnum(uint8_t(at[-1]))))
-            continue;
-        if (value)
-            return nullptr;
-        value = at + length + 1;
-    }
-    return value && *value == '"' ? value + 1 : value;
+    enum class Kind : uint8_t { Unreadable, Digest, Basic };
+    Kind kind = Kind::Unreadable;
+    const char *text = nullptr; // what follows the name of the scheme
+    uint64_t nonce = 0;
+    uint32_t count = 0;
+    uint32_t login = 0; // The number of this login for the limit.
+};
+
+bool isHex(const char *text, size_t length, size_t digits)
+{
+    if (length != digits)
+        return false;
+    for (size_t i = 0; i < length; ++i)
+        if (!std::isxdigit(uint8_t(text[i])))
+            return false;
+    return true;
 }
 
-uint64_t nonceOf(const char *header)
+// The fields of a Digest login as browsers and curl write them, and nothing else. The library
+// cuts the same text at each comma, takes one character off each end of a quoted value and
+// takes the last one of two fields, so it only gets what both read in the same way.
+bool readDigest(const char *at, Sent &sent, const char *&nonceText)
 {
-    const char *nonce = fieldOf(header, "nonce");
-    return nonce ? std::strtoull(nonce, nullptr, 16) : 0;
+    enum Field : unsigned { Username, Realm, Nonce, Uri, Response, Qop, Nc, Cnonce, Opaque, Algorithm, Fields };
+    static constexpr const char *names[Fields] = {"username", "realm", "nonce", "uri", "response",
+                                                  "qop", "nc", "cnonce", "opaque", "algorithm"};
+    constexpr unsigned needed = (1u << Opaque) - 1;
+    unsigned seen = 0;
+    for (;;)
+    {
+        const size_t length = std::strcspn(at, "=");
+        unsigned field = 0;
+        while (field < Fields && (std::strlen(names[field]) != length || std::strncmp(at, names[field], length)))
+            ++field;
+        if (field == Fields || at[length] != '=' || (seen & 1u << field))
+            return false;
+        seen |= 1u << field;
+        at += length + 1;
+        const bool quoted = *at == '"';
+        at += quoted;
+        const char *value = at;
+        const size_t size = std::strcspn(at, quoted ? "\"," : "\", \t");
+        at += size;
+        if (quoted && *at++ != '"')
+            return false;
+        if (field == Nonce)
+        {
+            if (!isHex(value, size, 16))
+                return false;
+            sent.nonce = std::strtoull(value, nullptr, 16);
+            nonceText = value;
+        }
+        if (field == Nc)
+        {
+            if (quoted || !isHex(value, size, 8))
+                return false;
+            sent.count = std::strtoul(value, nullptr, 16);
+        }
+        if (!*at)
+            return (seen & needed) == needed;
+        if (at[0] != ',' || at[1] != ' ')
+            return false;
+        at += 2;
+    }
 }
 
-// The number of one login for the limit. A client that sends the password itself always
-// sends the same.
-uint32_t loginOf(const char *header)
+uint32_t numberOf(const char *text, size_t length)
 {
-    size_t length = std::strlen(header);
-    if (const char *nonce = fieldOf(header, "nonce"))
-    {
-        header = nonce;
-        length = std::strcspn(header, "\"");
-    }
     uint32_t hash = 2166136261u; // FNV-1a
     for (size_t i = 0; i < length; ++i)
-        hash = (hash ^ uint8_t(header[i])) * 16777619u;
+        hash = (hash ^ uint8_t(text[i])) * 16777619u;
     return hash;
 }
 
-const char *sentLogin(AsyncWebServerRequest *request)
+// False if the request has no login.
+bool readLogin(AsyncWebServerRequest *request, Sent &sent)
 {
-    const AsyncWebHeader *header = request->getHeader("Authorization");
-    return header ? header->value().c_str() : nullptr;
+    const char *header = nullptr;
+    unsigned headers = 0;
+    for (size_t i = 0; i < request->headers(); ++i)
+    {
+        const AsyncWebHeader *one = request->getHeader(i);
+        if (!strcasecmp(one->name().c_str(), "Authorization"))
+        {
+            header = one->value().c_str();
+            ++headers;
+        }
+    }
+    if (!headers)
+        return false;
+    // A client that sends the password itself always sends the same.
+    const char *own = header;
+    size_t length = std::strlen(header);
+    if (headers == 1 && !std::strncmp(header, "Digest ", 7))
+    {
+        const char *nonce = nullptr;
+        if (readDigest(header + 7, sent, nonce))
+        {
+            sent.kind = Sent::Kind::Digest;
+            sent.text = header + 7;
+            own = nonce;
+            length = 16;
+        }
+    }
+    else if (headers == 1 && !std::strncmp(header, "Basic ", 6))
+    {
+        sent.kind = Sent::Kind::Basic;
+        sent.text = header + 6;
+    }
+    sent.login = numberOf(own, length);
+    return true;
 }
 
 uint32_t addressOf(AsyncWebServerRequest *request)
@@ -77,28 +148,28 @@ uint32_t addressOf(AsyncWebServerRequest *request)
 Login check(AsyncWebServerRequest *request)
 {
     // The first request of a browser has no login yet. That is no attempt.
-    const char *header = sentLogin(request);
-    if (!header)
+    Sent sent;
+    if (!readLogin(request, sent))
         return Login::None;
-    const uint32_t address = addressOf(request), login = loginOf(header), now = millis();
-    if (limit.wait(address, login, now))
+    const uint32_t address = addressOf(request), now = millis();
+    if (limit.wait(address, sent.login, now))
         return Login::Wrong;
-    const bool digest = !strncasecmp(header, "Digest ", 7);
-    const char *count = digest ? fieldOf(header, "nc") : nullptr;
-    // The header is only good for the address and the method that it was made for.
+    const bool digest = sent.kind == Sent::Kind::Digest;
+    // The header is only good for the address and the method that it was made for. Never
+    // request->authenticate(): it reads the headers in its own way and checks no uri or count.
     const bool right = digest
-        ? count && checkDigestAuthentication(header + 7, request->methodToString(), config.http_username, config.http_password,
-                                             realm, false, nullptr, nullptr, request->target().c_str())
-        : request->authenticate(config.http_username, config.http_password);
+        ? checkDigestAuthentication(sent.text, request->methodToString(), config.http_username, config.http_password,
+                                    realm, false, nullptr, nullptr, request->target().c_str())
+        : sent.kind == Sent::Kind::Basic && checkBasicAuthentication(sent.text, config.http_username, config.http_password);
     if (!right)
     {
-        limit.wrong(address, login, now);
+        limit.wrong(address, sent.login, now);
         return Login::Wrong;
     }
-    const auto use = digest ? nonces.use(nonceOf(header), std::strtoul(count, nullptr, 16), address, now) : LoginNonces::Use::Good;
+    const auto use = digest ? nonces.use(sent.nonce, sent.count, address, now) : LoginNonces::Use::Good;
     if (use == LoginNonces::Use::Refused)
         return Login::Stale;
-    limit.right(address, login, now);
+    limit.right(address, sent.login, now);
     return use == LoginNonces::Use::AfterLogout ? Login::AfterLogout : Login::Good;
 }
 
@@ -137,8 +208,9 @@ bool loggedIn(AsyncWebServerRequest *request)
 void askLogin(AsyncWebServerRequest *request)
 {
     const Login login = loginBy(request);
-    const char *header = login == Login::Wrong ? sentLogin(request) : nullptr;
-    const uint32_t wait = header ? limit.wait(addressOf(request), loginOf(header), millis()) : 0;
+    Sent sent;
+    const uint32_t wait = login == Login::Wrong && readLogin(request, sent)
+        ? limit.wait(addressOf(request), sent.login, millis()) : 0;
     if (!wait)
         return challenge(request, login == Login::Stale, false, "");
     const unsigned seconds = (wait + 999) / 1000;

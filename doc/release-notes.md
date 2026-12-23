@@ -22,6 +22,9 @@ keeps the pages, so they open faster, and they no longer ask for the login to lo
   a minute (status 429). Pages that are logged in go on.
 - LOG OUT works every time. A login that somebody has overheard on the network opens nothing: each
   request counts once, for its own address, and a login is renewed after an hour without a question.
+- Two ways around this are closed: a login header of an unusual form could be used again, from
+  another address too. The device now takes one `Authorization` header, in the form of browsers
+  and curl (`--digest` or `-u`); a script that writes the header in another way gets status 401.
 - The MSG page warns while Encryption is on with the key of a new device. That key is public. The
   device does not change it by itself.
 - `/update` now answers with status 500 and the reason if it refuses a firmware file, and

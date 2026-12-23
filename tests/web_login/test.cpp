@@ -257,6 +257,63 @@ static void testOverheard()
     assert(refused(talk(20, some[3])));
 }
 
+// Only one header of the one known form is looked at: what this check reads is what is hashed.
+static void testForms()
+{
+    Browser owner{50};
+    assert(owner.get().status == 200);
+    static uint32_t next = 100;
+    // Each try from an address of its own, so none of them has to wait.
+    const auto opens = [](const std::string &header) { return talk(next++, header).status != 401; };
+    const auto with = [](std::string text, const std::string &old, const std::string &now) { return text.replace(text.find(old), old.size(), now); };
+    const std::string heard = owner.header();
+    assert(status(50, heard) == 200);
+    int open = 0;
+    const auto refused = [&](const char *what, const std::string &header) {
+        if (opens(header))
+            open += std::fprintf(stderr, "accepted: %s\n", what) > 0;
+    };
+    // A form that only the library understands would skip the uri, the nonce and the count.
+    refused("Digest<TAB>", with(heard, "Digest ", "Digest\t"));
+    refused("DigestX", with(heard, "Digest ", "DigestX"));
+    refused("digest", with(heard, "Digest ", "digest "));
+    refused("two headers, junk first", "x\r\nAuthorization: " + heard);
+    refused("two headers, right twice", good + "\r\nauthorization: " + good);
+    refused("basic", with(good, "Basic ", "basic "));
+    refused("BasicX", with(good, "Basic ", "BasicX"));
+    // An unbalanced quote: the library drops the last character, so the hash still matches.
+    const size_t at = heard.find("nc=") + 3;
+    const std::string nc = heard.substr(at, 8);
+    for (const char *digit : {"1", "2", "3"})
+        refused("nc with one quote", std::string(heard).replace(at, 8, "\"" + nc + digit));
+    refused("nc quoted", std::string(heard).replace(at, 8, "\"" + nc + "\""));
+    // The same with a new login, so that only the form is wrong.
+    const auto fresh = [&](const char *what, const std::string &old, const std::string &now) {
+        refused(what, with(owner.header(), old, now));
+    };
+    fresh("nc of nine digits", "nc=", "nc=0");
+    fresh("nc with a sign", "nc=0", "nc=+");
+    fresh("unknown field", "qop=auth", "qop=auth, x=1");
+    fresh("field twice", "qop=auth", "qop=auth, qop=auth");
+    fresh("empty field", "qop=auth", "qop=auth,, x=1");
+    fresh("comma at the end", "cnonce=\"abc\"", "cnonce=\"abc\",");
+    fresh("tab between fields", ", qop", ",\tqop");
+    fresh("space before the comma", ", qop", " , qop");
+    fresh("two spaces", "Digest ", "Digest  ");
+    fresh("space at =", "qop=", "qop =");
+    fresh("name in capitals", "qop=", "QOP=");
+    fresh("text after a quote", "\"abc\"", "\"abc\"x");
+    fresh("quote not closed", "\"abc\"", "\"abcx");
+    fresh("no cnonce", ", cnonce=\"abc\"", "");
+    fresh("no uri", "uri=\"/secret\", ", "");
+    assert(!open);
+    // The forms of curl and of other clients: another order, and qop in quotes.
+    assert(status(50, with(owner.header(), "qop=auth", "qop=\"auth\"")) == 200);
+    assert(status(50, with(with(owner.header(), ", qop=auth", ""), "Digest ", "Digest qop=auth, ")) == 200);
+    assert(status(50, with(owner.header(), "qop=auth", "qop=auth, algorithm=MD5, opaque=\"o\"")) == 200);
+    assert(status(51, good) == 200);
+}
+
 // A nonce that has ended, or that a restart has made unknown, costs one more request and no question.
 static void testRenewal()
 {
@@ -362,6 +419,7 @@ int main()
     server.begin();
     testServer();
     testOverheard();
+    testForms();
     testRenewal();
     testInterleaved();
     testLogout();
