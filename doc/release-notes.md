@@ -17,6 +17,11 @@ A line of the TNC2 mode now ends with LF, so apps that read lines, such as APRSd
 A line or KISS frame that is longer than one notification is sent in parts; before, BLE cut
 the rest off.
 
+### Bluetooth starts in KISS mode on a new device
+
+The factory setting of the Bluetooth mode is now KISS instead of TNC2, which fits the UUIDs
+that the device offers. Saved settings keep their mode.
+
 ### The age of a sensor value on the web page
 
 The age on the sensor page began again from 0 after 49.7 days for a sensor that had stopped

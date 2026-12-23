@@ -43,7 +43,8 @@ void setBluetoothDefaults(Configuration &config)
 {
     if constexpr (fw::feature::bluetooth)
     {
-        config.bt_mode = 1; // 0-None,1-TNC2RAW,2-KISS,3-AT
+        // 0-None,1-TNC2RAW,2-KISS,3-AT. KISS, as the UUIDs below are those of KISS over BLE.
+        config.bt_mode = 2;
         config.bt_power = 3;
         fw::settings::setText(config.bt_name, "ESP32APRS_LoRa");
         if constexpr (!fw::chip::esp32)
