@@ -12,6 +12,17 @@
 
 #include <Arduino.h>
 #include "command_mode.h"
+#include "core/chip.h"
+#include "core/features.h"
+
+// The settings of a feature exist in every build, but the strings of one that this build
+// does not have take one byte. Nothing shows, saves or writes them then.
+inline constexpr size_t btNameSize = fw::feature::bluetooth ? 20 : 1;
+inline constexpr size_t bleUuidSize = fw::feature::bluetooth && !fw::chip::esp32 ? 37 : 1;
+inline constexpr size_t apnSize = fw::feature::pppos ? 32 : 1;
+inline constexpr size_t simPinSize = fw::feature::pppos ? 8 : 1;
+inline constexpr size_t mqttTextSize = fw::feature::mqtt ? 63 : 1;
+inline constexpr size_t mqttUserSize = fw::feature::mqtt ? 32 : 1;
 #include "radio/chips.h"
 #include "sensor.h"
 
@@ -148,12 +159,12 @@ typedef struct Config_Struct
 	bool bt_slave;
 	bool bt_master;
 	uint8_t bt_mode;
-	char bt_name[20];
+	char bt_name[btNameSize];
 	uint32_t bt_pin;
 	uint8_t bt_power;
-	char bt_uuid[37];
-	char bt_uuid_rx[37];
-	char bt_uuid_tx[37];
+	char bt_uuid[bleUuidSize];
+	char bt_uuid_rx[bleUuidSize];
+	char bt_uuid_tx[bleUuidSize];
 
 	//--RF Module
 	RadioConfig rf;
@@ -463,8 +474,8 @@ typedef struct Config_Struct
 	uint8_t wx_sensor_ch[WX_SENSOR_NUM];
 
 	bool ppp_enable = false;
-	char ppp_apn[32];
-	char ppp_pin[8];
+	char ppp_apn[apnSize];
+	char ppp_pin[simPinSize];
 	int8_t ppp_rst_gpio = -1;
 	int8_t ppp_tx_gpio = -1;
 	int8_t ppp_rx_gpio = -1;
@@ -489,11 +500,11 @@ typedef struct Config_Struct
 #define MQTT_TOPIC_WX (1 << 1)
 #define MQTT_TOPIC_ALL (MQTT_TOPIC_TNC | MQTT_TOPIC_WX)
 	bool en_mqtt;
-	char mqtt_host[63];
-	char mqtt_topic[63];
-	char mqtt_subscribe[63];
-	char mqtt_user[32];
-	char mqtt_pass[63];
+	char mqtt_host[mqttTextSize];
+	char mqtt_topic[mqttTextSize];
+	char mqtt_subscribe[mqttTextSize];
+	char mqtt_user[mqttUserSize];
+	char mqtt_pass[mqttTextSize];
 	uint16_t mqtt_port;
 	uint16_t mqtt_topic_flag;
 	uint16_t mqtt_subscribe_flag;

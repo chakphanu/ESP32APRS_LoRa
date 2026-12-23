@@ -13,7 +13,7 @@ PARTS = (
     (("BLUETOOTH",), ("src/commands/bt.cpp",)),
     (("LOG_FILE",), ("src/storage/log.cpp", "src/storage/log_format.cpp",
                      "src/storage/log_ring.cpp", "src/storage/log_store.cpp")),
-    (("MQTT",), ("src/network/mqtt.cpp",)),
+    (("MQTT",), ("src/network/mqtt.cpp", "src/settings/mqtt.cpp")),
     (("PPPOS",), ("src/network/ppp.cpp", "src/network/ppp_link.cpp")),
     (("SDCARD",), ("src/storage/sd.cpp",)),
 )

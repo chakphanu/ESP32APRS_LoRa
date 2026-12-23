@@ -30,8 +30,12 @@ Recovery recovery[controllerCount]{};
 uint8_t displayAttempts = 0;
 uint8_t boostAttempts = 0;
 
-void scheduleDisplayRestore() { displayAttempts = display::oled ? maxAttempts : 0; }
-bool displayRestorePending() { return displayAttempts != 0; }
+void scheduleDisplayRestore()
+{
+    if constexpr (display::oled)
+        displayAttempts = maxAttempts;
+}
+bool displayRestorePending() { return display::oled && displayAttempts != 0; }
 void restoreDisplay()
 {
     if constexpr (display::oled) {
@@ -40,8 +44,12 @@ void restoreDisplay()
     }
 }
 
-void scheduleBoostRestore() { boostAttempts = hasIp5306 ? maxAttempts : 0; }
-bool boostRestorePending() { return boostAttempts != 0; }
+void scheduleBoostRestore()
+{
+    if constexpr (hasIp5306)
+        boostAttempts = maxAttempts;
+}
+bool boostRestorePending() { return hasIp5306 && boostAttempts != 0; }
 void restoreBoost()
 {
     // The driver retains the boot-approved IP5306 binding and updates only

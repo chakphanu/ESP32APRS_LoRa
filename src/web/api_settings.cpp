@@ -25,6 +25,8 @@
 #include <memory>
 #include <new>
 #include <optional>
+#include "core/features.h"
+#include "core/table.h"
 
 namespace fw::web {
 namespace {
@@ -76,16 +78,19 @@ constexpr Effect effects[] = {
     {"wifi", 0, wifiConfigApplyRequest},
     {"wifi_station", 0, wifiConfigApplyRequest},
     {"wifi_own", 0, wifiConfigApplyRequest},
+    fw::table::from<Effect>(fw::feature::mqtt),
     {"mqtt", 0, network::mqttReconnect},
     {"mqtt_topics", 0, network::mqttReconnect},
+    fw::table::from<Effect>(true),
     {"gnss", 0, startGnss},
     {"clock", 0, applyClock},
 };
+constexpr auto builtEffects = fw::table::kept<effects>();
 constexpr Effect noEffect = {"", 0};
 
 const Effect &effectOf(const char *key)
 {
-    for (const Effect &effect : effects)
+    for (const Effect &effect : builtEffects)
         if (!std::strcmp(effect.key, key))
             return effect;
     return noEffect;
