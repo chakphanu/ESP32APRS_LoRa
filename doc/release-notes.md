@@ -10,6 +10,11 @@ A start of a two-core board (ESP32, ESP32-S3) could end in a crash and another r
 radio set up its interrupt, because a small stack of the system overflowed. That stack is larger
 now, which takes 2 KB of memory.
 
+### Web pages after switching WiFi on
+
+When the device started with WiFi off and WiFi was switched on later, the web pages stayed
+closed until the next restart. They open now as soon as WiFi is on.
+
 ### New web pages
 
 The pages have the same tabs, names and order as before, in softer colors, with a dark theme and

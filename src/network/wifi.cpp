@@ -179,7 +179,10 @@ static void wifiApplyConfig()
     if (wifiMode & WIFI_AP_FIX)
         startAccessPoint(!hadAccessPoint);
     if (wifiMode & WIFI_AP_STA_FIX)
+    {
         WiFi.setTxPower((wifi_power_t)config.wifi_power);
+        webService(); // Starts once; a start with WiFi off did not.
+    }
 }
 
 static void wifiConnection()
