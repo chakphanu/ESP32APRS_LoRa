@@ -135,7 +135,8 @@ void run(int mode, int channel, const std::vector<Step> &input,
             port->output.clear();
             port->consumed.clear();
             port->setTimeout(1000);
-            port->bulkWrites = 0;
+            port->writes = 0;
+            port->writeLimit = SIZE_MAX;
         }
 
     steps = &input;
@@ -345,6 +346,8 @@ String handleATCommand(String cmd, AtSource source, size_t)
     assert(source == AtSource::Serial);
     assert(!settingsHeld);
     events.push_back("AT:" + std::string(cmd.c_str()));
+    if (cmd == "AT+LONG")
+        return String(std::string(atReplyLimit, 'r').c_str());
     if (cmd == "AT+SWITCH")
     {
         config.at_cmd_uart = 2;
@@ -673,7 +676,7 @@ static void powerDiagnostic(int channel)
             checkOutput(channel, response + "\r\n");
             assert(decodedBodies.empty());
             assert(settingsReads == 1 && snapshotReads == 1);
-            assert(inputPort->bulkWrites == 1);
+            assert(inputPort->writes == 1);
             for (const auto &log : logs)
                 assert(log.find(response) == std::string::npos);
         }
@@ -687,7 +690,7 @@ static void powerDiagnostic(int channel)
         run(0, channel, {{bad + "\n"}}, {"AT:" + std::string(bad.c_str())}, 0, true);
         checkOutput(channel, "OK\r\n");
         assert(settingsReads == 0 && snapshotReads == 0);
-        assert(inputPort->bulkWrites == 2);
+        assert(inputPort->writes == 1);
     }
 
     Step longest{query + "\n"};
@@ -698,7 +701,7 @@ static void powerDiagnostic(int channel)
                                     "outcome=Unchanged since_ms=4294967295 retry=65535";
     run(0, channel, {longest, {query + "\n"}}, {}, 0, true);
     checkOutput(channel, longestLine + "\r\n" + response + "\r\n");
-    assert(snapshotReads == 2 && inputPort->bulkWrites == 2);
+    assert(snapshotReads == 2 && inputPort->writes == 2); // One for each of two replies.
 
     run(0, channel, {{query + "\n"}}, {}, 0);
     assert(inputPort->input == query + "\n");
@@ -730,8 +733,38 @@ static void powerDiagnostic(int channel)
                 {historyEvent("N0CALL", FILTER_STATUS, packet), "write:" + packet},
                 1, false, atChannel);
             checkOutput(atChannel, response + "\r\n");
-            assert(portFor(atChannel)->bulkWrites == 1);
+            assert(portFor(atChannel)->writes == 1);
         }
+    }
+}
+
+// A reply and its CRLF leave in one write(), since USB Serial/JTAG loses lines that take two.
+static void atReplies(int channel)
+{
+    const std::string longReply(atReplyLimit, 'r');
+    for (const std::string command : {"AT+TEST", "AT+LONG"})
+    {
+        run(0, channel, {{command + "\n"}}, {"AT:" + command}, 0, true);
+        checkOutput(channel, (command == "AT+LONG" ? longReply : std::string("OK")) + "\r\n");
+        assert(inputPort->writes == 1);
+    }
+
+    // A write that no host takes in time comes back short: end the line and do not retry.
+    static size_t limit;
+    for (size_t taken : {size_t{256}, size_t{0}})
+    {
+        limit = taken;
+        Step step{"AT+LONG\n"};
+        step.before = +[] {
+            for (MockSerial *port : {&Serial0, &Serial1, &Serial})
+                port->writeLimit = limit;
+#if SOC_UART_HP_NUM > 2 || (SOC_UART_NUM > 2 && ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 6))
+            Serial2.writeLimit = limit;
+#endif
+        };
+        run(0, channel, {step, {""}}, {"AT:AT+LONG"}, 0, true);
+        checkOutput(channel, longReply.substr(0, taken) + std::string("\r\n").substr(0, taken));
+        assert(inputPort->writes == 2);
     }
 }
 
@@ -1088,7 +1121,10 @@ int main()
     }
     for (int channel = 1; channel <= 4; ++channel)
         if (portFor(channel))
+        {
+            atReplies(channel);
             powerDiagnostic(channel);
+        }
     revalidateDiagnostic();
     abandonedLines();
     lineLimits();

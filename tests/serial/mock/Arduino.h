@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdint>
 #include <string>
@@ -18,7 +19,8 @@ public:
     std::string input;
     std::string output;
     std::string consumed;
-    unsigned bulkWrites = 0;
+    unsigned writes = 0;
+    size_t writeLimit = SIZE_MAX; // Bytes that one write() takes.
 
     int available() override { return input.size(); }
     int peek() override { return input.empty() ? -1 : static_cast<unsigned char>(input.front()); }
@@ -48,13 +50,15 @@ public:
     size_t write(uint8_t byte) override
     {
         assert(!settingsHeld);
+        ++writes;
         output += static_cast<char>(byte);
         return 1;
     }
     size_t write(const uint8_t *data, size_t size) override
     {
         assert(!settingsHeld);
-        ++bulkWrites;
+        ++writes;
+        size = std::min(size, writeLimit);
         output.append(reinterpret_cast<const char *>(data), size);
         if (onWriteBytes)
         {

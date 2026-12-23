@@ -88,6 +88,14 @@ static PowerQueryRoute powerQueryRoute(fw::bus::SerialEndpoint endpoint)
     return PowerQueryRoute::Local;
 }
 
+// A reply and its CRLF leave in one write: USB Serial/JTAG loses lines that take two.
+static void writeReply(Stream &port, const char *line, size_t length)
+{
+    // Short only when no host took the bytes in time. End the cut line, once.
+    if (port.write(reinterpret_cast<const uint8_t *>(line), length) < length)
+        port.write("\r\n");
+}
+
 // Keep the fixed diagnostic buffer outside the legacy AT stack frame.
 [[gnu::noinline]]
 static void printPowerStatus(Stream &port)
@@ -100,7 +108,7 @@ static void printPowerStatus(Stream &port)
     {
         line[length] = '\r';
         line[length + 1] = '\n';
-        port.write(reinterpret_cast<const uint8_t *>(line), length + 2);
+        writeReply(port, line, length + 2);
     }
 }
 
@@ -126,8 +134,12 @@ static void serviceLocalAt(Stream &port, fw::bus::SerialEndpoint endpoint)
         }
     }
     String ret = handleATCommand(String((char *)cmd.c_str()), AtSource::Serial);
-    if (ret != "")
-        port.println(ret);
+    if (ret == "")
+        return;
+    if (ret.concat("\r\n"))
+        writeReply(port, ret.c_str(), ret.length());
+    else
+        port.println(ret); // No memory to join them.
 }
 
 void taskSerial(void *pvParameters)
