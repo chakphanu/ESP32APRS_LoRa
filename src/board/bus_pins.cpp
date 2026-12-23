@@ -5,6 +5,7 @@
 #include "board/boot_pin.h"
 #include "bus/i2c.h"
 #include "config.h"
+#include "core/features.h"
 #include "config/second_radio.h"
 #include "bus_pins_internal.h"
 #include "display/present.h"
@@ -93,11 +94,7 @@ uint64_t commonReservedPins(bool sdUsesSpi)
     return mask;
 }
 
-#ifdef SDCARD
-constexpr bool sdUsesSpi = true;
-#else
-constexpr bool sdUsesSpi = false;
-#endif
+constexpr bool sdUsesSpi = fw::feature::sdCard;
 
 uint64_t bootDisplayPins()
 {
