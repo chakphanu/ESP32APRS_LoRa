@@ -409,7 +409,7 @@ stub ว่างแบบ inline หรือ `secondRadio()` เงื่อ�
   `pmu_bus.cpp`, `pmu_rails.cpp`, `battery_voltage.cpp` (AXP), `battery.cpp` และ `led.cpp` (BUOY), `boot.cpp` (PCF85063),
   `fan_pwm.cpp` (FAN ทั้งไฟล์)
 
-key ของชิป, ESP-IDF และ toolchain (เลือกโค้ดที่อีกชิปหรือรุ่น library คอมไพล์ไม่ได้ แต่ละที่เป็นโค้ดคนละส่วน):
+key ของชิป, ESP-IDF และ toolchain (เลือกโค้ดตามชิปหรือรุ่น library ยังไม่ได้ตรวจทีละที่ว่ารวมได้หรือไม่):
 
 | key (จำนวน) | ไฟล์:บรรทัด |
 |---|---|
