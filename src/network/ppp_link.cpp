@@ -3,8 +3,6 @@
 
 #include "config.h"
 #include "wireguard_vpn.h"
-#include <ESP32Ping.h>
-#include <IPAddress.h>
 #include <PPP.h>
 #include <lwip/netif.h>
 #include <cstring>
@@ -38,11 +36,3 @@ bool startVpnOverModem()
 }
 
 fw::network::Interface modemInterface(bool enabled) { return {enabled, PPP.linkUp(), PPP.connected()}; }
-
-bool pingModemItself()
-{
-    log_d("Ping PPP to %s", PPP.localIP().toString().c_str());
-    const bool answered = PPP.linkUp() && ping_start(PPP.localIP(), 2, 0, 0, 30);
-    log_d("PPP Ping %s", answered ? "Success!!" : "Fail!");
-    return answered;
-}

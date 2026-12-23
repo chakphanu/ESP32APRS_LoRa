@@ -171,6 +171,11 @@ link, IP, route และ reachability แยกกัน และ access point
 - มีเพียง gateway ที่เงียบที่สร้าง Wi-Fi ใหม่ และ health pass ถัดไปรออย่างน้อย 60 วินาที แม้ NTP ขอให้
   ดูเร็วขึ้น การ ping ที่อยู่บน Internet ไม่สร้าง Wi-Fi ใหม่
 - product ที่ไม่ compile PPP กับ product ที่ปิด PPP ใน settings ตัดสินเหมือนกัน และไม่ ping ออก Internet
+- ping ที่อยู่ของ modem เองไม่ใช่หลักฐานว่าออก Internet ได้ จึงไม่ ping modem ถูก start ใหม่เมื่อ link หาย
+  หรือเมื่อเป็น uplink เดียว (default route เป็นของมัน) และ Internet ไม่ตอบ ถ้า Wi-Fi ใช้ได้อยู่ด้วย
+  ผล ping เป็นหลักฐานของ route เท่านั้น
+- health pass สั่ง start modem ใหม่ได้ไม่เกินหนึ่งครั้งต่อ 600 วินาที cooldown 30 วินาที, retry เมื่อ settings
+  ไม่ว่าง และการเลื่อน 60 วินาทีหลัง LOST_IP หรือ DISCONNECTED ยังเป็นของ owner เดิม
 
 ## ทิศทางของ include
 

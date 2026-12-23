@@ -230,30 +230,26 @@ static fw::network::Links sampleLinks()
             modemInterface(fw::settings::serialSettings().externalUart >= 0)};
 }
 
-// Pings through the modem and then an address of the Internet, and starts the modem
-// again without an answer. The station is never rebuilt for an Internet address.
+// Starts the modem again when its link is lost, or when it is the only uplink and an
+// address of the Internet stays silent. Its own address would answer without a network.
 static void checkModemLink(PppRestart &pppRestart)
 {
-    const fw::network::Links links = sampleLinks();
-    if (!links.modem.enabled || !links.modem.ip)
-        return;
     const int16_t pppController = fw::settings::serialSettings().externalUart;
-    if (!pingModemItself())
+    const fw::network::Links links = sampleLinks();
+    if (health.restartLostModem(links, millis()))
     {
+        log_d("PPP link lost");
         pppRestart.request(pppController);
         return;
     }
+    if (!fw::network::probeInternet(links))
+        return;
     IPAddress googleIP;
     googleIP.fromString("8.8.8.8");
-    if (ping_start(googleIP, 2, 0, 0, 10) == true)
-    {
-        log_d("Ping Google Success!!\n");
-    }
-    else
-    {
-        log_d("Ping Google Fail!\n");
+    const bool answered = ping_start(googleIP, 2, 0, 0, 10);
+    log_d("Ping Google %s", answered ? "Success!!" : "Fail!");
+    if (health.restartSilentModem(links, answered, millis()))
         pppRestart.request(pppController);
-    }
 }
 
 void taskNetwork(void *pvParameters)

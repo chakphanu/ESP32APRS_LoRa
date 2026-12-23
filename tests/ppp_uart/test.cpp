@@ -20,7 +20,6 @@ MockSerial Serial;
 PPPClass PPP;
 
 bool fw::network::modemUp() { return PPP.connected(); }
-fw::network::Interface modemInterface(bool enabled) { return {enabled, true, PPP.connected()}; }
 
 namespace {
 
@@ -45,7 +44,8 @@ std::vector<std::string> commands;
 uint32_t timeMs = 1000;
 int16_t publishedController = controller;
 bool linkConnected = true;
-bool pingPppSuccess = false;
+bool modemNetifUp = true;
+bool stationUp = false;
 bool pingGoogleSuccess = true;
 bool editDuringPing = false;
 bool editOnRead = false;
@@ -432,12 +432,15 @@ bool ping_start(IPAddress ip, int, int, int, int)
         publishedController = 2;
         editDuringPing = false;
     }
-    return ip.google ? pingGoogleSuccess : pingPppSuccess;
+    assert(ip.google); // The own address of the modem proves nothing.
+    return pingGoogleSuccess;
 }
 void wifiConnection() { ++stationRebuilds; }
+fw::network::HealthCheck health;
 fw::network::Links sampleLinks()
 {
-    return {{}, modemInterface(fw::settings::serialSettings().externalUart >= 0)};
+    return {{true, stationUp, stationUp},
+            {fw::settings::serialSettings().externalUart >= 0, modemNetifUp, PPP.connected()}};
 }
 #include "caller.inc"
 
@@ -476,6 +479,27 @@ void testCaller(const std::string &scenario)
         return;
     }
 
+    if (scenario == "caller_station_up")
+    {
+        stationUp = true;
+        pingGoogleSuccess = false;
+        callerStart();
+        timeMs += 31000;
+        callerPing();
+        assert(pingCount == 1 && endCount == 1); // Evidence of the route only.
+        stationUp = false;
+        const uint32_t restarted = timeMs;
+        callerPing();
+        assert(pingCount == 2 && endCount == 2);
+        timeMs = restarted + 599999; // The start itself takes a while.
+        callerPing();
+        assert(endCount == 2); // At most one restart for the probe in ten minutes.
+        ++timeMs;
+        callerPing();
+        assert(endCount == 3);
+        return;
+    }
+
     if (scenario == "caller_zero_cooldown")
         timeMs = 0;
     else if (scenario == "caller_normal_wrap" || scenario == "caller_normal_event")
@@ -485,6 +509,7 @@ void testCaller(const std::string &scenario)
     assert(endCount == 1 && beginCount == 1);
     if (scenario == "caller_zero_cooldown")
     {
+        pingGoogleSuccess = false;
         callerPing();
         assert(endCount == 1);
         return;
@@ -527,6 +552,7 @@ void testCaller(const std::string &scenario)
     if (scenario == "caller_route_during_ping")
     {
         timeMs += 31000;
+        pingGoogleSuccess = false;
         editDuringPing = true;
         callerPing();
         assert(readAttempts == 2 && endCount == 1);
@@ -543,11 +569,10 @@ void testCaller(const std::string &scenario)
     else
     {
         timeMs += 31000;
-        if (scenario == "caller_google_busy")
-        {
-            pingPppSuccess = true;
+        if (scenario == "caller_connected_busy")
+            modemNetifUp = false; // The session still stands, its netif does not.
+        else
             pingGoogleSuccess = false;
-        }
         mutexBusy = true;
         callerPing();
     }

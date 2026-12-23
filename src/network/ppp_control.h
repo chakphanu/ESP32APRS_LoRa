@@ -30,7 +30,6 @@ bool modemEnabled();
 void resetPppStatus();
 bool startVpnOverModem(); // True when the tunnel is set up over the modem.
 fw::network::Interface modemInterface(bool enabled);
-bool pingModemItself(); // Its own address, while the netif is up.
 #else
 // Without a modem there is nothing to start again.
 class PppRestart
@@ -43,5 +42,4 @@ inline bool modemEnabled() { return false; }
 inline void resetPppStatus() {}
 inline bool startVpnOverModem() { return false; }
 inline fw::network::Interface modemInterface(bool) { return {}; }
-inline bool pingModemItself() { return false; }
 #endif
