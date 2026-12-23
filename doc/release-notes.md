@@ -174,6 +174,7 @@ switch the display off the sensors on this bus stop too. If you use such sensors
 
 About 30 settings kept their old value, for example the I/O pins of the radio on some boards, the
 MQTT topic options and the beacon of the digipeater. Now a reset gives the settings of a new device.
+A new device now starts with a bit rate of 9.6 kbps, which G3RUH and AIS use. A stored rate stays.
 On the web page it also deletes `broken.cfg`, a damaged settings file that may hold your passwords.
 
 ### Impossible values in a settings file
@@ -235,6 +236,8 @@ The file now has nine digits of each number: 433.775 is `433.774994` there, whic
 ### AT+WIFI? tells the mode in use
 
 On a buoy, and after a power-on reset, the access point is on whatever the setting says. The answer now includes it.
+It also used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client; the names are
+right now.
 `AT+WIFI_MODE?` still has the setting.
 
 ### Pins of the memory depend on the chip that is there
@@ -296,7 +299,8 @@ itself. If the chip refuses three times, the supply stays as it is and the log n
 A radio that lost its supply for a moment is back within seconds. It used to take up to 30 seconds.
 
 A chip of the SX126x or SX128x family that does not answer no longer holds up the start or a change of the settings for
-10 to 20 seconds. It is tried again after 1, 2, 5 and 10 seconds, then every 30 seconds.
+10 to 20 seconds. It is tried again after 1, 2, 5 and 10 seconds, then every 30 seconds. The second radio
+is now watched for a silent receiver like the first one.
 
 ### A restart lets the radio finish
 
@@ -385,6 +389,10 @@ that is sent does not change.
 A clock set by GNSS was up to about a minute wrong, and so were the times in the log files and in beacons
 with a time. Now it is right to the second. `AT+TIME=` had the same error.
 
+Outside UTC the clock was also set again every ten seconds, because the time of the receiver was compared in local
+time. Now it is set only if it is more than two seconds wrong. The uptime on the display
+now counts from the start: with time from GNSS only it was counted from 1970, and after 31 days it began again.
+
 ### AT+AT_CMD_BLUETOOTH has an effect
 
 `AT+AT_CMD_BLUETOOTH=0` was stored, but AT commands by Bluetooth ran all the same. Now they do not, and get no answer.
@@ -394,10 +402,6 @@ page MOD brings them back.
 The mode AT of Bluetooth can be chosen on the page WiFi, too. Before, only `AT+BT_MODE=3` set it.
 
 ### AT+TIME refuses a wrong time
-
-Outside UTC the clock was also set again every ten seconds, because the time of the receiver was compared in local
-time. Now it is set only if it is more than two seconds wrong. The uptime on the display
-now counts from the start: with time from GNSS only it was counted from 1970, and after 31 days it began again.
 
 `AT+TIME=` took every text and set the clock to it. Now it needs an existing date from 2024 to 2099 and an existing time,
 else it answers `ERR` and the clock stays as it is.
@@ -420,10 +424,6 @@ AT cut every `"` out of a text, so a WiFi password with a `"` was stored wrong. 
 whole value is left out. A password that itself begins and ends with `"` needs one more pair. A quote on one side only
 now belongs to the value: `AT+WIFI0PASS="abcdefgh` stores the `"` too. A name that must not be empty, such as
 `AT+BT_NAME=` or `AT+MQTT_TOPIC=`, answers `ERR` without a value.
-
-### AT+WIFI? names the right mode
-
-It used to answer `Mode:STA` for the own network of the device and `Mode:AP` for a client.
 
 ### The ESP32-C6 devkit builds
 
@@ -592,3 +592,49 @@ checked with a voltmeter on any of these boards.
 ### Position telemetry is rounded
 
 A value is rounded to the nearest step. It used to be cut, so it can now be one step higher.
+
+### Log rows stay in memory
+
+The logs of tracker, IGate, digipeater and weather are now kept in RAM, not written to flash for every packet,
+which wore the flash and delayed the sending. **The rows are gone after a restart, a deep sleep, a power cut or an
+update.** To write the monthly files as before, check "Save to flash" on the page System (bit 32 of `AT+LOG`).
+It is off after the update, unless `AT+LOG` had set this bit before. Files that are already there stay. The page
+Storage shows the rows in RAM, and `AT+LOGSTAT?` and `AT+LOGREAD=` read them. See [firmware-log.md](firmware-log.md)
+(Thai).
+
+### Passwords, logins and other web sites
+
+- By Bluetooth, MQTT and APRS message, a question for a password, PIN or private key answers `***`. Only the
+  serial port tells it.
+- A factory reset and a file upload through the web server need the login now. Before, anybody who reached the device could do both.
+- A page of another web site cannot change anything on the device with your saved login. A change by GET is
+  refused.
+- Text of a received packet is shown as text and can no longer run as code in the browser.
+
+### An old position is not used
+
+A GNSS fix that is older than 10 seconds, or that the receiver marks as not valid, no longer counts. The tracker
+used to go on sending its last position after the fix was lost; now it sends a status without position. Course,
+speed, altitude of the weather station and the columns of the logs are left out in the same way, and the power
+saving takes a device without a valid reading as not moving.
+
+### APRS packets follow the standard more closely
+
+Many errors in reading and writing APRS were corrected against APRS101, among them Mic-E and compressed
+positions, weather reports (wind from due north is 360, humidity 100 %, temperatures below 0 F, rain, snow) and
+speeds above 94 knots. Packets that were dropped or shown with wrong values are now read. SmartBeacon measures a
+turn the short way round, so a heading that passes north no longer counts as a large turn.
+
+### Messages
+
+- A message with `|`, `~` or `{` is refused, because APRS reserves these characters.
+- A message that came through an IGate is answered to its real sender, and an ack for your own message is
+  recognised there.
+- A rej from the addressee ends the retries. A message without a number is shown.
+
+### Packets from APRS-IS on RF
+
+A packet from the server now goes out with only its sender, destination and text inside the third-party form; the
+path that it had on the Internet is left out. Server commands, general queries, packets with a path that forbids
+RF and packets that would be cut are not sent. Packets go to APRS-IS only after the server has accepted the
+passcode.

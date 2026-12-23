@@ -245,7 +245,7 @@
 | AT+RF_NSS_ACTIVE? | `AT+RF_NSS_ACTIVE?` | ไม่มี | อ่าน NSS Active (ไม่มีผล) | `AT+RF_NSS_ACTIVE?` | `1` หรือ `0` |
 | AT+RF_NSS_ACTIVE= | `AT+RF_NSS_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง NSS Active (ไม่มีผล) | `AT+RF_NSS_ACTIVE=1` | `OK` |
 
-> **หมายเหตุ:** คำสั่ง RF1 (เช่น `AT+RF1_FREQ`, `AT+RF1_GPIO`, `AT+RF1_CAD`) ใช้สำหรับ RF ช่องที่ 2 (ถ้ามี)
+> **หมายเหตุ:** คำสั่ง RF1 (เช่น `AT+RF1_FREQ`, `AT+RF1_SF`, `AT+RF1_CAD`) ใช้สำหรับ RF ช่องที่ 2 (ถ้ามี)
 
 ---
 

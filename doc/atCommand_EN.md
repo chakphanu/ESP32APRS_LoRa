@@ -248,7 +248,7 @@ at the end of a script that changes the radio.
 | AT+RF_NSS_ACTIVE? | `AT+RF_NSS_ACTIVE?` | None | Get NSS Active (no effect) | `AT+RF_NSS_ACTIVE?` | `1` or `0` |
 | AT+RF_NSS_ACTIVE= | `AT+RF_NSS_ACTIVE=<0\|1>` | 0/1: Low/High | Set NSS Active (no effect) | `AT+RF_NSS_ACTIVE=1` | `OK` |
 
-> **Note:** RF1 commands (e.g., `AT+RF1_FREQ`, `AT+RF1_GPIO`, `AT+RF1_CAD`) are for RF channel 2 (if available)
+> **Note:** RF1 commands (e.g., `AT+RF1_FREQ`, `AT+RF1_SF`, `AT+RF1_CAD`) are for RF channel 2 (if available)
 
 ---
 
