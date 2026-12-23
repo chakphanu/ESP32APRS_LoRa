@@ -501,6 +501,33 @@ constexpr Entry allEntries[] = {
 };
 constexpr auto entries = fw::table::kept<allEntries>();
 
+constexpr size_t countAbsent()
+{
+    bool have = true;
+    size_t count = 0;
+    for (const Entry &entry : allEntries)
+        if (entry.key[0] == fw::table::present || entry.key[0] == fw::table::absent)
+            have = entry.key[0] == fw::table::present;
+        else
+            count += !have;
+    return count;
+}
+
+// The keys of the sections that this build leaves out. Only their names are linked.
+constexpr auto absentKeys()
+{
+    std::array<const char *, countAbsent()> keys{};
+    bool have = true;
+    size_t count = 0;
+    for (const Entry &entry : allEntries)
+        if (entry.key[0] == fw::table::present || entry.key[0] == fw::table::absent)
+            have = entry.key[0] == fw::table::present;
+        else if (!have)
+            keys[count++] = entry.key;
+    return keys;
+}
+constexpr auto absent = absentKeys();
+
 template <typename T> T &at(void *base, const Entry &entry) { return *reinterpret_cast<T *>(static_cast<char *>(base) + entry.offset); }
 template <typename T> const T &at(const void *base, const Entry &entry)
 {
@@ -711,8 +738,18 @@ void toJson(const Configuration &config, JsonDocument &doc)
     }
 }
 
+bool markAbsentKeys(JsonDocument &filter)
+{
+    for (const char *key : absent)
+        filter[key] = true;
+    if constexpr (!fw::feature::pppos)
+        filter["pppFlowCtrl"] = true; // The older name of pppFlow, see convertOldFile().
+    return !filter.isNull();
+}
+
 bool fromJson(const JsonDocument &doc, Configuration &config, uint8_t *loweredDrives)
 {
+    config.keep_absent_keys = true;
     for (const Entry &entry : entries)
     {
         const JsonVariantConst source = doc[entry.key];

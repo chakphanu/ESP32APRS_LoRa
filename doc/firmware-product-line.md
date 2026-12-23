@@ -180,6 +180,32 @@ link, IP, route และ reachability แยกกัน และ access point
   ไม่ว่าง และการเลื่อน 60 วินาทีหลัง LOST_IP หรือ DISCONNECTED ยังเป็นของ owner เดิม
 - เมื่อ station หลุด VPN ต่อใหม่เฉพาะเมื่อ modem ใช้งานได้อยู่ (ถามสถานะ uplink ไม่ใช่ build flag)
 
+## Settings: เก็บ, ตรวจ และนำไปใช้
+
+ไม่มีรายการ field ชุดที่สอง แต่ละเรื่องอ่านจากตารางของมันเอง
+
+| เรื่อง | เจ้าของ |
+|---|---|
+| ชื่อ key ในไฟล์ และค่าเมื่อไฟล์ไม่มี key | `src/config/json_fields.cpp` |
+| ค่าของเครื่องใหม่ | `src/config/defaults.cpp`, `board_defaults.cpp` |
+| กฎของค่า | `src/settings/*.cpp` ผ่าน `config/groups.cpp`; หน้าเว็บ, คำสั่ง AT และคำสั่งทางข้อความใช้ชุดเดียวกัน |
+| กฎที่ AT มีเพิ่ม เพราะหน้าเว็บไม่มีช่องนั้น | `possible()` ใน `commands/setting_commands.cpp` |
+| ค่าที่ load บังคับ | `fromJson()`: ขาของ memory, interval ต่ำสุด, gain และกำลังของวิทยุ, `pwrSleep`, mask ของ wait |
+| ใครนำค่าไปใช้หลังบันทึก | `effects` ใน `web/api_settings.cpp`; ที่เหลือ owner อ่านเอง |
+| ข้อจำกัดของ product | แถว `from(...)` ในตารางข้างบน |
+
+product ที่ไม่มี feature ไม่โหลด key ของ feature นั้นเข้า `Configuration` จึงไม่มีอะไรทำงาน แต่ `saveConfiguration()`
+คัดลอก key เหล่านั้นจากไฟล์เดิม (หรือสำเนา) กลับลงไฟล์ใหม่ product ที่มี feature จึงได้ค่าเดิมคืน ไม่ใช้ RAM ค้าง
+การกลับไปค่าโรงงาน (`defaultConfig()`) ไม่คัดลอก รวมถึง password ส่วน key ที่ไม่มี product ใดรู้จักถูกทิ้งเหมือนเดิม
+แถว sensor อยู่ในทุก build จึงรักษา port ที่ไม่มี driver ตามเดิม
+
+ช่องว่างที่พบและยังคงไว้ตามเดิม:
+
+- load ไม่ตรวจช่วงค่าอื่นนอกจากแถวข้างบน ไฟล์ที่ upload จึงมีค่าที่หน้าเว็บไม่รับได้ (`checkSettings()` รายงานใน log
+  เมื่อเปิด debug เท่านั้น)
+- แถว sensor: ช่วง address ของ I2C (0x08-0x77) และ channel 0-3 ตรวจตอนอ่านค่าเท่านั้น และไม่มีคำสั่ง AT
+- บาง key ถูกเก็บและตั้งด้วย AT ได้ แต่ไม่มี code ใดอ่าน เช่น `WiFiAPCH`, `syncTime`, `btPower`, `pppModel`, `pppFlow`
+
 ## ทิศทางของ include
 
 - `include/core/` ไม่ include domain ใด

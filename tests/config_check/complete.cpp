@@ -39,7 +39,8 @@ static std::string fileOf(const Configuration &settings)
 static bool unused(const std::string &name)
 {
     const auto starts = [&name](const char *prefix) { return name.rfind(prefix, 0) == 0; };
-    return name == "i2c_rst_pin" || (SOC_I2C_NUM < 2 && starts("i2c1_")) || (SOC_UART_NUM < 3 && starts("uart2_")) ||
+    // keep_absent_keys says where the settings came from, not what they are.
+    return name == "i2c_rst_pin" || name == "keep_absent_keys" || (SOC_I2C_NUM < 2 && starts("i2c1_")) || (SOC_UART_NUM < 3 && starts("uart2_")) ||
            (!fw::feature::rf2 && (starts("rf1.") || name.find("2rf2") != std::string::npos || name == "msg_rf2")) ||
            (!fw::feature::pppos && starts("ppp_")) || (!fw::feature::mqtt && (starts("mqtt_") || name == "en_mqtt")) ||
            (!fw::feature::bluetooth && starts("bt_")) || (fw::chip::esp32 && starts("bt_uuid"));

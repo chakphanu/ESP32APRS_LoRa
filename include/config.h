@@ -424,6 +424,9 @@ typedef struct Config_Struct
 	uint8_t disp_brightness;
 
 	bool custom_wiring; // The pins are not those of the board; see config/wiring.h
+	// Read from a file, so a save keeps what that has for the parts that this build lacks.
+	// Factory settings have nothing to keep. Not saved.
+	bool keep_absent_keys;
 
 	uint16_t log = 0;
 

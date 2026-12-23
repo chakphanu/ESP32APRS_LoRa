@@ -20,6 +20,17 @@ done
 "${CXX:-c++}" -std=c++17 -Os -DOWN_BOARD -DFW_BOARD=own_board -I. -I"$tmp" -I"$json" -I../../include -I../../src -I../../src/config -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \
     ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp conversion.cpp -o "$tmp/conversion"
 "$tmp/conversion"
+# A firmware without a feature keeps its stored settings.
+for product in "full -DPPPOS -DMQTT -DBLUETOOTH -DRF2" "reduced"; do
+    set -- $product
+    name=$1
+    shift
+    "${CXX:-c++}" -std=c++17 -Os -DOWN_BOARD -DFW_BOARD=own_board "$@" -I. -I"$tmp" -I"$json" -I../../include -I../../src -I../../src/config -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 \
+        ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp products.cpp -o "$tmp/$name"
+done
+"$tmp/full" write "$tmp/whole.cfg"
+"$tmp/reduced" resave "$tmp/whole.cfg" "$tmp/kept.cfg"
+"$tmp/full" check "$tmp/whole.cfg" "$tmp/kept.cfg"
 # The battery of these two boards had another factor.
 for board in "-DOWN_BOARD -DFW_BOARD=own_board" "-DHELTEC_HTIT_TRACKER -DFW_BOARD=heltec_tracker" "-DBUOY -DHT_CT62 -DFW_BOARD=ht_ct62"; do
     "${CXX:-c++}" -std=c++17 -Os $board -I. -I"$tmp" -I"$json" -I../../include -I../../src -DBOOT_PIN=0 -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS \

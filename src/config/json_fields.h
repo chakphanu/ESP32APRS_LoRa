@@ -14,6 +14,10 @@ void toJson(const Config_Struct &config, JsonDocument &doc);
 // should be saved once. loweredDrives gets a bit for each such radio.
 bool fromJson(const JsonDocument &doc, Config_Struct &config, uint8_t *loweredDrives = nullptr);
 
+// Marks in a filter of deserializeJson() the keys that toJson() does not write, because
+// this build lacks their feature or controller. False if there are none.
+bool markAbsentKeys(JsonDocument &filter);
+
 // Whether this is a settings file at all, and not some other JSON.
 bool isSettingsFile(const JsonDocument &doc);
 
