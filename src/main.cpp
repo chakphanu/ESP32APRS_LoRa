@@ -26,6 +26,7 @@
 #include "board/adc.h"
 #include "board/digital_input.h"
 #include "board/tsens.h"
+#include "board/gpio_isr.h"
 #include "board/i2c.h"
 #include "board/boot.h"
 #include "board/boot_pin.h"
@@ -405,7 +406,11 @@ void setup()
 
     // Before the tasks: the first attachInterrupt() decides which core serves all
     // GPIO interrupts. With an encoder that is this core, the radio's too.
+    // Without one it is core 0, where taskAPRS attaches the radio's, although a
+    // pulse sensor of taskSensor on core 1 could attach first.
     startEncoder();
+    if (!FW_HAS_ENCODER)
+        fw::board::installGpioIsrService(0);
 
     startBootTasks();
 

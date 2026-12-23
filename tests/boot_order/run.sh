@@ -4,6 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+ulimit -c 0
 python3 -I extract.py "$tmp/production.h"
-"${CXX:-c++}" -std=gnu++17 -O1 -g -Wall -Wextra -Werror -I"$tmp" test.cpp -o "$tmp/test"
-"$tmp/test"
+for encoder in 0 1; do
+    "${CXX:-c++}" -std=gnu++17 -O1 -g -Wall -Wextra -Werror -DFW_HAS_ENCODER="$encoder" \
+        -Imock -I../../include -I"$tmp" test.cpp ../../src/board/gpio_isr.cpp -o "$tmp/test"
+    "$tmp/test"
+done
