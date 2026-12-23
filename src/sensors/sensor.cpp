@@ -141,7 +141,6 @@ void fw::sensor::setupFixedSensors()
     if (!fw::board::resumeAnalogPins() && !fw::board::resumeAnalogPins())
         log_e("Could not restore all analog inputs");
 
-#if FW_HAS_FAN
-    fanInit();
-#endif
+    if constexpr (FW_HAS_FAN)
+        fanInit();
 }

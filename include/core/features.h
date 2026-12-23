@@ -33,4 +33,16 @@ inline constexpr bool rf2 = true;
 inline constexpr bool rf2 = false;
 #endif
 
+#ifdef SDCARD
+inline constexpr bool sdCard = true;
+#else
+inline constexpr bool sdCard = false;
+#endif
+
+#ifdef NO_WIREGUARD
+inline constexpr bool vpn = false;
+#else
+inline constexpr bool vpn = true;
+#endif
+
 } // namespace fw::feature

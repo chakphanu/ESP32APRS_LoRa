@@ -71,6 +71,27 @@ void copyBluetooth(Setup &) {}
 void describeBluetooth(JsonObject &, const Setup &) {}
 #endif
 
+#ifdef SDCARD
+void describeCardSize(JsonObject &json)
+{
+    if (sdCardMounted && SD.cardType() != CARD_NONE)
+        json.number("sd_size", SD.cardSize());
+}
+#else
+void describeCardSize(JsonObject &) {}
+#endif
+
+#if FW_HAS_FAN
+void describeFan(JsonObject &json)
+{
+    const auto fan = sensor::fanSnapshot();
+    json.real("fan_temperature", fan.ready, fan.temperature, 1);
+    json.number("fan", fan.duty);
+}
+#else
+void describeFan(JsonObject &) {}
+#endif
+
 bool copySetup(Setup &out)
 {
     const settings::Read read;
@@ -136,10 +157,7 @@ bool describeDevice(JsonObject &json)
     json.number("psram_size", ESP.getPsramSize());
 #endif
     describeStorage(json, "files", "files_size");
-#ifdef SDCARD
-    if (sdCardMounted && SD.cardType() != CARD_NONE)
-        json.number("sd_size", SD.cardSize());
-#endif
+    describeCardSize(json);
     const auto battery = board::batterySnapshot();
     if (battery.maintenanceValid)
         json.real("battery", true, battery.voltage, 2);
@@ -147,11 +165,7 @@ bool describeDevice(JsonObject &json)
     float celsius = 0;
     const bool measured = board::readChipTemperature(celsius);
     json.real("cpu_temperature", measured, celsius, 1);
-#if FW_HAS_FAN
-    const auto fan = sensor::fanSnapshot();
-    json.real("fan_temperature", fan.ready, fan.temperature, 1);
-    json.number("fan", fan.duty);
-#endif
+    describeFan(json);
     json.real("time_zone", setup.timeZone);
     if (setup.igate)
     {

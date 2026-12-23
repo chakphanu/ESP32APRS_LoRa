@@ -479,9 +479,8 @@ namespace {
 
 void powerOffFan()
 {
-#if FW_HAS_FAN
-    fanStop(); // external cooling fan off while the system sleeps
-#endif
+    if constexpr (FW_HAS_FAN)
+        fanStop(); // external cooling fan off while the system sleeps
 }
 
 bool powerOffRails()

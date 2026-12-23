@@ -140,10 +140,9 @@ void webService()
 	async_server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ request->redirect("/app"); });
 	async_server.on("/logout", HTTP_GET, fw::web::endLogin);
-#ifndef NO_WIREGUARD
-	async_server.on("/vpn", HTTP_GET, [](AsyncWebServerRequest *request)
-					{ request->redirect("/app#/vpn"); });
-#endif
+	if constexpr (fw::feature::vpn)
+		async_server.on("/vpn", HTTP_GET, [](AsyncWebServerRequest *request)
+						{ request->redirect("/app#/vpn"); });
 	if constexpr (fw::feature::mqtt)
 		async_server.on("/mqtt", HTTP_GET, [](AsyncWebServerRequest *request)
 						{ request->redirect("/app#/mqtt"); });

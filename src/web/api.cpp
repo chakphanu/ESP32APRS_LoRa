@@ -69,11 +69,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
         return false;
     json.text("host", shown.host[0] ? shown.host : "ESP32APRS_LoRa");
     json.text("version", VERSION VERSION_BUILD);
-#ifdef NO_WIREGUARD
-    json.flag("vpn", false);
-#else
-    json.flag("vpn", true);
-#endif
+    json.flag("vpn", feature::vpn);
     json.flag("mqtt", feature::mqtt);
     json.flag("bluetooth", feature::bluetooth);
     json.flag("radio2", feature::rf2);
@@ -119,9 +115,8 @@ bool describeState(JsonObject &json, const Shown &shown)
     json.flag("aprs_is_rx", !uplink && aprsFeedActive());
     static const char *const names[] = {"off", "bad_call", "connecting", "no_server", "no_answer", "lost", "read_only", "verified"};
     json.text("aprs_is_state", names[static_cast<unsigned>(aprsIsState())]);
-#ifndef NO_WIREGUARD
-    json.flag("vpn", wireguard_active());
-#endif
+    if constexpr (feature::vpn)
+        json.flag("vpn", wireguard_active());
     if constexpr (feature::pppos)
         json.flag("ppp", network::pppConnected());
     if constexpr (feature::mqtt)

@@ -341,10 +341,8 @@ void taskSensor(void *pvParameters)
             if (parkAtBoundary() || !pwr_status)
                 continue;
             setupFixedSensors();
-#if FW_HAS_FAN
-            if (parkAtBoundary())
-                continue;
-#endif
+            if (FW_HAS_FAN && parkAtBoundary())
+                continue; // With a fan, a park request is taken here too.
             workerCore.fixedSetupComplete(millis());
         }
 
@@ -361,11 +359,12 @@ void taskSensor(void *pvParameters)
             }
         }
 
-#if FW_HAS_FAN
-        fanTask(); // Temperature controlled cooling fan (1 Hz).
-        if (parkAtBoundary())
-            continue;
-#endif
+        if constexpr (FW_HAS_FAN)
+        {
+            fanTask(); // Temperature controlled cooling fan (1 Hz).
+            if (parkAtBoundary())
+                continue;
+        }
         // A busy writer must not prevent fixed setup, fan work or parking.
         // No new sensor transaction starts until a settings Read succeeds.
         if (workerCore.initMode() == InitMode::Cold && workerCore.phase() != WorkerPhase::Ready)
