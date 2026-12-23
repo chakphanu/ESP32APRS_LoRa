@@ -110,6 +110,7 @@ void darkenDisplay(bool forGood) { operations.push_back(forGood ? Operation::Pan
 void APRS_resume() { assert(false); } // Not without releaseRadios(), which lets the packets go.
 void releaseRadios() { operations.push_back(Operation::RadioGoesOn); }
 void keepTelemetryCounts() {} // The deep sleep keeps the counts, see tests/telemetry_tx.
+void keepLostInSleep() {} // The DROP count of the queue, see tests/battery_sleep.
 bool fw::board::tryPowerOff(const PowerControl &control, const fw::radio::RestClaim &rest)
 {
     assert(control.gpio == config.pwr_gpio && control.active == config.pwr_active && rest.mayCut());

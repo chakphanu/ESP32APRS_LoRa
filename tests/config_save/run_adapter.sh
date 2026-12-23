@@ -56,7 +56,7 @@ assert button_wifi.index("networkIdle.exchange(false)") < button_wifi.index("vTa
 # The coordinator's Pause ownership and rollback are exercised dynamically
 # by tests/power_lifecycle/run.sh.
 PY
-"${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -DBUOY -DHT_CT62 -I../adc_battery/mock -I../../include \
+"${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -DBUOY -DHT_CT62 -I../adc_battery/mock -iquote mock -I../../include \
     -I../power_lifecycle/mock buoy_test.cpp ../../src/board/battery.cpp ../../src/board/battery_voltage.cpp ../../src/board/battery_state.cpp -o "$tmp/buoy"
 "$tmp/buoy"
 for uart in 2 3; do
