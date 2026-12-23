@@ -7,25 +7,12 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-bool statisticsDisp()
+#if defined(OLED) && defined(SSD1306_72x40)
+static void drawPanel()
 {
-
-    // uint8 wifi = 0, i;
     int x;
     String str;
-    // display.fillRect(0, 16, 128, 10, WHITE);
-    // display.drawLine(0, 16, 0, 63, WHITE);
-    // display.drawLine(127, 16, 127, 63, WHITE);
-    // display.drawLine(0, 63, 127, 63, WHITE);
-    // display.fillRect(1, 25, 126, 38, BLACK);
-    // display.setTextColor(BLACK);
-    // display.setCursor(30, 17);
-    // display.print("STATISTICS");
-    // display.setCursor(108, 17);
-    // display.print("1/5");
-    // display.setTextColor(WHITE);
-#ifdef OLED
-#ifdef SSD1306_72x40
+
     display.clearDisplay();
     display.fillRect(0, 0, 72, 9, WHITE);
     display.setTextColor(BLACK);
@@ -50,8 +37,24 @@ bool statisticsDisp()
     x = str.length() * 6;
     display.setCursor(71 - x, 32);
     display.print(str);
-    return flushDisplay();
-#else
+}
+#elif defined(OLED)
+static void drawPanel()
+{
+    int x;
+    String str;
+    // display.fillRect(0, 16, 128, 10, WHITE);
+    // display.drawLine(0, 16, 0, 63, WHITE);
+    // display.drawLine(127, 16, 127, 63, WHITE);
+    // display.drawLine(0, 63, 127, 63, WHITE);
+    // display.fillRect(1, 25, 126, 38, BLACK);
+    // display.setTextColor(BLACK);
+    // display.setCursor(30, 17);
+    // display.print("STATISTICS");
+    // display.setCursor(108, 17);
+    // display.print("1/5");
+    // display.setTextColor(WHITE);
+
     display.fillRect(0, 0, 128, 15, WHITE);
     display.drawRect(0, 16, 128, 48, WHITE);
     display.fillRect(1, 17, 126, 46, BLACK);
@@ -100,9 +103,13 @@ bool statisticsDisp()
     x = str.length() * 6;
     display.setCursor(126 - x, 53);
     display.print(str);
-    return flushDisplay();
-#endif
+}
 #elif defined(ST7735_160x80)
+static void drawPanel()
+{
+    int x;
+    String str;
+
     display.fillRect(0, 0, 160, 15, WHITE);
     // display.drawRect(0, 16, 160, 64, WHITE);
     display.fillRect(0, 15, 160, 64, BLACK);
@@ -158,8 +165,13 @@ bool statisticsDisp()
     x = str.length() * 6;
     display.setCursor(158 - x, 68);
     display.print(str);
-    return flushDisplay();
+}
 #endif
+
+bool statisticsDisp()
+{
+    drawPanel();
+    return flushDisplay();
 }
 
 #endif

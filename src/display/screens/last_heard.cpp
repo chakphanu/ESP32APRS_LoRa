@@ -8,17 +8,13 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-bool pkgLastDisp()
+#if defined(OLED) && defined(SSD1306_72x40)
+static void drawPanel()
 {
-
     uint8_t k = 0;
     int i;
-    // char list[4];
-    int x, y;
-    String str;
-    // String times;
-#ifdef OLED
-#ifdef SSD1306_72x40
+    int y;
+
     display.clearDisplay();
     display.fillRect(0, 0, 72, 9, WHITE);
     display.setTextColor(BLACK);
@@ -42,7 +38,15 @@ bool pkgLastDisp()
                 break;
         }
     }
-#else
+}
+#elif defined(OLED)
+static void drawPanel()
+{
+    uint8_t k = 0;
+    int i;
+    int y;
+    String str;
+
     display.fillRect(0, 0, 128, 15, WHITE);
     display.drawRect(0, 16, 128, 48, WHITE);
     display.fillRect(1, 17, 126, 46, BLACK);
@@ -125,9 +129,15 @@ bool pkgLastDisp()
                 break;
         }
     }
-#endif
-    return flushDisplay();
+}
 #elif defined(ST7735_160x80)
+static void drawPanel()
+{
+    uint8_t k = 0;
+    int i;
+    int y;
+    String str;
+
     display.fillRect(0, 0, 160, 15, WHITE);
     // display.drawRect(0, 16, 160, 64, WHITE);
     display.fillRect(0, 15, 160, 64, BLACK);
@@ -195,8 +205,13 @@ bool pkgLastDisp()
                 break;
         }
     }
-    return flushDisplay();
+}
 #endif
+
+bool pkgLastDisp()
+{
+    drawPanel();
+    return flushDisplay();
 }
 
 #endif

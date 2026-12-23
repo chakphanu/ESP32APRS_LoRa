@@ -8,18 +8,13 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-bool pkgCountDisp()
+#if defined(OLED) && defined(SSD1306_72x40)
+static void drawPanel()
 {
-
-    // uint8 wifi = 0, k = 0, l;
     uint k = 0;
     int i;
-    // char list[4];
-    int x, y;
-    String str;
-    // String times;
-#ifdef OLED
-#ifdef SSD1306_72x40
+    int y;
+
     display.clearDisplay();
     display.fillRect(0, 0, 72, 9, WHITE);
     display.setTextColor(BLACK);
@@ -43,7 +38,16 @@ bool pkgCountDisp()
                 break;
         }
     }
-#else
+}
+#elif defined(OLED)
+static void drawPanel()
+{
+    uint k = 0;
+    int i;
+    int x;
+    int y;
+    String str;
+
     display.fillRect(0, 0, 128, 15, WHITE);
     display.drawRect(0, 16, 128, 48, WHITE);
     display.fillRect(1, 17, 126, 46, BLACK);
@@ -122,9 +126,16 @@ bool pkgCountDisp()
                 break;
         }
     }
-#endif
-    return flushDisplay();
+}
 #elif defined(ST7735_160x80)
+static void drawPanel()
+{
+    uint k = 0;
+    int i;
+    int x;
+    int y;
+    String str;
+
     display.fillRect(0, 0, 160, 15, WHITE);
     // display.drawRect(0, 16, 160, 64, WHITE);
     display.fillRect(0, 15, 160, 64, BLACK);
@@ -189,8 +200,13 @@ bool pkgCountDisp()
                 break;
         }
     }
-    return flushDisplay();
+}
 #endif
+
+bool pkgCountDisp()
+{
+    drawPanel();
+    return flushDisplay();
 }
 
 #endif

@@ -7,20 +7,15 @@
 #include "../fonts.h"
 #include "../ui.h"
 
-bool sensorDisp()
+#if defined(OLED) && defined(SSD1306_72x40)
+static void drawPanel(const fw::sensor::Monitor &monitor)
 {
-
-    fw::sensor::Monitor monitor;
-    fw::sensor::captureMonitor(monitor);
     uint k = 0;
     int i;
-    // char list[4];
-    int x, y;
+    int x;
+    int y;
     String str;
-    // String times;
-    // pkgListType *ptr[100];
-#ifdef OLED
-#ifdef SSD1306_72x40
+
     display.clearDisplay();
     display.fillRect(0, 0, 72, 9, WHITE);
     display.setTextColor(BLACK);
@@ -46,7 +41,16 @@ bool sensorDisp()
             display.print(str);
         }
     }
-#else
+}
+#elif defined(OLED)
+static void drawPanel(const fw::sensor::Monitor &monitor)
+{
+    uint k = 0;
+    int i;
+    int x;
+    int y;
+    String str;
+
     display.fillRect(0, 0, 128, 15, WHITE);
     display.drawRect(0, 16, 128, 48, WHITE);
     display.fillRect(1, 17, 126, 46, BLACK);
@@ -80,9 +84,16 @@ bool sensorDisp()
             display.print(str);
         }
     }
-#endif
-    return flushDisplay();
+}
 #elif defined(ST7735_160x80)
+static void drawPanel(const fw::sensor::Monitor &monitor)
+{
+    uint k = 0;
+    int i;
+    int x;
+    int y;
+    String str;
+
     display.fillRect(0, 0, 160, 15, WHITE);
     // display.drawRect(0, 16, 160, 64, WHITE);
     display.fillRect(0, 15, 160, 64, BLACK);
@@ -116,8 +127,16 @@ bool sensorDisp()
             display.print(str);
         }
     }
-    return flushDisplay();
+}
 #endif
+
+bool sensorDisp()
+{
+    fw::sensor::Monitor monitor;
+    fw::sensor::captureMonitor(monitor);
+
+    drawPanel(monitor);
+    return flushDisplay();
 }
 
 #endif

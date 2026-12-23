@@ -45,20 +45,11 @@ static void printSatellites(bool shown, const fw::position::PositionData &gnss)
 }
 #endif
 
-bool gpsDisp()
+#if defined(OLED) && defined(SSD1306_72x40)
+static void drawPanel(const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
 {
-    // Try once per frame. A refused read shows "--" for every GNSS value,
-    // never zeros or the previous frame's values.
-    fw::position::PositionSnapshot position{};
-    const auto status = fw::gnss::copyLatest(position);
-    const auto &gnss = position.value;
-    const auto shown = fw::position::uiFields(status, gnss);
-
-    int x;
     String str;
 
-#ifdef OLED
-#ifdef SSD1306_72x40
     display.clearDisplay();
     display.fillRect(0, 0, 72, 9, WHITE);
     display.setTextColor(BLACK);
@@ -74,8 +65,12 @@ bool gpsDisp()
     str = "Alt " + uiValue(shown.altitude, gnss.altitudeM(), 0, "m");
     display.setCursor(0, 32);
     display.print(str);
-
-#else
+}
+#elif defined(OLED)
+static void drawPanel(const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
+{
+    int x;
+    String str;
     if (gps_mode == 0)
     {
         display.fillRect(0, 0, 128, 15, WHITE);
@@ -206,9 +201,13 @@ bool gpsDisp()
         display.drawLine(60, 29, 127, 29, WHITE);
         display.setFont();
     }
-#endif
-    return flushDisplay();
+}
 #elif defined(ST7735_160x80)
+static void drawPanel(const fw::position::PositionData &gnss, const fw::position::UiFields &shown)
+{
+    int x;
+    String str;
+
     if (gps_mode == 0)
     {
         display.fillRect(0, 0, 160, 15, WHITE);
@@ -310,8 +309,20 @@ bool gpsDisp()
         display.drawLine(70, 29, 159, 29, WHITE);
         display.setFont();
     }
-    return flushDisplay();
+}
 #endif
+
+bool gpsDisp()
+{
+    // Try once per frame. A refused read shows "--" for every GNSS value,
+    // never zeros or the previous frame's values.
+    fw::position::PositionSnapshot position{};
+    const auto status = fw::gnss::copyLatest(position);
+    const auto &gnss = position.value;
+    const auto shown = fw::position::uiFields(status, gnss);
+
+    drawPanel(gnss, shown);
+    return flushDisplay();
 }
 
 #endif
