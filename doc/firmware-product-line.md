@@ -161,6 +161,17 @@ host test สร้าง header ทั้งสองด้วย `python3 tool
 ของ resource สายบัสร่วมและ CS คนละขาใช้ได้ การบันทึก setting ตรวจเพียงว่าขาใช้ได้กับชิปและไม่ใช่ขาที่บอร์ด
 ต่อสายตายตัว หน้าเว็บบอกว่าใครใช้ขาอยู่แต่ไม่ปฏิเสธ คำสั่ง AT ไม่บอก
 
+## Health ของ uplink
+
+`taskNetwork` เป็น owner รายเดียวของการ ping และการลองต่อใหม่ กฎอยู่ใน `src/network/uplink_policy.h`
+link, IP, route และ reachability แยกกัน และ access point ไม่ใช่ uplink
+
+- ping gateway เฉพาะเมื่อเปิด station และ station มี IP แล้ว ตอนไม่มี IP ไม่มี gateway ให้ถาม
+  station retry ทุก 30 วินาทีต่อใหม่เองโดยไม่พึ่ง ping
+- มีเพียง gateway ที่เงียบที่สร้าง Wi-Fi ใหม่ และ health pass ถัดไปรออย่างน้อย 60 วินาที แม้ NTP ขอให้
+  ดูเร็วขึ้น การ ping ที่อยู่บน Internet ไม่สร้าง Wi-Fi ใหม่
+- product ที่ไม่ compile PPP กับ product ที่ปิด PPP ใน settings ตัดสินเหมือนกัน และไม่ ping ออก Internet
+
 ## ทิศทางของ include
 
 - `include/core/` ไม่ include domain ใด
@@ -220,7 +231,7 @@ switch กลางแบบกลไก และเพดานจำนวน
 | Adapter หรือหนี้ชั่วคราว | ลบในระยะ |
 |---|---|
 | `PubSubClient`, `SerialBT`, `PMU`, pixel เป็น global ใน `main.cpp` | 11-12, 16 |
-| Wi-Fi health ที่ต่างกันตาม `PPPOS`, `events.cpp` ที่ถาม `feature::pppos` | 10 |
+| `events.cpp` ที่ถาม `feature::pppos` | 10 |
 | `LibAPRSesp.h` include `config.h`; web ใช้ `SD.h` | 11 |
 | encoder, pixel, Bluetooth, fan และ `darkenDisplay()` ยังเรียกโดยไม่ผ่าน `hooks` ของ catalog | 11-12 |
 | stub `pcf85063SaveSystemTime()` ที่ `network/wifi.cpp` และ `gnss/clock.cpp` เรียกตรง | 11 |

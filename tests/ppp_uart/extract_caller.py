@@ -15,8 +15,8 @@ boot = boot.replace("if constexpr (fw::feature::pppos)", "")
 assert "pppRestart.service();" in task
 service = "pppRestart.service();"
 
-assert "checkModemLink(pppRestart, wifiFlag);" in task
-ping = source.split("static void checkModemLink(PppRestart &pppRestart, bool wifiAnswered)\n{", 1)[1].split("\n}\n", 1)[0]
+assert "checkModemLink(pppRestart);" in task
+ping = source.split("static void checkModemLink(PppRestart &pppRestart)\n{", 1)[1].split("\n}\n", 1)[0]
 ping = ping.replace("pingModemItself()", "callerPingItself()")
 itself = link.split("bool pingModemItself()\n{", 1)[1].split("\n}\n", 1)[0]
 
@@ -38,7 +38,6 @@ bool callerPingItself() {{
 {itself}
 }}
 void callerPing() {{
-    const bool wifiAnswered = false;
 {ping}
 }}
 void callerLostIp() {{

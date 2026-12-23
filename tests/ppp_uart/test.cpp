@@ -20,6 +20,7 @@ MockSerial Serial;
 PPPClass PPP;
 
 bool fw::network::modemUp() { return PPP.connected(); }
+fw::network::Interface modemInterface(bool enabled) { return {enabled, true, PPP.connected()}; }
 
 namespace {
 
@@ -48,6 +49,8 @@ bool pingPppSuccess = false;
 bool pingGoogleSuccess = true;
 bool editDuringPing = false;
 bool editOnRead = false;
+unsigned pingCount = 0;
+unsigned stationRebuilds = 0;
 unsigned readAttempts = 0;
 bool mutexBusy = false;
 bool mutexAvailable = true;
@@ -422,6 +425,7 @@ namespace {
 
 bool ping_start(IPAddress ip, int, int, int, int)
 {
+    ++pingCount;
     if (editDuringPing)
     {
         config.ppp_serial = 2;
@@ -430,11 +434,25 @@ bool ping_start(IPAddress ip, int, int, int, int)
     }
     return ip.google ? pingGoogleSuccess : pingPppSuccess;
 }
-void wifiConnection() {}
+void wifiConnection() { ++stationRebuilds; }
+fw::network::Links sampleLinks()
+{
+    return {{}, modemInterface(fw::settings::serialSettings().externalUart >= 0)};
+}
 #include "caller.inc"
 
 void testCaller(const std::string &scenario)
 {
+    if (scenario == "caller_disabled_no_probe")
+    {
+        config.ppp_enable = false;
+        publishedController = -1;
+        pingGoogleSuccess = false;
+        callerStart();
+        callerPing();
+        assert(pingCount == 0 && endCount == 0);
+        return;
+    }
     if (scenario == "caller_wrap" || scenario == "caller_start_busy")
     {
         mutexBusy = true;
@@ -609,6 +627,7 @@ int main(int argc, char **argv)
     if (scenario.rfind("caller_", 0) == 0)
     {
         testCaller(scenario);
+        assert(stationRebuilds == 0); // No probe of an Internet address rebuilds the station.
         return 0;
     }
     if (scenario == "busy")

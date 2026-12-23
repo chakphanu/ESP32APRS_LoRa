@@ -37,7 +37,8 @@ for version in old new; do
                     caller_disconnected_busy caller_start_busy caller_wrap caller_event \
                     caller_cancel_disable caller_cancel_route caller_zero_cooldown \
                     caller_normal_wrap caller_normal_event caller_route_during_ping \
-                    caller_route_during_retry caller_delayed_enable caller_long_connected; do
+                    caller_route_during_retry caller_delayed_enable caller_long_connected \
+                    caller_disabled_no_probe; do
             "$tmp/test" "$test"
         done
         printf '%s CDC=%s passed\n' "$version" "$cdc"

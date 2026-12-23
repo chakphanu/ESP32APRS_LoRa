@@ -230,19 +230,18 @@ static fw::network::Links sampleLinks()
             modemInterface(fw::settings::serialSettings().externalUart >= 0)};
 }
 
-// Ping through the modem and then an address of the Internet. Without an answer from
-// there, connect again on each side that had answered.
-static void checkModemLink(PppRestart &pppRestart, bool wifiAnswered)
+// Pings through the modem and then an address of the Internet, and starts the modem
+// again without an answer. The station is never rebuilt for an Internet address.
+static void checkModemLink(PppRestart &pppRestart)
 {
-    if constexpr (!fw::feature::pppos)
+    const fw::network::Links links = sampleLinks();
+    if (!links.modem.enabled || !links.modem.ip)
         return;
-    bool pppAnswered = false;
     const int16_t pppController = fw::settings::serialSettings().externalUart;
-    if (pppController >= 0 && fw::network::modemUp())
+    if (!pingModemItself())
     {
-        pppAnswered = pingModemItself();
-        if (!pppAnswered)
-            pppRestart.request(pppController);
+        pppRestart.request(pppController);
+        return;
     }
     IPAddress googleIP;
     googleIP.fromString("8.8.8.8");
@@ -253,14 +252,7 @@ static void checkModemLink(PppRestart &pppRestart, bool wifiAnswered)
     else
     {
         log_d("Ping Google Fail!\n");
-        if (wifiAnswered)
-        {
-            wifiConnection();
-        }
-        if (pppAnswered)
-        {
-            pppRestart.request(pppController);
-        }
+        pppRestart.request(pppController);
     }
 }
 
@@ -586,22 +578,20 @@ void taskNetwork(void *pvParameters)
 
             if (health.due(millis()))
             {
-                bool wifiFlag=0;
-                if (wifiModeEffective() & WIFI_STA_FIX)
+                if (fw::network::probeGateway(sampleLinks()))
                 {
                     log_d("Ping WiFi to %s\n", WiFi.gatewayIP().toString().c_str());
                     IPAddress wifiIP;
                     wifiIP.fromString(String(WiFi.gatewayIP().toString()));
                     if (ping_start(wifiIP, 2, 0, 0, 10) == true)
                     {
-                        wifiFlag=1;
                         log_d("Ping WiFi GW Success!!\n");
                     }
                     else
                     {
-                        wifiFlag=0;
                         log_d("Ping WiFi Fail!\n");
                         wifiConnection();
+                        health.stationRebuilt(millis());
                     }
                 }
 // if (config.vpn)
@@ -635,7 +625,7 @@ void taskNetwork(void *pvParameters)
 
 //     }
 // }
-                checkModemLink(pppRestart, wifiFlag);
+                checkModemLink(pppRestart);
             }
         }
     } // for loop

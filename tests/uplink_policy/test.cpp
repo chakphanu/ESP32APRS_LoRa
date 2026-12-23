@@ -78,6 +78,7 @@ void routes()
     static_assert(defaultRoute({down, up}) == Route::Modem);
     static_assert(defaultRoute({up, up}) == Route::Station);
     static_assert(!online({down, down}) && online({off, up}) && online({up, down}));
+    // Without an address there is no gateway: the station retry reconnects, not a ping.
     static_assert(!probeGateway({off, up}) && !probeGateway({down, up}) && probeGateway({up, off}));
     static_assert(!probeInternet({up, off}) && !probeInternet({up, down}) && probeInternet({up, up}));
     static_assert(renewVpnAfterStationDrop({down, up}));
@@ -179,6 +180,7 @@ void modemOnly()
     {
         Task task;
         task.links = {station, up};
+        task.gatewayAnswers = false; // There is none to ask.
         task.boot(0);
         task.run(1800000);
         assert(task.internetPings && !task.gatewayPings && !task.restarts);
