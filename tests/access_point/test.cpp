@@ -53,7 +53,12 @@ struct Driver
     bool staUp = false, apUp = false; // The STARTED bit of each interface.
     bool connected = false;
     int drops = 0; // Disconnects of a station that was connected.
+    // The name of the station interface, and the one of the last connection.
+    std::string netifName, dhcpName;
 } driver;
+// Kept by the library while the radio is off.
+static std::string hostName;
+constexpr const char *defaultName = "esp32-default";
 
 static void onAir(const char *where);
 
@@ -104,6 +109,11 @@ struct
             driver.radioStarts++;
             driver.addressSets = 0;
         }
+        // A new station interface gets the name the library holds at this time.
+        if ((next & WIFI_MODE_STA) && !(driver.mode & WIFI_MODE_STA))
+            driver.netifName = hostName.empty() ? defaultName : hostName;
+        if (!(next & WIFI_MODE_STA))
+            driver.netifName.clear();
         if ((next & WIFI_MODE_AP) && !(driver.mode & WIFI_MODE_AP))
         {
             driver.apStarts++;
@@ -134,7 +144,7 @@ struct
             mode(wifi_mode_t(driver.mode & ~WIFI_MODE_STA));
     }
     void persistent(bool) {}
-    void setHostname(const char *) { onAir("setHostname"); }
+    void setHostname(const char *name) { hostName = name; } // Not the interface.
     bool setTxPower(wifi_power_t power)
     {
         if (!driver.staUp && !driver.apUp)
@@ -173,6 +183,7 @@ struct
         runs++;
         onAir("wifiMulti.run");
         driver.connected = stationResult == WL_CONNECTED;
+        driver.dhcpName = driver.netifName;
         return stationResult;
     }
     void setStrictMode(bool) {}
@@ -250,6 +261,7 @@ static void onAir(const char *where)
 static void boot(uint8_t mode, const char *password)
 {
     driver = Driver();
+    hostName.clear();
     runs = 0;
     now = 0;
     suspended = false;
@@ -300,6 +312,32 @@ static void expectRadio(const char *what, uint8_t mode)
     fprintf(stderr, "mode %u, %s: driver mode %d instead of %d, manualWiFi %d\n",
             config.wifi_mode, what, driver.mode, driverMode(mode), manualWiFi);
     exit(1);
+}
+
+// DHCP gets the name of the settings, from the first connection on.
+static void hostNames()
+{
+    stationResult = WL_CONNECTED;
+    for (uint8_t mode : {WIFI_STA_FIX, WIFI_AP_STA_FIX})
+    {
+        for (const char *name : {"my-station", ""}) // Empty: the library's own.
+        {
+            const std::string wanted = name[0] ? name : defaultName;
+            snprintf(config.host_name, sizeof(config.host_name), "%s", name);
+            boot(mode, "secret-password");
+            assert(driver.dhcpName == wanted);
+            wifiConnection();
+            assert(driver.dhcpName == wanted);
+
+            // A running interface keeps its name until it is rebuilt.
+            snprintf(config.host_name, sizeof(config.host_name), "renamed");
+            wifiApplyConfig();
+            assert(driver.netifName == wanted);
+            wifiConnection();
+            assert(driver.dhcpName == "renamed");
+        }
+    }
+    snprintf(config.host_name, sizeof(config.host_name), "aprs");
 }
 
 // The button switches the radio off, and on again after a while.
@@ -417,6 +455,7 @@ int main()
     }
 
     buttonCycles();
+    hostNames();
 
     driver = Driver();
     driver.apStarted = false;

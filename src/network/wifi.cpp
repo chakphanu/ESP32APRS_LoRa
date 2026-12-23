@@ -135,11 +135,13 @@ static wifi_mode_t driverMode(uint8_t wifiMode)
                                          : WIFI_MODE_NULL;
 }
 
-// The one way to switch the interfaces. A radio that was off has forgotten the
+// The one way to switch the interfaces. A new station interface takes the host
+// name from the library in mode(). A radio that was off has forgotten the
 // transmit power, and takes it only once an interface has started, which the
 // event task reports after mode() has returned.
 static void radioMode(wifi_mode_t mode)
 {
+    WiFi.setHostname(config.host_name);
     WiFi.mode(mode);
     if (mode == WIFI_MODE_NULL)
         return;
@@ -217,7 +219,6 @@ static void wifiConnection()
     if (wifiMode & WIFI_AP_FIX)
         startAccessPoint(true);
     wifiReloadAPList();
-    WiFi.setHostname(config.host_name);
     if (wifiMulti.run() == WL_CONNECTED)
     {
         fw::network::stationConnected();
