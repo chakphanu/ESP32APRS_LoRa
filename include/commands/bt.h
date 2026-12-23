@@ -10,6 +10,7 @@ void serviceBluetooth();
 // Pass a received frame on. pkg is only working space for KISS.
 void mirrorToBluetooth(uint8_t (&pkg)[KISS_MAX_PACKET_LEN], const AX25Body &body, const String &tnc2, bool hasTnc2);
 #else
+inline void bluetooth_init() {}
 inline void serviceBluetooth() {}
 inline void mirrorToBluetooth(uint8_t (&)[KISS_MAX_PACKET_LEN], const AX25Body &, const String &, bool) {}
 #endif

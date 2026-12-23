@@ -387,9 +387,7 @@ void taskNetwork(void *pvParameters)
 
     if (modemEnabled() || (wifiMode & WIFI_AP_STA_FIX))
         webService();
-#ifdef BLUETOOTH
     bluetooth_init(); // Initialize Bluetooth if enabled
-#endif
 
     char raw[300];
     static fw::aprs::HistoryWorkspace isHistory; // Only taskNetwork uses it.

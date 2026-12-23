@@ -75,11 +75,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
     json.flag("vpn", true);
 #endif
     json.flag("mqtt", feature::mqtt);
-#ifdef BLUETOOTH
-    json.flag("bluetooth", true);
-#else
-    json.flag("bluetooth", false);
-#endif
+    json.flag("bluetooth", feature::bluetooth);
 #ifdef RF2
     json.flag("radio2", true);
 #else

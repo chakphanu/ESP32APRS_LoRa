@@ -51,6 +51,25 @@ template <size_t N, size_t M> void copyText(char (&to)[N], const char (&from)[M]
     to[M] = '\0';
 }
 
+#ifdef BLUETOOTH
+void copyBluetooth(Setup &out)
+{
+    out.bluetooth = config.bt_master;
+    out.bluetoothMode = config.bt_mode;
+    copyText(out.bluetoothName, config.bt_name);
+}
+
+void describeBluetooth(JsonObject &json, const Setup &setup)
+{
+    json.flag("bluetooth", setup.bluetooth);
+    json.text("bluetooth_name", setup.bluetoothName);
+    json.number("bluetooth_mode", setup.bluetoothMode);
+}
+#else
+void copyBluetooth(Setup &) {}
+void describeBluetooth(JsonObject &, const Setup &) {}
+#endif
+
 bool copySetup(Setup &out)
 {
     const settings::Read read;
@@ -64,11 +83,7 @@ bool copySetup(Setup &out)
     out.igate = config.igate_en;
     copyText(out.server, config.igate_host);
     out.port = config.aprs_port;
-#ifdef BLUETOOTH
-    out.bluetooth = config.bt_master;
-    out.bluetoothMode = config.bt_mode;
-    copyText(out.bluetoothName, config.bt_name);
-#endif
+    copyBluetooth(out);
     return true;
 }
 
@@ -144,11 +159,7 @@ bool describeDevice(JsonObject &json)
         json.number("port", setup.port);
     }
     json.number("wifi", wifiModeEffective());
-#ifdef BLUETOOTH
-    json.flag("bluetooth", setup.bluetooth);
-    json.text("bluetooth_name", setup.bluetoothName);
-    json.number("bluetooth_mode", setup.bluetoothMode);
-#endif
+    describeBluetooth(json, setup);
     json.beginList("radios");
     unsigned number = 0;
     for (const RadioConfig &radio : setup.radio)

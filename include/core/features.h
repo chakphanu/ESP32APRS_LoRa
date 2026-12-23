@@ -21,4 +21,10 @@ inline constexpr bool pppos = true;
 inline constexpr bool pppos = false;
 #endif
 
+#ifdef BLUETOOTH
+inline constexpr bool bluetooth = true;
+#else
+inline constexpr bool bluetooth = false;
+#endif
+
 } // namespace fw::feature

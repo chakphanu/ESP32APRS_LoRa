@@ -38,6 +38,23 @@ void setModemDefaults(Configuration &config)
 void setModemDefaults(Configuration &) {}
 #endif
 
+#ifdef BLUETOOTH
+void setBluetoothDefaults(Configuration &config)
+{
+    config.bt_mode = 1; // 0-None,1-TNC2RAW,2-KISS,3-AT
+    config.bt_power = 3;
+    fw::settings::setText(config.bt_name, "ESP32APRS_LoRa");
+#if !defined(CONFIG_IDF_TARGET_ESP32)
+    // Bluetooth BLE
+    fw::settings::setText(config.bt_uuid, "00000001-ba2a-46c9-ae49-01b0961f68bb");
+    fw::settings::setText(config.bt_uuid_rx, "00000002-ba2a-46c9-ae49-01b0961f68bb");
+    fw::settings::setText(config.bt_uuid_tx, "00000003-ba2a-46c9-ae49-01b0961f68bb");
+#endif
+}
+#else
+void setBluetoothDefaults(Configuration &) {}
+#endif
+
 } // namespace
 
 // What holds for all boards. board_defaults.cpp has what differs. A setting that neither
@@ -60,18 +77,7 @@ void defaultConfig(Configuration &config)
     setText(config.wifi_ap_ssid, "ESP32APRS_LoRa");
     setText(config.wifi_ap_pass, "aprsthnetwork");
 
-    // Blutooth
-#ifdef BLUETOOTH
-    config.bt_mode = 1; // 0-None,1-TNC2RAW,2-KISS,3-AT
-    config.bt_power = 3;
-    setText(config.bt_name, "ESP32APRS_LoRa");
-#if !defined(CONFIG_IDF_TARGET_ESP32)
-    // Bluetooth BLE
-    setText(config.bt_uuid, "00000001-ba2a-46c9-ae49-01b0961f68bb");
-    setText(config.bt_uuid_rx, "00000002-ba2a-46c9-ae49-01b0961f68bb");
-    setText(config.bt_uuid_tx, "00000003-ba2a-46c9-ae49-01b0961f68bb");
-#endif
-#endif
+    setBluetoothDefaults(config);
 
     //--RF Module
     config.rf.type = RF_SX1262;
@@ -308,9 +314,7 @@ void defaultConfig(Configuration &config)
     config.i2c_freq = 400000;
     config.i2c1_freq = 100000;
 
-#ifdef BLUETOOTH
-    config.at_cmd_bluetooth = true;
-#endif
+    config.at_cmd_bluetooth = fw::feature::bluetooth;
     config.at_cmd_mqtt = fw::feature::mqtt;
     config.message_commands = fw::CommandMode::Off;
 
