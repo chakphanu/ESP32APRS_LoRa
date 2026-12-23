@@ -1,6 +1,5 @@
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include "main.h"
 #include "sensors/monitor.h"
 #include "../driver.h"
@@ -145,5 +144,3 @@ bool sensorDisp()
     drawPanel(display, monitor);
     return flushDisplay();
 }
-
-#endif

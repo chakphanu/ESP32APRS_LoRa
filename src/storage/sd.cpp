@@ -1,6 +1,5 @@
 #include "storage/sd.h"
 
-#ifdef SDCARD
 #include <Arduino.h>
 #include "main.h"
 #include "config/second_radio.h"
@@ -113,4 +112,3 @@ void checkSDCard()
     }
     lastState = current;
 }
-#endif

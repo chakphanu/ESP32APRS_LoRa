@@ -1,4 +1,3 @@
-#ifdef LOG_FILE
 #include "log_format.h"
 #include "main.h"
 #include "weather/logger.h"
@@ -198,4 +197,3 @@ size_t formatWeatherRow(char *out, size_t capacity, const RowBase &base, const W
 }
 
 } // namespace fw::storage
-#endif // LOG_FILE

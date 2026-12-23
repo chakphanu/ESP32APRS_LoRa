@@ -1,6 +1,5 @@
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include "main.h"
 #include "aprs/beacon.h"
 #include "aprs/symbol.h"
@@ -427,4 +426,3 @@ PopupResult dispWindow(const char *line)
     }
     return flushPopup();
 }
-#endif

@@ -1,6 +1,5 @@
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include "warning.h"
 
 #include <Arduino.h>
@@ -57,4 +56,3 @@ void showStartWarning()
     if (flushDisplay())
         delay(5000);
 }
-#endif

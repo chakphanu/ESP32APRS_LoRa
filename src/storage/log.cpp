@@ -1,6 +1,5 @@
 #include "storage/log.h"
 
-#ifdef LOG_FILE
 #include <Arduino.h>
 #include "main.h"
 #include "aprs/position.h"
@@ -328,4 +327,3 @@ void logWeather(const fw::storage::WeatherLog &report)
         lines->row, sizeof(lines->row), {tmstruct, report.station, speed, course}, report);
     keepRow(LogKind::Weather, tmstruct, *lines, headerLength, rowLength);
 }
-#endif // LOG_FILE

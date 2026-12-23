@@ -1,6 +1,5 @@
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include <Arduino.h>
 #include "aprs/history.h"
 #include "parse_aprs.h"
@@ -215,5 +214,3 @@ bool pkgCountDisp()
     drawPanel(display);
     return flushDisplay();
 }
-
-#endif

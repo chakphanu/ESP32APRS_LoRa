@@ -1,6 +1,5 @@
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include "main.h"
 #include "commands/setting_commands.h"
 #include "radio/setup.h"
@@ -182,5 +181,3 @@ bool radioDisp()
     drawPanel(display);
     return flushDisplay();
 }
-
-#endif

@@ -4,8 +4,6 @@
 
 #include "pcf85063.h"
 
-#ifdef PCF85063
-
 #include <Arduino.h>
 #include <sys/time.h>
 #include <TimeLib.h>
@@ -148,5 +146,3 @@ bool pcf85063SaveSystemTime()
         return false;
     return pcf85063WriteTime(utc);
 }
-
-#endif // PCF85063

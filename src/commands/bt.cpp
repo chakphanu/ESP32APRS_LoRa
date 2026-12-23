@@ -1,6 +1,5 @@
 #include "commands/bt.h"
 
-#ifdef BLUETOOTH
 #include "aprs/station.h"
 #include "aprs/tx.h"
 #include "at_command.h"
@@ -111,4 +110,3 @@ void mirrorToBluetooth(uint8_t (&pkg)[KISS_MAX_PACKET_LEN], const AX25Body &body
             port().write(pkg, length);
     }
 }
-#endif

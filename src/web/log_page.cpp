@@ -1,4 +1,3 @@
-#ifdef LOG_FILE
 #include "log_page.h"
 #include "json_object.h"
 #include "app/power_activity.h"
@@ -164,4 +163,3 @@ void describeRamLog(JsonObject &json)
 }
 
 } // namespace fw::web
-#endif // LOG_FILE

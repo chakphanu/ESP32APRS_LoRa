@@ -1,6 +1,5 @@
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include "main.h"
 #include "network/wifi.h"
 #include <WiFi.h>
@@ -187,5 +186,3 @@ bool wifiDisp()
     drawPanel(display);
     return flushDisplay();
 }
-
-#endif

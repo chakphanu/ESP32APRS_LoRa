@@ -1,6 +1,5 @@
 #include "mqtt_link.h"
 
-#ifdef MQTT
 #include "main.h"
 #include "config_persistence.h"
 #include "at_command.h"
@@ -167,4 +166,3 @@ uint32_t mqttRefused() { return mqttLink.refused(); }
 void mqttReconnect() { mqttLink.reconnect(); }
 
 } // namespace fw::network
-#endif // MQTT

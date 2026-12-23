@@ -1,6 +1,5 @@
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include <Arduino.h>
 #include "board/pmu_bus.h"
 #include "board/profile.h"
@@ -215,5 +214,3 @@ bool systemDisp()
     drawPanel(display);
     return flushDisplay();
 }
-
-#endif

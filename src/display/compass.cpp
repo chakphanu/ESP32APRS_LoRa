@@ -1,7 +1,6 @@
 #include "compass.h"
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include "driver.h"
 #include <math.h>
 
@@ -82,4 +81,3 @@ void compass_arrow(signed int startx, signed int starty, unsigned int length, do
     display.drawLine(startx, starty, x2sta, y2sta, color);
     display.drawLine(x2sta, y2sta, xdst, ydst, color);
 }
-#endif

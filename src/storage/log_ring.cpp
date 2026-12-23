@@ -1,4 +1,3 @@
-#ifdef LOG_FILE
 #include "storage/log_ring.h"
 #include <cstring>
 
@@ -216,4 +215,3 @@ void LogRing::clear()
 }
 
 } // namespace fw::storage
-#endif // LOG_FILE

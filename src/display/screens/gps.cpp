@@ -1,6 +1,5 @@
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include <Arduino.h>
 #include "position/gnss.h"
 #include "position/ui.h"
@@ -329,5 +328,3 @@ bool gpsDisp()
     drawPanel(display, gnss, shown);
     return flushDisplay();
 }
-
-#endif

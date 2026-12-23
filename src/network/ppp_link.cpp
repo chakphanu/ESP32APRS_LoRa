@@ -1,7 +1,6 @@
 // The modem link as the network task uses it.
 #include "ppp_control.h"
 
-#ifdef PPPOS
 #include "config.h"
 #include "config/serial_settings.h"
 #include "wireguard_vpn.h"
@@ -77,4 +76,3 @@ void checkModemLink(PppRestart &pppRestart, bool wifiAnswered, void (&reconnectW
         }
     }
 }
-#endif

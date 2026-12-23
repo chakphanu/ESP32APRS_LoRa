@@ -1,7 +1,6 @@
 #include "queue_internal.h"
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include <Arduino.h>
 #include <string.h>
 #include "aprs/packet_type.h"
@@ -128,4 +127,3 @@ void pushTxDisp(uint8_t ch, const char *name, char *info)
         }
     }
 }
-#endif

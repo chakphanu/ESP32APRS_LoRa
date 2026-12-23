@@ -2,7 +2,6 @@
 #include "main.h"
 #include "ppp_events.h"
 
-#ifdef PPPOS
 #include "ppp_control.h"
 #include <IPAddress.h>
 
@@ -52,4 +51,3 @@ bool onPppEvent(arduino_event_id_t event, const arduino_event_info_t &info)
     }
     return false;
 }
-#endif

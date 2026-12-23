@@ -1,4 +1,3 @@
-#ifdef LOG_FILE
 #include "storage/log_store.h"
 #include <esp_heap_caps.h>
 #include <freertos/task.h>
@@ -122,4 +121,3 @@ LogStats LogStore::stats()
 }
 
 } // namespace fw::storage
-#endif // LOG_FILE

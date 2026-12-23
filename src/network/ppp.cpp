@@ -1,6 +1,5 @@
 #include "ppp_control.h"
 
-#ifdef PPPOS
 #include "board/profile.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -357,4 +356,3 @@ bool PPPOS_Start(int16_t expectedController)
     }
     return true;
 }
-#endif

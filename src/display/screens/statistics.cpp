@@ -1,6 +1,5 @@
 #include "display/present.h"
 
-#if FW_HAS_DISPLAY
 #include <Arduino.h>
 #include "app/statistics.h"
 #include "../driver.h"
@@ -180,5 +179,3 @@ bool statisticsDisp()
     drawPanel(display);
     return flushDisplay();
 }
-
-#endif
