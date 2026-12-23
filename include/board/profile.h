@@ -15,8 +15,9 @@
 #define FW_STRING(text) FW_STRING_OF(text)
 #include FW_STRING(profiles/FW_BOARD.h)
 
-#ifdef BUOY // Together with one of the boards.
-#include "profiles/buoy.h"
+#ifdef BUOY // The buoy was made for one carrier: the role brings its wiring to the board.
+#define FW_IS_BUOY 1
+#include "profiles/buoy_carrier.h"
 #endif
 
 // Where code asks in C++ and not with #if.
@@ -26,11 +27,14 @@
 #ifndef FW_HAS_IP5306
 #define FW_HAS_IP5306 0
 #endif
+#ifndef FW_HAS_PCF85063
+#define FW_HAS_PCF85063 0
+#endif
 
 namespace fw::board {
 
 #ifdef BUOY
-inline constexpr Profile profile = asBuoy(ownProfile);
+inline constexpr Profile profile = onBuoyCarrier(ownProfile);
 #else
 inline constexpr const Profile &profile = ownProfile;
 #endif
@@ -39,7 +43,10 @@ inline constexpr const Profile &profile = ownProfile;
 inline constexpr I2c pmuI2c = profile.pmu.bus < 0 ? I2c{} : profile.pmu.bus == 0 ? profile.i2c : profile.i2c1;
 
 inline constexpr bool hasIp5306 = FW_HAS_IP5306;
+inline constexpr bool hasPcf85063 = FW_HAS_PCF85063; // The clock that keeps the time without power
 inline constexpr bool hasFan = profile.fan.pwm >= 0;
 inline constexpr bool hasEncoder = profile.encoder.a >= 0;
+// The server of the author has no firmware of a buoy: an update from there would drop the role.
+inline constexpr const char *firmwareFile = fw::feature::buoy ? "" : profile.file;
 
 } // namespace fw::board

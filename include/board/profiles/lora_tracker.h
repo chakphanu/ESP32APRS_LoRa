@@ -2,6 +2,8 @@
 
 // APRS LoRa Tracker Rev. 1: a carrier for the HT-CT62. No public schematic.
 
+#define FW_HAS_PIXELS 1
+
 namespace fw::board {
 
 inline constexpr Profile ownProfile = {
@@ -14,6 +16,7 @@ inline constexpr Profile ownProfile = {
     .i2c = {21, 20, false},
     .power = {2, false},
     .display = false,
+    .pixels = {.pin = 1, .announces = true},
     .preset = Preset::LoraTracker,
 };
 

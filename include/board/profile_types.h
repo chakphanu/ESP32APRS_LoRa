@@ -128,6 +128,7 @@ struct Leds {
 struct Pixels { // WS2812
     int8_t pin = -1;
     uint8_t count = 1;
+    bool announces = false; // White at the start, blue at each position of the GNSS
 };
 
 // SPI pins of a colour display. An OLED is on i2c and has at most the reset.

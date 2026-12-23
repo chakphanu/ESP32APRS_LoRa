@@ -20,11 +20,15 @@ OPTIONS = ("custom_board", "custom_features", "custom_sensors", "custom_firmware
            "platform", "build_flags")
 
 KINDS = ("base", "feature", "role", "driver", "sensor")
+# Macros that a build_flags once set and that a board profile owns now.
+MOVED_TO_PROFILE = {"STRIP_PIN": "pixels and FW_HAS_PIXELS", "PCF85063": "FW_HAS_PCF85063"}
 ADDRESSES = ("i2c", "fixed", "probed", "channel", "pin", "unit", "register", "unused")
 LISTS = ("requires", "conflicts", "provides", "sources", "lib_dirs", "lib_ignore", "defines",
          "off_defines", "ports")
 TEXTS = ("kind", "board", "address", "header", "symbol")
 SWITCHES = ("board_only", "default")
+# The points of setup() and loop() in src/main.cpp that parts fill, in the order of their call.
+STAGES = ("startStorage", "restoreClock", "serviceScreen", "serviceStorage")
 # Sensors of a product that names none.
 ALL = ("all",)
 
@@ -63,6 +67,7 @@ class Part:
     address: str = ""
     header: str = ""
     symbol: str = ""
+    hooks: tuple = ()  # (stage, function)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -97,6 +102,13 @@ class Registration:
 
 
 @dataclasses.dataclass(frozen=True)
+class Hook:
+    stage: str
+    header: str
+    symbol: str
+
+
+@dataclasses.dataclass(frozen=True)
 class Plan:
     env: str
     board: str
@@ -112,6 +124,7 @@ class Plan:
     other_links: tuple  # Libraries that are linked into libdeps for another framework only
     defines: tuple  # FW_BOARD and those of the parts
     registrations: tuple
+    hooks: tuple  # In the order of the catalog
 
     def has(self, name):
         return any(part == name for part, _ in self.parts)
@@ -143,6 +156,8 @@ def _part(name, table, frameworks):
             values[key] = value
         elif key in SWITCHES and isinstance(value, bool):
             values[key] = value
+        elif key == "hooks" and isinstance(value, dict) and all(isinstance(item, str) for item in value.values()):
+            values[key] = tuple(value.items())
         elif key == "libs" and isinstance(value, list):
             values[key] = tuple(_lib(where, item, frameworks) for item in value)
         else:
@@ -155,6 +170,11 @@ def _part(name, table, frameworks):
             raise CatalogError(f"part {name}: a sensor has ports, a known address, a header and a symbol")
     elif part.ports or part.address:
         raise CatalogError(f"part {name}: only a sensor has ports and an address")
+    elif bool(part.header) != bool(part.hooks) or part.symbol:
+        raise CatalogError(f"part {name}: hooks come with the header that declares them, without a symbol")
+    for stage, _ in part.hooks:
+        if part.kind == "sensor" or stage not in STAGES:
+            raise CatalogError(f"part {name}: no hook {stage}: {', '.join(STAGES)} of a part that is no sensor")
     if part.default and part.kind != "feature":
         raise CatalogError(f"part {name}: only a feature can be a default")
     if part.board_only and not part.board:
@@ -248,7 +268,7 @@ def check_project(catalog, root):
         for source in part.sources:
             if not (root / source).is_dir() if source.endswith("/") else not (root / source).is_file():
                 raise CatalogError(f"part {part.id}: no such file or folder: {source}")
-        if part.header and not (root / "src" / part.header).is_file():
+        if part.header and not any((root / folder / part.header).is_file() for folder in ("src", "include")):
             raise CatalogError(f"part {part.id}: no such header: {part.header}")
         local = list(part.lib_dirs) + [lib.spec.removeprefix("symlink://") for lib in part.libs
                                        if lib.spec.startswith("symlink://")]
@@ -269,7 +289,7 @@ def board_macros(root, board):
     if not re.fullmatch(r"\w+", board) or not path.is_file():
         raise ProductError(f"no board profile include/board/profiles/{board}.h")
     text = path.read_text(encoding="utf-8", errors="replace")
-    # buoy.h is a role on top of a board and no board.
+    # buoy_carrier.h goes on top of a board and is no board.
     if not re.search(r"\bownProfile\b", text):
         raise ProductError(f"include/board/profiles/{board}.h is not the profile of a board")
     return frozenset(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(FW_HAS_\w+)[ \t]+1\b", text, re.M))
@@ -294,6 +314,8 @@ def _check_flags(catalog, env, build_flags):
     for name, value in re.findall(r"(?<!\S)-D\s*(\w+)(?:=(\S+))?", build_flags):
         if name == "FW_BOARD":
             found.append(f"-DFW_BOARD={value} (use custom_board = {value})")
+        if name in MOVED_TO_PROFILE:
+            found.append(f"-D{name} (the board profile owns it now, with {MOVED_TO_PROFILE[name]})")
         for part in catalog.parts:
             if name in (define.split("=")[0] for define in part.defines):
                 # For a part that only comes along, name those that bring it.
@@ -302,7 +324,7 @@ def _check_flags(catalog, env, build_flags):
             elif name in (define.split("=")[0] for define in part.off_defines):
                 found.append(f"-D{name} (use custom_features = -{part.id})")
     if found:
-        raise ProductError(f"env {env}: product/catalog.toml sets these now, remove them from build_flags: "
+        raise ProductError(f"env {env}: remove these from build_flags: "
                            + ", ".join(dict.fromkeys(found)))
 
 
@@ -462,6 +484,7 @@ def resolve(catalog, product, board):
                       + [define for part in left_out for define in part.off_defines]),
         registrations=tuple(Registration(part.id, part.header, part.symbol, part.ports, part.address)
                             for part in selected if part.kind == "sensor"),
+        hooks=tuple(Hook(stage, part.header, symbol) for part in selected for stage, symbol in part.hooks),
     )
 
 
@@ -545,11 +568,30 @@ def write_if_changed(path, text):
     path.write_bytes(data)
 
 
+def parts_header(catalog, plan):
+    """The calls of src/main.cpp into the parts of the plan. A stage without a part is empty."""
+    lines = ["// Generated by tools/product.py from product/catalog.toml. Do not edit.", "#pragma once", ""]
+    lines += [f'#include "{header}"' for header in _once(hook.header for hook in plan.hooks)]
+    lines += ["", "namespace fw::product {", ""]
+    for stage in STAGES:
+        calls = "".join(f" ::{hook.symbol}();" for hook in plan.hooks if hook.stage == stage)
+        lines.append(f"inline void {stage}() {{{calls}{' ' if calls else ''}}}")
+    lines += ["", "} // namespace fw::product", ""]
+    return "\n".join(lines)
+
+
+# What the C++ sources read of the plan: (file name, function(catalog, plan) giving its text).
+HEADERS = (("product_parts.h", parts_header),)
+
+
+
 def generate(catalog, plan, folder):
     """The files of an env. Every build resolves the plan again from the catalog, the
-    profile and the ini, so they follow those. No C++ reads the plan yet, so there is
-    no header."""
-    write_if_changed(pathlib.Path(folder) / "plan.txt", explain(catalog, plan))
+    profile and the ini, so they follow those."""
+    folder = pathlib.Path(folder)
+    write_if_changed(folder / "plan.txt", explain(catalog, plan))
+    for name, text in HEADERS:
+        write_if_changed(folder / name, text(catalog, plan))
 
 
 def main(argv):

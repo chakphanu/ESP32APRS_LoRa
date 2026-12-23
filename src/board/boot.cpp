@@ -6,8 +6,6 @@
 #include "board/power.h"
 #include "board/profile.h"
 
-#include "pcf85063.h"
-
 namespace {
 
 template <typename Action>
@@ -40,32 +38,6 @@ void initEarlyHardware()
         pinMode(pin, OUTPUT);
         digitalWrite(pin, LOW);
     });
-}
-
-void restoreRtcClock()
-{
-    if constexpr (fw::feature::pcf85063)
-    {
-        // PCF85063 RTC shares the PMU I2C bus (Wire) and restores the clock at boot
-        fw::bus::I2cDevice device;
-        if constexpr (fw::board::profile.pmu.bus >= 0)
-            device = fw::bus::I2cDevice::approved(fw::board::profile.pmu.bus, PCF85063_I2C_ADDRESS);
-        if (pcf85063Begin(device))
-        {
-            if (pcf85063LoadSystemTime())
-            {
-                struct tm tmstruct;
-                getLocalTime(&tmstruct, 100);
-                log_d("PCF85063 RTC time loaded: %04d-%02d-%02d %02d:%02d:%02d UTC",
-                      tmstruct.tm_year + 1900, tmstruct.tm_mon + 1, tmstruct.tm_mday,
-                      tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
-            }
-            else
-            {
-                log_d("PCF85063 RTC has no valid time");
-            }
-        }
-    }
 }
 
 void initBoardPins()

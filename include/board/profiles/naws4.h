@@ -4,6 +4,7 @@
 // schematic. The AXP152 is on i2c.
 
 #define FW_HAS_AXP152 1
+#define FW_HAS_PCF85063 1 // On the bus of the PMU
 
 namespace fw::board {
 

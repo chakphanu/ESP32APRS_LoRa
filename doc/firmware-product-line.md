@@ -27,7 +27,26 @@
 
 Profile บอกว่าบอร์ดมีอะไรด้วย `FW_HAS_...` ส่วน part ใน catalog บอกด้วย `board = "FW_HAS_..."` ว่า
 ต้องใช้ library หรือ source ใด resolver อ่าน macro จาก header ของ profile จึงไม่มีรายชื่อบอร์ดชุดที่สอง
-part ที่เป็น `board_only` เลือกหรือถอดจาก product ไม่ได้ ข้อยกเว้นชั่วคราวดูตาราง adapter ด้านล่าง
+part ที่เป็น `board_only` เลือกหรือถอดจาก product ไม่ได้
+
+### ข้อมูลใน board profile มีสี่ชนิด
+
+| ชนิด | field | ใครเปลี่ยนได้ |
+|---|---|---|
+| Board facts: บัดกรีหรือต่อสายมาแล้ว | ชิปและขาวิทยุ, `drive` (PA, curve), `gnssSoldered`, `pmu`, `rails`, `battery`, `fan`, `leds`, `pixels`, `panel`, `sd`, `encoder`, ขา power/reset, `wired`, mask ของขา, `FW_HAS_...` | ไม่มี ต้องทำ profile ใหม่ |
+| Board defaults: ค่าของเครื่องใหม่ | `accessPoint`, `radio.on`, `drive.factory`, gain/offset, `uart0/1`, `gnss`, `i2c`, `i2c1`, `display`, `atPort`, `bmeAddress` | ผู้ใช้ บนหน้าเว็บ |
+| Optional expansion: สิ่งที่ผู้ใช้ต่อเพิ่ม | `header`, `unsetI2c`, sensor ภายนอก (`custom_sensors = all`), จอที่เสียบเพิ่ม | product และผู้ใช้ ตรวจตอน runtime |
+| Model overrides: เลือกแบบของค่าเริ่มต้น | `Modem::Sim7000` (ชนิด module บนบอร์ด), `Preset::LoraTracker`, `Preset::Naws4`, `Preset::NoRadioBus` (ค่าเริ่มต้นของการใช้งานบอร์ดนั้น) | profile เลือก ค่าอยู่ใน `config/board_defaults.cpp` |
+
+`pixels.announces` บอกว่า pixel แสดงสถานะ (ขาวตอนเริ่ม, น้ำเงินเมื่อได้ตำแหน่ง GNSS) หรือใช้แค่ TX/RX
+
+### Role ของ buoy กับ carrier
+
+`custom_features = buoy` คือ role: access policy (เปิด AP เสมอ), ปุ่ม BOOT เป็น LED Morse, ตัดไฟเมื่อแบตหมด,
+ค่าเริ่มต้นใน `board_defaults.cpp` และไม่รับ update จาก server (`board::firmwareFile` ว่าง) role นี้พาการต่อสายของ
+carrier มาด้วย (`include/board/profiles/buoy_carrier.h`: ขา GNSS, power, วงจรแบต) ซ้อนบน profile ของบอร์ดใดก็ได้
+`ht-ct62` กับ `ht-ct62-buoy` จึงใช้ `custom_board = ht_ct62` ตัวเดียวกัน ส่วน code อื่นถาม `fw::feature::buoy`
+หรือ `FW_IS_BUOY` ของ `board/profile.h` เท่านั้น
 
 ### การ build ใช้แผนอย่างไร
 
@@ -37,7 +56,9 @@ part ที่เป็น `board_only` เลือกหรือถอดจ�
 - ไม่คอมไพล์ source ใน `plan.excluded`
 - ตั้ง `lib_deps`, `lib_extra_dirs`, `lib_ignore` ใน project config ก่อน library finder ทำงาน
   PlatformIO ติดตั้งตัวที่ยังขาดเองตอน build แรก รอบต่อไปไม่ใช้ network สิ่งที่ env ของผู้ใช้เขียนเองยังอยู่
-- เขียน `$BUILD_DIR/generated/plan.txt` เฉพาะเมื่อเนื้อหาเปลี่ยน ยังไม่มี header เพราะยังไม่มี C++ ที่อ่านแผน
+- เขียน `$BUILD_DIR/generated/` คือ `plan.txt` และ header ของ composition เฉพาะเมื่อเนื้อหาเปลี่ยน และใส่
+  folder นี้ใน `CPPPATH` แถวใหม่ใน `HEADERS` ของ `tools/product.py` คือ header ใหม่หนึ่งไฟล์ host test สร้างชุด
+  เดียวกันด้วย `python3 tools/product.py generate ENV DIR [-c INI]`
 - `copy_firmware.py` ใช้ชื่อ firmware จากแผน
 
 `platformio.ini` จึงไม่มี `lib_deps` ผลคือ `pio pkg install` ไม่ดึง library ของ product (build แรกหรือการทำ index
@@ -58,6 +79,60 @@ conflict, capability ชนิด `one` (panel, pmu) มีสอง provider, �
 platform ที่ไม่รู้จัก, `build_flags` ที่ตั้ง macro ของ catalog หรือ `FW_BOARD` เอง ข้อความบอก env และสายของ dependency
 ส่วน `uplink` มีหลาย provider ได้
 การชนของขาหรือ UART ที่ผู้ใช้เลือกเองยังตรวจตอน runtime เหมือนเดิม
+
+## Composition และ lifecycle
+
+part ที่ `src/main.cpp` ต้องเรียกบอก `header` และ `hooks = { stage = "function" }` ใน catalog ชื่อ stage มาจาก
+`STAGES` ของ `tools/product.py` แต่ละ stage เป็นฟังก์ชันใน `product_parts.h` ที่เรียก part ของ product ตรง ๆ
+stage ที่ไม่มี part เป็นฟังก์ชันว่าง จึงไม่มี table, function pointer, array หรือ `#if` ส่วน `main.cpp` ยังเป็นผู้
+กำหนดว่าแต่ละ stage อยู่ตรงไหนระหว่างขั้นคงที่ เพิ่ม stage เมื่อมีจุดเรียกใหม่จริงเท่านั้น
+
+| Stage | จุดเรียก | part ตอนนี้ |
+|---|---|---|
+| `startStorage` | `setup()` หลัง `PowerOn()` ก่อน `logBootDiagnostics()` | `sd` |
+| `restoreClock` | `setup()` หลังไฟแสดงการเริ่ม ก่อน `initBoardPins()` | `pcf85063` |
+| `serviceScreen` | `loop()` หลัง `serviceInput()` | `display` |
+| `serviceStorage` | `loop()` ก่อน `servicePowerLifecycle()` | `sd` |
+
+ลำดับของ lifecycle
+
+| ช่วง | ลำดับและกติกา |
+|---|---|
+| Start | บัสและไฟของบอร์ดก่อน, storage และเวลา, จอ, UART และ owner ของ input, ท้ายสุดคือ task; service ของเครือข่ายเริ่มใน `taskNetwork` ซึ่งเป็น owner |
+| Start ล้ม | part เก็บสถานะล้มของตัวเองและคืนสิ่งที่จองไว้ part อื่นและ boot ไปต่อ: การ์ดไม่ mount, นาฬิกายังไม่ตั้ง, หรือทำงานแบบไม่มีจอ |
+| Retry | อยู่ใน `service...` ของ part เอง: SD ตาม card switch (บอร์ดที่ไม่มี switch ลองครั้งเดียว), จอตาม `panel_state`; RTC ไม่ลองใหม่และถูกเขียนเมื่อ NTP หรือ GNSS ได้เวลา |
+| Sleep | `app/power_lifecycle.cpp` หยุดผู้ใช้ก่อนแล้วคืนย้อนลำดับ: network task และ `mqttLink.parked()`, `darkenDisplay()`, sensor task, วิทยุ, rails; SD และ RTC ไม่มีขั้นของตัวเอง |
+| Wake | light sleep คืน rails, วิทยุ และ task แล้ว `serviceScreen` วาดจอใหม่; deep sleep คือ boot ใหม่ |
+| Shutdown และ restart | shutdown ใช้ `darkenDisplay(true)` ก่อน deep sleep; `systemRestart()` พักการเขียน settings และพักวิทยุ ไม่มี part อื่นต้องคืนอะไร |
+
+sleep, wake และ shutdown ยังเรียกตรง เพราะมี part เดียวที่มีขั้นนี้และลำดับเทียบกับวิทยุและ rails สำคัญ
+encoder (`app/encoder.h`), pixel, MQTT และ Bluetooth ยังไม่ผ่าน hooks ดูตาราง adapter ชั่วคราว
+
+## Resource ของ hardware
+
+"ขอ" คือ setting หรือ claim ที่ยังไม่ได้อะไร "จอง" คือ owner ยืนยันแล้วและผู้อื่นถูกปฏิเสธ
+ค่าในกลุ่มที่ปิดอยู่ไม่จองอะไร รายละเอียดของ I2C อยู่ใน[สถาปัตยกรรม bus และ sensor](firmware-bus-sensor.md#ใครถืออะไร)
+ส่วน lock ของวิทยุอยู่ใน[โครงสร้างเฟิร์มแวร์](firmware-architecture.md#lock-และข้อมูลข้าม-task)
+
+| Resource | Owner | ใครขอได้ | อายุของการจอง และการคืน |
+|---|---|---|---|
+| UART controller | `src/bus/uart.cpp` | `serialPort()` ของ AT, TNC, GNSS | จองตอน boot (GNSS จองตอนเริ่มใช้ครั้งแรกได้) ถึง reboot แม้ start ล้ม การเปลี่ยนค่าได้ `PendingReboot` |
+| UART ของ driver นอก bus | เดียวกัน | claim `ExternalUart` ที่มี `reserve` (ตอนนี้คือ modem) | จองก่อนพอร์ตอื่นถึง reboot ถ้าขาไม่ว่างตอน boot ไม่จอง driver ถาม `externalUartApproved()` ก่อนแตะขา start ล้มแล้วคืนขาของ library แต่ยังถือ controller |
+| Modbus และขา DE | `ModbusLease` | ผู้อ่าน sensor | ต่อ transaction คืนใน destructor |
+| USB CDC | core | AT, TNC ผ่าน route | ไม่จอง |
+| Wire, Wire1 | `src/bus/i2c.cpp` | `I2cDevice` | ขาที่อนุมัติตอน boot ถึง reboot; สิทธิ์ใช้บัสต่อ transaction (lease) การกู้บัสเปลี่ยน generation |
+| SPI ของวิทยุ, RF1 และ RF2 | `lib/LibAPRS_LoRa` | poll task ใต้ `radioMutex` | ขาตาม settings เมื่อ RF เปิด; สองวิทยุใช้สายร่วม แยก CS |
+| SD บนสายของวิทยุ | `src/storage/sd.cpp` (`SPI` ของ core) | หน้าเว็บ dashboard และ files, hooks ของ part `sd` | CS จาก profile; ไม่มี lock ของโครงการ ตรวจ CS ของวิทยุเฉพาะตอน mount บน ESP32 เป็น controller เดียวกับวิทยุ HAL จึงเรียง transaction ให้ |
+| SPI ของจอ ST7735 | `src/display/` (`TFT_SPI`) | task ของจอ | ขาจาก profile ถาวร บน S3 ใช้ controller เดียวกับวิทยุ เรียงคิวด้วย lock ของ HAL |
+| GPIO ของ ADC, pulse, logic | `board/adc.cpp`, `board/digital_input.cpp` | sensor worker | `UartPinSet` ถือจน sensor ปล่อย; `UartPinExclusion` เฉพาะช่วง I/O |
+| GPIO ที่ driver ถือเอง | driver (`PPP_MODEM_RST`, fan PWM) | ตัวเอง | ติด tag ใน periman ของ core |
+| Interrupt | radio slot (DIO0/1), `digital_input` (pulse), `app/encoder.cpp` | owner เท่านั้น | วิทยุถอดเมื่อ configure ใหม่; pulse ถอดเมื่อ sensor ปล่อย; encoder ถาวร; PMU IRQ ใช้เป็น wake |
+| Power pin และ PMU rails | `board/power.cpp`, `board/pmu_rails.cpp` | `app/power_lifecycle.cpp` | เปิดตอน boot ปิดและคืนตามลำดับ sleep/wake; I2C ของ PMU ใช้ lease |
+
+การชนของค่าคงที่ปฏิเสธตอน build: catalog (`st7735` กับ `sd`) และ `static_assert` บน profile (ขา SD,
+ขาจอบน SPI, ส่วนของบอร์ดทับขา header) การชนของค่าที่ผู้ใช้ตั้งยังตัดสินตอน boot หรือตอนเริ่มใช้โดย owner
+ของ resource สายบัสร่วมและ CS คนละขาใช้ได้ การบันทึก setting ตรวจเพียงว่าขาใช้ได้กับชิปและไม่ใช่ขาที่บอร์ด
+ต่อสายตายตัว หน้าเว็บบอกว่าใครใช้ขาอยู่แต่ไม่ปฏิเสธ คำสั่ง AT ไม่บอก
 
 ## ทิศทางของ include
 
@@ -100,7 +175,7 @@ switch กลางแบบกลไก และเพดานจำนวน
 
 | Domain | สิ่งที่ยังไม่มี |
 |---|---|
-| Composition | header และ table ต่อ env จากแผน รองรับ provider ศูนย์ตัวโดยไม่มี array ขนาดศูนย์ |
+| Composition | binding ของ domain ที่ยังไม่มี ตามแบบ `product_parts.h` |
 | Sensor | descriptor ต่อ family (ports, ความหมายของ address, create/begin/read/destroy) แทน switch ใน `i2c_binding.h`, `i2c/adapter.cpp`, `i2c/addressed.cpp` |
 | Uplink | สถานะแยก link, IP, route, reachability และ access point; lifecycle ของ provider; snapshot ของ modem แทน `pppStatus` |
 | Radio, display, storage, PMU, RTC, Bluetooth | binding ต่อ domain ใน composition root; `storage` ที่ web ใช้แทน `SD.h`; PMU ที่ไม่เปิดเผยชนิดของ XPowers |
@@ -119,16 +194,14 @@ switch กลางแบบกลไก และเพดานจำนวน
 
 | Adapter หรือหนี้ชั่วคราว | ลบในระยะ |
 |---|---|
-| `-DSTRIP_PIN` คู่กับ feature `pixels` (ขาควรอยู่ใน profile) | 04 |
-| `pcf85063` เป็น product feature ทั้งที่เป็น board fact ของ NAWS4 | 04 |
-| `-DBUOY` และ `profiles/buoy.h` ที่ปน role กับ board | 04 |
-| `externalUartDriver = pppos` ใน `features.h` | 05 |
 | switch ของ sensor และ `header`/`symbol` ใน catalog ที่ยังไม่มีใครใช้ | 07-08 |
 | `ModbusMaster modbus` ใน `main.cpp` (product ที่ถอด `modbus` จะยัง link ไม่ได้จนถึงตอนนั้น) | 07 |
+| `PubSubClient`, `SerialBT`, `PMU`, pixel เป็น global ใน `main.cpp` | 11-12, 16 |
 | `network/ppp_link.h` ที่ include `PPP.h`, stub ใน `ppp_control.h`, `pppStatus` ใน web | 09 |
 | Wi-Fi health ที่ต่างกันตาม `PPPOS`, `events.cpp` ที่ถาม `feature::pppos` | 10 |
 | `LibAPRSesp.h` include `config.h`; web ใช้ `SD.h` | 11 |
-| `PubSubClient`, `SerialBT`, `PMU`, pixel เป็น global ใน `main.cpp` | 11-12, 16 |
+| encoder, pixel, Bluetooth, fan และ `darkenDisplay()` ยังเรียกโดยไม่ผ่าน `hooks` ของ catalog | 11-12 |
+| stub `pcf85063SaveSystemTime()` ที่ `network/wifi.cpp` และ `gnss/clock.cpp` เรียกตรง | 11 |
 | ตาราง address ใน `web/sensor.js` | 14 |
 
 ระยะ 17 ตรวจตารางนี้ให้หมด การเปลี่ยน behavior ที่ตั้งใจ (Wi-Fi health, PPP health, VPN renewal)

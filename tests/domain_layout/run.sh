@@ -44,7 +44,7 @@ for path in sorted([*own, *(path for path in (root / "tests").iterdir() if path.
 # A board is known by its profile. The other choices for a new device may ask for its name.
 # The macro of a board has the name of its header, with more or less capitals.
 board_names = {path.stem for path in (root / "include/board/profiles").glob("*.h")}
-board_names |= {"bv5dj_board", "heltec_v3_gps", "heltec_htit_tracker"}
+board_names |= {"bv5dj_board", "heltec_v3_gps", "heltec_htit_tracker", "buoy"}  # buoy: the role
 assert {"buoy", "own_board", "t_beam_s3_1w"} <= board_names
 board_condition = re.compile(r"^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b.*\b(?:" + "|".join(sorted(board_names)) + r")\b", re.I)
 may_name_boards = {"include/board/profile.h", "include/core/features.h", "src/config/board_defaults.cpp"}
@@ -89,7 +89,7 @@ for path in sorted((root / "tests").rglob("*")):
 
 # A feature of platformio.ini whose conditions have left the function bodies. What remains
 # are declarations, tables, includes and whole definitions; the number must not grow.
-feature_limits = {"MQTT": 5, "LOG_FILE": 6, "PPPOS": 6, "BLUETOOTH": 3, "RF2": 10, "SDCARD": 10, "NO_WIREGUARD": 2, "FW_HAS_FAN": 2, "FW_HAS_DISPLAY": 4, "OLED": 7, "ST7735_160x80": 5, "SSD1306_72x40": 1, "FW_HAS_AXP2101": 15, "FW_HAS_AXP152": 12, "FW_HAS_IP5306": 2, "PCF85063": 3, "STRIP_PIN": 4, "FW_HAS_ENCODER": 1, "BOARD_HAS_PSRAM": 2, "FW_IS_BUOY": 5}
+feature_limits = {"MQTT": 5, "LOG_FILE": 6, "PPPOS": 6, "BLUETOOTH": 3, "RF2": 10, "SDCARD": 9, "NO_WIREGUARD": 2, "FW_HAS_FAN": 2, "FW_HAS_DISPLAY": 4, "OLED": 7, "ST7735_160x80": 5, "SSD1306_72x40": 1, "FW_HAS_AXP2101": 15, "FW_HAS_AXP152": 12, "FW_HAS_IP5306": 2, "FW_HAS_PCF85063": 3, "FW_HAS_PIXELS": 1, "FW_HAS_ENCODER": 1, "BOARD_HAS_PSRAM": 2, "FW_IS_BUOY": 5}
 feature_conditions = 0
 for feature, limit in feature_limits.items():
     condition = re.compile(rf'^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b.*\b{feature}\b', re.MULTILINE)

@@ -2,9 +2,10 @@
   Minimal PCF85063 / PCF85063A RTC driver using the approved I2C device.
 */
 
+#include "board/profile.h"
 #include "pcf85063.h"
 
-#ifdef PCF85063
+#if FW_HAS_PCF85063
 #include <Arduino.h>
 #include <sys/time.h>
 #include <TimeLib.h>
@@ -146,5 +147,25 @@ bool pcf85063SaveSystemTime()
     if (utc < 1700000000) // system clock not synced yet
         return false;
     return pcf85063WriteTime(utc);
+}
+
+// The chip is on the I2C bus of the PMU.
+void restoreRtcClock()
+{
+    fw::bus::I2cDevice device;
+    if constexpr (fw::board::profile.pmu.bus >= 0)
+        device = fw::bus::I2cDevice::approved(fw::board::profile.pmu.bus, PCF85063_I2C_ADDRESS);
+    if (!pcf85063Begin(device))
+        return;
+    if (!pcf85063LoadSystemTime())
+    {
+        log_d("PCF85063 RTC has no valid time");
+        return;
+    }
+    struct tm tmstruct;
+    getLocalTime(&tmstruct, 100);
+    log_d("PCF85063 RTC time loaded: %04d-%02d-%02d %02d:%02d:%02d UTC",
+          tmstruct.tm_year + 1900, tmstruct.tm_mon + 1, tmstruct.tm_mday,
+          tmstruct.tm_hour, tmstruct.tm_min, tmstruct.tm_sec);
 }
 #endif

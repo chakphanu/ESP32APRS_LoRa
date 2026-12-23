@@ -31,9 +31,10 @@ loop = source.split("void loop()\n{", 1)[1]
 assert loop.lstrip().startswith("fw::settings::service();")
 assert loop.index("serviceMaintenance();") < loop.index("serviceBuoyHeartbeat();")
 assert loop.index("serviceBuoyHeartbeat();") < loop.index("vTaskDelay(10 / portTICK_PERIOD_MS);")
-assert loop.index("vTaskDelay(10 / portTICK_PERIOD_MS);") < loop.index("serviceInput();") < loop.index("serviceDisplay();")
-assert loop.index("serviceDisplay();") < loop.index("serviceSdCard();") < loop.index("servicePowerLifecycle();")
-card = re.search(r"^void serviceSdCard\(\)\n\{(.*?)^\}", source, re.M | re.S).group(1)
+assert loop.index("vTaskDelay(10 / portTICK_PERIOD_MS);") < loop.index("serviceInput();") < loop.index("fw::product::serviceScreen();")
+assert loop.index("fw::product::serviceScreen();") < loop.index("fw::product::serviceStorage();") < loop.index("servicePowerLifecycle();")
+# tests/product checks that a product with a card gets serviceSdCard() as its storage service.
+card = re.search(r"^void serviceSdCard\(\)\n\{(.*?)^\}", Path("../../src/storage/sd.cpp").read_text(), re.M | re.S).group(1)
 assert re.findall(r"^    ([\w:]+)\(", card, re.M) == ["fw::settings::service", "checkSDCard", "fw::settings::service"]
 maintenance = Path("../../src/app/maintenance.cpp").read_text()
 assert maintenance.index("logTaskStacks();") < maintenance.index("serviceBattery();") < maintenance.index("updatePowerActivity();")

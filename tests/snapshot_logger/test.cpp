@@ -532,7 +532,7 @@ void checkWeather()
     assert(decoded.Year == 53 && decoded.Month == 11 && decoded.Day == 14);
     assert(decoded.Hour == 22 && decoded.Minute == 15 && decoded.Second == 0);
     assert(synced == 1700000100 && lastTimeStamp == synced && fakeNow == synced);
-#ifdef PCF85063
+#if FW_HAS_PCF85063
     assert(rtcWrites == 1);
 #else
     assert(rtcWrites == 0);
@@ -723,7 +723,7 @@ void setTime(time_t value)
     synced = value;
 }
 
-#ifdef PCF85063
+#if FW_HAS_PCF85063
 bool pcf85063SaveSystemTime()
 {
     assert(!settingsLocked);

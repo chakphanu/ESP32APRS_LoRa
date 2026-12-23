@@ -73,7 +73,7 @@ unsigned failTransfer = 0;
 Result result = Result::Success;
 void (*duringRead)() = nullptr;
 time_t wallClock = 0;
-#ifdef PCF85063
+#if FW_HAS_PCF85063
 constexpr time_t knownUtc = 1709249696;
 constexpr uint8_t clockBytes[7] = {0x56, 0x34, 0x23, 4, 0x29, 0x02, 0x24};
 #endif
@@ -219,7 +219,7 @@ void initBuses()
     clean();
 }
 
-#ifdef PCF85063
+#if FW_HAS_PCF85063
 void rtcChecks()
 {
     auto *regs = buses[0].registers[PCF85063_I2C_ADDRESS];
@@ -370,7 +370,7 @@ void normal()
     assert(buses[0].sda == 21 && buses[0].scl == 22);
     assert(config.i2c_sck_pin == -1);
 #endif
-#ifdef PCF85063
+#if FW_HAS_PCF85063
     rtcChecks();
 #endif
 #if FW_HAS_IP5306
@@ -395,7 +395,7 @@ void disabled()
         I2cLease power(pmuBus, 200);
         assert(power);
     }
-#ifdef PCF85063
+#if FW_HAS_PCF85063
     rtcChecks();
 #endif
 }
@@ -425,7 +425,7 @@ void conflict()
 #if defined(T_BEAM_S3_BPF) || defined(NAWS4)
     expectDisplay(false, false);
 #endif
-#ifdef PCF85063
+#if FW_HAS_PCF85063
     rtcChecks();
 #endif
 #if FW_HAS_IP5306
@@ -467,7 +467,7 @@ void beginFailure()
 #if FW_HAS_IP5306
     assert(ip5306IsPresent());
 #endif
-#ifdef PCF85063
+#if FW_HAS_PCF85063
     rtcChecks();
 #endif
 }
@@ -482,7 +482,7 @@ void noMutex()
 #if FW_HAS_IP5306
     assert(!ip5306IsPresent());
 #endif
-#ifdef PCF85063
+#if FW_HAS_PCF85063
     restoreRtcClock();
     assert(!pcf85063SaveSystemTime());
 #endif
@@ -961,8 +961,8 @@ void expectAdcProfile(uint64_t serialMask)
     for (const int pin : {12, 13, 25, 26, 27, 32, 34, 35})
         assert(adc & pinBit(pin));
 #endif
-#ifdef STRIP_PIN
-    assert(adc & pinBit(STRIP_PIN));
+#if FW_HAS_PIXELS
+    assert(adc & pinBit(fw::board::profile.pixels.pin));
 #endif
 #if defined(CONFIG_IDF_TARGET_ESP32S3) && ARDUINO_USB_CDC_ON_BOOT
     assert((adc & (pinBit(19) | pinBit(20))) == (pinBit(19) | pinBit(20)));

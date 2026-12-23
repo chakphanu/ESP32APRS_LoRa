@@ -23,7 +23,13 @@ struct ExternalUart {
     int txType = 0;
     const void *driver = nullptr; // Its instance in the peripheral manager.
     const char *auxTag = nullptr; // What the driver calls the GPIO it keeps.
+    // reserveExternalUart() with a driver in the build, else nullptr: nothing is reserved
+    // and, as no one names it, the step is left out of the image.
+    void (*reserve)(int controller, const ExternalUart &, uint32_t nowMs) = nullptr;
 };
+
+// Only for ExternalUart::reserve. initializeUarts() calls it before the other ports take pins.
+void reserveExternalUart(int controller, const ExternalUart &, uint32_t nowMs);
 
 struct SerialPort {
     Stream *stream = nullptr;

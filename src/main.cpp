@@ -59,10 +59,10 @@
 #include "sensor.h"
 #include "sensors/snapshot.h"
 #include "position/gnss.h"
-#include "storage/sd.h"
 #include "board/power.h"
 #include "board/profile.h"
 #include "board/led.h"
+#include "product_parts.h"
 
 #include <time.h>
 
@@ -80,10 +80,9 @@ XPowersAXP152 PMU;
 
 // #define EEPROM_SIZE 4096
 
-#if defined(STRIP_PIN) || FW_HAS_PIXELS
+#if FW_HAS_PIXELS
 #include <Adafruit_NeoPixel.h>
-#include "board/status_pixel.h"
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(fw::board::statusPixel.count, fw::board::statusPixel.pin,
+Adafruit_NeoPixel strip = Adafruit_NeoPixel(fw::board::profile.pixels.count, fw::board::profile.pixels.pin,
                                             NEO_GRB + NEO_KHZ800);
 // portMUX_TYPE ledMux = portMUX_INITIALIZER_UNLOCKED;
 void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
@@ -92,6 +91,23 @@ void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
     strip.setPixelColor(0, strip.Color(r, g, b));
     strip.show();
     // portEXIT_CRITICAL_ISR(&ledMux);
+}
+
+namespace {
+// A pixel that announces is white for a moment at the start.
+void showStart()
+{
+    if constexpr (fw::board::profile.pixels.announces)
+    {
+        strip.begin();
+        LED_Status(200, 200, 200);
+    }
+}
+void showStarted()
+{
+    if constexpr (fw::board::profile.pixels.announces)
+        LED_Status(0, 0, 0);
+}
 }
 #else
 void LED_Status(uint8_t r, uint8_t g, uint8_t b)
@@ -114,41 +130,17 @@ void LED_Status(uint8_t r, uint8_t g, uint8_t b)
     }
     // portEXIT_CRITICAL_ISR(&ledMux);
 }
-#endif
 
 namespace {
-// The pixel is white for a moment at the start.
-#ifdef STRIP_PIN
-void showStart()
-{
-    strip.begin();
-    LED_Status(200, 200, 200);
-}
-void showStarted() { LED_Status(0, 0, 0); }
-#else
 void showStart() {}
 void showStarted() {}
-#endif
-
-// The card may take its time, so the settings are served before and after it.
-#ifdef SDCARD
-void serviceSdCard()
-{
-    fw::settings::service();
-    checkSDCard(); // Check for SD card insertion/removal automatically.
-    fw::settings::service();
 }
-#else
-void initSdCard() {}
-void serviceSdCard() {}
 #endif
-} // namespace
 
 #include <Wire.h>
 
 #include "display/driver.h"
 #include "display/runtime.h"
-#include "display/present.h"
 
 #ifdef OLED
 #ifdef SH1106
@@ -163,6 +155,9 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, fw::board::profile.
 // SPIClass hspi;
 Adafruit_miniTFTWing ss;
 SPIClass TFT_SPI(HSPI);
+static_assert(fw::board::profile.panel.cs >= 0 && fw::board::profile.panel.dc >= 0 &&
+                  fw::board::profile.panel.sclk >= 0 && fw::board::profile.panel.mosi >= 0,
+              "The profile of this board has no pins for a panel on SPI.");
 GFXBuffer_t display = GFXBuffer_t(SCREEN_HEIGHT, SCREEN_WIDTH,
                                   display_t(&TFT_SPI, fw::board::profile.panel.cs, fw::board::profile.panel.dc, fw::board::profile.panel.reset));
 #endif
@@ -360,10 +355,10 @@ void setup()
     Sleep_Activate = config.pwr_sleep_activate;
     PowerOn();
 
-    initSdCard();
+    fw::product::startStorage();
     logBootDiagnostics();
     showStart();
-    restoreRtcClock();
+    fw::product::restoreClock();
     pinMode(BOOT_PIN, INPUT_PULLUP);
     showStarted();
     initBoardPins();
@@ -453,9 +448,8 @@ void loop()
     serviceBuoyHeartbeat();
     vTaskDelay(10 / portTICK_PERIOD_MS);
     serviceInput();
-    if constexpr (fw::display::present)
-        serviceDisplay();
-    serviceSdCard();
+    fw::product::serviceScreen();
+    fw::product::serviceStorage();
     servicePowerLifecycle();
 }
 

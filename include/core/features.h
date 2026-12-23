@@ -20,8 +20,6 @@ inline constexpr bool pppos = true;
 #else
 inline constexpr bool pppos = false;
 #endif
-// A driver that takes a UART for itself is in this build. Only the modem stack does.
-inline constexpr bool externalUartDriver = pppos;
 
 #ifdef BLUETOOTH
 inline constexpr bool bluetooth = true;
@@ -55,18 +53,11 @@ inline constexpr bool psram = true;
 inline constexpr bool psram = false;
 #endif
 
-// A buoy: another use of one of the boards, see board/profiles/buoy.h.
+// A buoy: another use of one of the boards, see board/profile.h.
 #ifdef BUOY
 inline constexpr bool buoy = true;
 #else
 inline constexpr bool buoy = false;
-#endif
-
-// The clock chip of the board that keeps the time without power.
-#ifdef PCF85063
-inline constexpr bool pcf85063 = true;
-#else
-inline constexpr bool pcf85063 = false;
 #endif
 
 } // namespace fw::feature

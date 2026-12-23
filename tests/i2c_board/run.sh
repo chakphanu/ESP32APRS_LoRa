@@ -12,7 +12,7 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
             bpf) board="-DT_BEAM_S3_BPF -DFW_BOARD=t_beam_s3_bpf -DOLED" ;;
             supreme) board="-DT_BEAM_S3_SUPREME -DFW_BOARD=t_beam_s3_supreme -DOLED" ;;
             ttgo) board="-DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2 -DOLED" ;;
-            naws) board="-DNAWS4 -DFW_BOARD=naws4 -DRF2 -DPCF85063" ;;
+            naws) board="-DNAWS4 -DFW_BOARD=naws4 -DRF2" ;;
             ht) board="-DAPRS_LORA_HT -DFW_BOARD=aprs_lora_ht -DOLED" ;;
             one_w) board="-DT_BEAM_S3_1W -DFW_BOARD=t_beam_s3_1w -DOLED" ;;
             bv5dj) board="-DBV5DJ_BOARD -DFW_BOARD=bv5dj -DOLED" ;;

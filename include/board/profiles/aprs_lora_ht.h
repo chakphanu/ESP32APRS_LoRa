@@ -5,6 +5,7 @@
 #define FW_HAS_IP5306 1
 #define FW_HAS_ENCODER 1
 #define FW_HAS_BATTERY_ADC 1
+#define FW_HAS_PIXELS 1
 
 namespace fw::board {
 
@@ -21,6 +22,7 @@ inline constexpr Profile ownProfile = {
     .power = {41, true},
     .atPort = 4,
     .battery = {3, -1, 595.24F, true},
+    .pixels = {.pin = 42, .announces = true},
     .encoder = {1, 2, 0},
     // The encoder, and pins of which nobody has told what is on them.
     .inputs = pinMask(0, 1, 2, 38, 40, 48, 45, 12),

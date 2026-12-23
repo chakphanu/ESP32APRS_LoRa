@@ -126,7 +126,8 @@ bool perimanSetPinBusExtraType(uint8_t p, const char *tag) { checkPin(p); pins[p
 bool perimanClearPinBus(uint8_t p) { clearPin(p); return true; }
 ExternalUart modem(int rx, int tx, int aux, uint32_t baud) {
     return {static_cast<int8_t>(rx), static_cast<int8_t>(tx), static_cast<int8_t>(aux), baud,
-            ESP32_BUS_TYPE_PPP_RX, ESP32_BUS_TYPE_PPP_TX, &PPP, "PPP_MODEM_RST"};
+            ESP32_BUS_TYPE_PPP_RX, ESP32_BUS_TYPE_PPP_TX, &PPP, "PPP_MODEM_RST",
+            reserveExternalUart};
 }
 
 SerialSettings defaults() {
@@ -244,6 +245,20 @@ void ppp() {
     s.externalUart = -1; s.gnssChannel = 2;
     assert(!prepareGnssUart(s));
     assert(Serial1.begins == 0);
+}
+
+// A claim of a build without the driver names no step: nothing is reserved for it.
+void externalNoDriver() {
+    auto s = defaults();
+    s.externalUart = 1;
+    s.uart[1] = {9600, 11, 12, true};
+    ExternalUart w = modem(11, 12, -1, 921600);
+    w.reserve = nullptr;
+    initializeUarts(s, 0, w);
+    assert(!externalUartApproved(1, w));
+    assert(!Serial1.begins && !pinWrites);
+    UartPinExclusion pins((uint64_t{1} << 11) | (uint64_t{1} << 12));
+    assert(pins);
 }
 
 // The settings of the modem's UART claim no pins, also if the modem cannot start.
@@ -1117,6 +1132,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "failure")) firstFailure();
     else if (!strcmp(name, "ppp")) ppp();
     else if (!strcmp(name, "ppp_failed")) pppFailed();
+    else if (!strcmp(name, "external_no_driver")) externalNoDriver();
     else if (!strcmp(name, "external_unclaimed")) externalUnclaimed();
     else if (!strcmp(name, "modbus")) modbus();
     else if (!strcmp(name, "prebound")) prebound();

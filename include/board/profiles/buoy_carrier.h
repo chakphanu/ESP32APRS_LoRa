@@ -1,17 +1,16 @@
 #pragma once
 
-// A buoy: another kind of device on one of the other boards. By its pins it was made for
-// the HT-CT62.
+// The carrier of the buoy, made for the HT-CT62: what it wires on top of a module, and the
+// defaults of a new device that go with it. No public schematic. What the role buoy does
+// apart from this wiring is in the code that asks fw::feature::buoy.
 
-#define FW_IS_BUOY 1
 #undef FW_HAS_BATTERY_ADC
 #define FW_HAS_BATTERY_ADC 1
 
 namespace fw::board {
 
-constexpr Profile asBuoy(Profile board)
+constexpr Profile onBuoyCarrier(Profile board)
 {
-    board.file = ""; // An update from the server would put the firmware without the buoy on it.
     board.radio[0].on = true;
     board.radio[0].drive = {Pa::Unknown, 22};
     board.uart1 = {19, 18, true};

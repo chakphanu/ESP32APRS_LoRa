@@ -84,7 +84,7 @@ fw::bus::ExternalUart fw::network::modemClaim()
 {
     return {config.ppp_rx_gpio, config.ppp_tx_gpio, config.ppp_rst_gpio,
             static_cast<uint32_t>(config.ppp_serial_baudrate),
-            ESP32_BUS_TYPE_PPP_RX, ESP32_BUS_TYPE_PPP_TX, &PPP, resetTag};
+            ESP32_BUS_TYPE_PPP_RX, ESP32_BUS_TYPE_PPP_TX, &PPP, resetTag, fw::bus::reserveExternalUart};
 }
 
 void deferPppRestart(uint32_t delayMs)

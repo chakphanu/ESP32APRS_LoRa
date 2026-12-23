@@ -5,6 +5,7 @@
 #include "parser.h"
 
 #include "app/tasks.h"
+#include "board/profile.h"
 #include "bus/uart.h"
 #include "config_persistence.h"
 #include "main.h"
@@ -149,8 +150,12 @@ int firstGnssByte(Stream &stream, bool &awaitSentenceStart)
 } // namespace
 
 namespace {
-#ifdef STRIP_PIN
-void announceFixLed() { log_d("GNSS position LED: blue 100 ms on GPIO %d", STRIP_PIN); }
+// Only a pixel that announces shows the positions.
+void announceFixLed()
+{
+    if constexpr (fw::board::profile.pixels.announces)
+        log_d("GNSS position LED: blue 100 ms on GPIO %d", fw::board::profile.pixels.pin);
+}
 
 // Every received position sentence blinks the RGB LED blue for
 // 100 ms. Non-blocking, so the NMEA stream is never paused; the
@@ -158,28 +163,27 @@ void announceFixLed() { log_d("GNSS position LED: blue 100 ms on GPIO %d", STRIP
 // flags are cleared by any other read of the same field.
 void blinkOnFix()
 {
-    static uint32_t gnssFixSentences = 0;
-    static uint32_t gnssLedOffAt = 0;
-    uint32_t fixSentences = gps.sentencesWithFix();
-    if (fixSentences != gnssFixSentences)
+    if constexpr (fw::board::profile.pixels.announces)
     {
-        gnssFixSentences = fixSentences;
-        if (gps.location.isValid())
+        static uint32_t gnssFixSentences = 0;
+        static uint32_t gnssLedOffAt = 0;
+        uint32_t fixSentences = gps.sentencesWithFix();
+        if (fixSentences != gnssFixSentences)
         {
-            LED_Status(0, 0, 155);
-            gnssLedOffAt = millis() + 100;
+            gnssFixSentences = fixSentences;
+            if (gps.location.isValid())
+            {
+                LED_Status(0, 0, 155);
+                gnssLedOffAt = millis() + 100;
+            }
+        }
+        if (gnssLedOffAt && (int32_t)(millis() - gnssLedOffAt) >= 0)
+        {
+            LED_Status(0, 0, 0);
+            gnssLedOffAt = 0;
         }
     }
-    if (gnssLedOffAt && (int32_t)(millis() - gnssLedOffAt) >= 0)
-    {
-        LED_Status(0, 0, 0);
-        gnssLedOffAt = 0;
-    }
 }
-#else
-void announceFixLed() {}
-void blinkOnFix() {}
-#endif
 } // namespace
 
 void taskGPS(void *pvParameters)

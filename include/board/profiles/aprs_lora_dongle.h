@@ -21,7 +21,7 @@ inline constexpr Profile ownProfile = {
     .i2c = {21, 47},
     .power = {17, true},
     .atPort = 4,
-    .pixels = {45},
+    .pixels = {.pin = 45, .announces = true},
     .panel = {38, 39, 40, 41, 42, 16}, // As the Heltec tracker, but for the light
 };
 

@@ -118,8 +118,15 @@ the list, choose one of these ways:
   set `custom_board = <your_board>`. To add the board for everybody, also add it to the lists
   in `tests/product/test.py`, `tests/board_profile/test.py` and `tests/radio_drive/boards.py`.
 
+What is soldered on a board is in its profile and not in `custom_features`: a NeoPixel
+(`FW_HAS_PIXELS` and `.pixels`) and a PCF85063 clock (`FW_HAS_PCF85063`).
+
+`custom_features = buoy` makes a buoy of a board. The role brings the wiring of the carrier that
+it was made for (`include/board/profiles/buoy_carrier.h`), so the pins of that carrier replace
+those of the board.
+
 An environment of your own from an older version, with flags such as `-DFW_BOARD=ht_ct62`,
-`-DHT_CT62` or `-DPPPOS`, moves to these options. The build stops with a message until it does.
+`-DHT_CT62`, `-DPPPOS` or `-DSTRIP_PIN=1`, moves to these options. The build stops with a message until it does.
 
 ## KISS frame format
 

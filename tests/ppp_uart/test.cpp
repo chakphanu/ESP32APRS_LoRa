@@ -171,12 +171,16 @@ SerialSettings serialSettings()
 
 namespace fw::bus {
 
+// Only initializeUarts() takes this step, which is not part of this test.
+void reserveExternalUart(int, const ExternalUart &, uint32_t) { assert(false); }
+
 bool externalUartApproved(int uart, ExternalUart candidate, bool requireStopped)
 {
     assert(!settingsHeld);
     // The claim names the modem stack as the owner of the pins.
     assert(candidate.driver == &PPP && candidate.rxType == ESP32_BUS_TYPE_PPP_RX &&
-           candidate.txType == ESP32_BUS_TYPE_PPP_TX && !strcmp(candidate.auxTag, "PPP_MODEM_RST"));
+           candidate.txType == ESP32_BUS_TYPE_PPP_TX && !strcmp(candidate.auxTag, "PPP_MODEM_RST") &&
+           candidate.reserve == reserveExternalUart);
     if (uart != controller || candidate.rx != reserved.rx ||
         candidate.tx != reserved.tx || candidate.aux != reserved.aux ||
         candidate.baud != reserved.baud || rejectEnd ||

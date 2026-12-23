@@ -1,8 +1,7 @@
 #pragma once
 
-#ifdef SDCARD
+// Only of the part sd.
 extern bool sdCardMounted;
-extern bool lastState;
 void initSdCard();
-void checkSDCard();
-#endif
+// Mounts and unmounts the card as it comes and goes. loopTask only.
+void serviceSdCard();

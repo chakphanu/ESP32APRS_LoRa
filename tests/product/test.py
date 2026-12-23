@@ -63,7 +63,7 @@ EXPECTED = {
     "aprs-lora-dongle": ("LoRaDongle", "LOG_FILE ST7735_160x80 BLUETOOTH PPPOS",
                          "vpn log bluetooth ppp display st7735 pixels", "st7735 nimble pixel", "nus"),
     "BV5DJ-board": (None, "OLED SDCARD", OLED + " sd pixels", "pixel", ""),
-    "NAWS4-ESP32S3": ("NAWS4", "LOG_FILE RF2 PCF85063 PPPOS MQTT MQTT_MAX_PACKET_SIZE=512",
+    "NAWS4-ESP32S3": ("NAWS4", "LOG_FILE RF2 PPPOS MQTT MQTT_MAX_PACKET_SIZE=512",
                       "vpn log ppp mqtt rf2 pcf85063 axp152", "mqtt", "xpowers"),
 }
 
@@ -84,12 +84,32 @@ ONLY_WITH = {
     ("MQTT",): "network/mqtt settings/mqtt",
     ("PPPOS",): "network/ppp network/ppp_link network/ppp_events",
     ("SDCARD",): "storage/sd",
-    ("PCF85063",): "drivers/pcf85063",
+    ("pcf85063",): "drivers/pcf85063",
     ("axp2101",): "sensors/i2c/axp2101",
     ("ip5306",): "drivers/ip5306",
     ("encoder",): "app/encoder",
     ("fan",): "sensors/fan",
 }
+
+
+# What a part adds at the stages of setup() and loop(). Another stage is empty.
+STAGES = {
+    "startStorage": {"sd": "initSdCard"},
+    "restoreClock": {"pcf85063": "restoreRtcClock"},
+    "serviceScreen": {"display": "serviceDisplay"},
+    "serviceStorage": {"sd": "serviceSdCard"},
+}
+
+
+def check_stages(plan):
+    text = product.parts_header(CATALOG, plan)
+    assert tuple(STAGES) == product.STAGES
+    for stage, parts in STAGES.items():
+        calls = "".join(f" ::{call}();" for part, call in parts.items() if plan.has(part))
+        assert f"inline void {stage}() {{{calls}{' ' if calls else ''}}}\n" in text, (plan.env, stage, text)
+    # A part that is out leaves no header behind.
+    included = set(re.findall(r'^#include "(.*)"$', text, re.M))
+    assert included == {CATALOG.part(part).header for parts in STAGES.values() for part in parts if plan.has(part)}
 
 
 def plan_of(env, **options):
@@ -131,16 +151,17 @@ def check_shipping(config):
         excluded = set()
         for wanted, files in ONLY_WITH.items():
             if not (flags | parts).intersection(wanted):
-                excluded |= {f"src/{file}" if file.endswith("/") else f"src/{file}.cpp" for file in files.split()}
+                excluded |= {file if file.endswith(".cpp") else
+                             f"src/{file}" if file.endswith("/") else f"src/{file}.cpp" for file in files.split()}
         assert set(plan.excluded) == excluded, (env, set(plan.excluded) ^ excluded)
         assert not set(plan.sources) & set(plan.excluded)
+        check_stages(plan)
 
         assert [item.part for item in plan.registrations] == every_sensor, env
 
         # The plan owns the libraries. A list in the ini would be a second one.
         for option in ("lib_deps", "lib_extra_dirs", "lib_ignore"):
             assert option not in options, (env, option)
-        assert ("STRIP_PIN" not in options["build_flags"]) or plan.has("pixels"), env
 
 
 def check_unused():
@@ -193,6 +214,19 @@ def check_choices():
     assert not plan.has("ccs811") and plan.has("bme280")
 
 
+def check_compositions(config):
+    """One board profile serves several products."""
+    def of(env):
+        return product.plan_of(CATALOG, env, product.env_options(config, env))
+
+    for plain, other, added in (("ht-ct62", "ht-ct62-buoy", {"buoy"}),
+                                ("ttgo-lora32-v1", "ttgo-lora32-v1_8MB", {"ppp", "log", "bluetooth"})):
+        first, second = of(plain), of(other)
+        assert first.board == second.board and product.board_macros(ROOT, first.board) is not None
+        parts = lambda plan: {name for name, _ in plan.parts}
+        assert parts(second) - parts(first) == added and parts(first) <= parts(second), (plain, other)
+
+
 def fails(call, *texts, error=product.ProductError):
     try:
         call()
@@ -211,6 +245,8 @@ def check_bad_products():
         (dict(custom_features="-wifi"), "only a default feature"),
         (dict(custom_features="-ppp"), "only a default feature"),
         (dict(custom_features="axp2101"), "board profile owns it", "FW_HAS_AXP2101"),
+        (dict(custom_features="pixels"), "board profile owns it", "FW_HAS_PIXELS"),
+        (dict(custom_features="pcf85063"), "board profile owns it", "FW_HAS_PCF85063"),
         (dict(custom_sensors="bme680"), "unknown sensor"),
         (dict(custom_sensors="ppp"), "unknown sensor"),
         (dict(custom_sensors="-bme280"), "start with all"),
@@ -219,7 +255,7 @@ def check_bad_products():
         (dict(custom_features="st7735 sd"), "st7735 (custom_features) conflicts with sd (custom_features)"),
         (dict(custom_features="oled"), "oled (custom_features) -> display", "needs 'panel'", "sh1106"),
         (dict(custom_board="nobody"), "no board profile"),
-        (dict(custom_board="buoy"), "not the profile of a board"),
+        (dict(custom_board="buoy_carrier"), "not the profile of a board"),
         (dict(custom_board="../profile"), "no board profile"),
         (dict(custom_board=""), "env e: custom_board is not set"),
         (dict(custom_board="", build_flags="-Os\n-DFW_BOARD=ht_ct62"), "env e:", "custom_board = ht_ct62"),
@@ -228,6 +264,8 @@ def check_bad_products():
         (dict(custom_board="", build_flags="-DOLED -DMQTT_MAX_PACKET_SIZE=512"),
          "ssd1306 or ssd1306_72x40 or sh1106", "-DMQTT_MAX_PACKET_SIZE (use custom_features = mqtt)"),
         (dict(custom_board="", custom_shipping="never"), "env e: custom_shipping is yes or no"),
+        (dict(custom_board="", build_flags="-DSTRIP_PIN=1"), "env e:", "-DSTRIP_PIN", "pixels and FW_HAS_PIXELS"),
+        (dict(custom_board="", build_flags="-DPCF85063"), "-DPCF85063", "FW_HAS_PCF85063"),
         (dict(platform="x/54.03.21/y"), "env e: unknown platform"),
     ]
     for options, *texts in bad:
@@ -256,6 +294,9 @@ def check_bad_catalogs():
         (part("a", 'libs = [{ spec = "x", framework = "new" }]'), "unknown framework"),
         (part("a", "board_only = true"), "board_only without"),
         (part("a", 'ports = ["PORT_ADC"]'), "only a sensor"),
+        (part("a", 'header = "a.h"'), "hooks come with the header"),
+        (part("a", 'hooks = { startStorage = "a" }'), "hooks come with the header"),
+        (part("a", 'header = "a.h"\nhooks = { later = "a" }'), "no hook later"),
         ('[part.a]\nkind = "sensor"\n', "a sensor has"),
         ('[part.a]\nkind = "plugin"\n', "unknown kind"),
     ]
@@ -274,7 +315,7 @@ def check_bad_catalogs():
 
 
 def check_flags_that_stay():
-    plan_of("e", build_flags="-Os -Wl,-Map,output.map -DSTRIP_PIN=1 -DCORE_DEBUG_LEVEL=4 -UOLED -DVHF")
+    plan_of("e", build_flags="-Os -Wl,-Map,output.map -DCORE_DEBUG_LEVEL=4 -UOLED -DVHF")
 
 
 def check_library_names():
@@ -333,6 +374,7 @@ def check_same_again():
 def main():
     product.check_project(CATALOG, ROOT)
     check_shipping(product.read_config(ROOT / "platformio.ini"))
+    check_compositions(product.read_config(ROOT / "platformio.ini"))
     check_unused()
     check_reduced()
     check_choices()

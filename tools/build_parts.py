@@ -19,7 +19,10 @@ except (product.CatalogError, product.ProductError) as error:
     sys.stderr.write("Error: %s\n" % error)
     env.Exit(1)
 
-product.generate(catalog, plan, env.subst("$BUILD_DIR/generated"))
+generated = env.subst("$BUILD_DIR/generated")
+product.generate(catalog, plan, generated)
+# The same folder in every build of the env, so a changed header rebuilds only its users.
+env.Append(CPPPATH=[generated])
 env["FIRMWARE_NAME"] = plan.firmware_name
 env["FIRMWARE_SHIPPING"] = plan.shipping
 # Before anything clones env: the framework and the libraries read these macros too.

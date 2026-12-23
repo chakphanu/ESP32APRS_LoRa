@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include "main.h"
 #include "config/second_radio.h"
+#include "config_persistence.h"
 #include "board/profile.h"
 #include <SPI.h>
 #include <SD.h>
@@ -11,7 +12,7 @@ static constexpr fw::board::SdCard card = fw::board::profile.sd;
 static_assert(card.cs >= 0, "The profile of this board has no pins for an SD card.");
 
 bool sdCardMounted = false;
-bool lastState = true; // Initial state of the card switch.
+static bool lastState = true; // Initial state of the card switch.
 
 // LOW with a card in it. Without a switch there may always be one: it is tried once at the start.
 static bool cardSwitch() { return card.detect < 0 ? LOW : digitalRead(card.detect); }
@@ -64,7 +65,7 @@ static bool radioSelected()
 
 // The card detect switch is active low.
 // Mount and unmount the card on transitions.
-void checkSDCard()
+static void checkSDCard()
 {
     bool current = cardSwitch();
     if (current == lastState)
@@ -111,4 +112,12 @@ void checkSDCard()
         }
     }
     lastState = current;
+}
+
+// The card may take its time, so the settings are served before and after it.
+void serviceSdCard()
+{
+    fw::settings::service();
+    checkSDCard();
+    fw::settings::service();
 }

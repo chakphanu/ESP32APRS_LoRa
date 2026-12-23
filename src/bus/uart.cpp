@@ -1,6 +1,5 @@
 #include "bus/uart.h"
 #include "board/profile.h"
-#include "core/features.h"
 #include "bus/serial_target.h"
 #include "uart_policy.h"
 
@@ -486,27 +485,6 @@ bool externalPinsAdmitted(int controller, const ExternalUart &external, bool req
            std::strcmp(tag, external.auxTag) == 0;
 }
 
-// Before the other ports, so that none of them takes its pins.
-void reserveExternalAtBoot(int controller, const ExternalUart &external, uint32_t now)
-{
-    if (controller < 0)
-        return;
-    const UartReservation r{UartUse::External, profileOf(external)};
-    bool reserved = false;
-    if (validWiring(controller, r) && !fixedOverlap(r.profile.pins)) {
-        UartPinExclusion claim(pinMask(r.profile.pins));
-        if (claim && externalPinsAdmitted(controller, external, true)) {
-            // Keep the temporary claim until the permanent reservation
-            // is published. Admission above runs without ownerMux held.
-            Guard lock;
-            reserved = owners[controller].policy.reserve(r, now) == fsm::Outcome::Changed;
-        }
-    }
-    if (!reserved) {
-        log_e("UART%d: the pins of the external driver are not free", controller);
-    }
-}
-
 // Serialize the single ModbusMaster and reserve its transient DE pin together.
 bool reserveDe(const settings::SerialSettings &s, int pin)
 {
@@ -567,6 +545,26 @@ UartPinExclusion::~UartPinExclusion()
     pins_.release(pins_.mask());
 }
 
+void reserveExternalUart(int controller, const ExternalUart &external, uint32_t now)
+{
+    if (controller < 0)
+        return;
+    const UartReservation r{UartUse::External, profileOf(external)};
+    bool reserved = false;
+    if (validWiring(controller, r) && !fixedOverlap(r.profile.pins)) {
+        UartPinExclusion claim(pinMask(r.profile.pins));
+        if (claim && externalPinsAdmitted(controller, external, true)) {
+            // Keep the temporary claim until the permanent reservation
+            // is published. Admission above runs without ownerMux held.
+            Guard lock;
+            reserved = owners[controller].policy.reserve(r, now) == fsm::Outcome::Changed;
+        }
+    }
+    if (!reserved) {
+        log_e("UART%d: the pins of the external driver are not free", controller);
+    }
+}
+
 void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, ExternalUart external)
 {
     fixedPins = reservedPins;
@@ -576,8 +574,9 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, E
         Serial.begin(115200);
     const int externalController = controllerOf(selected.external);
     const auto now = millis();
-    if constexpr (feature::externalUartDriver)
-        reserveExternalAtBoot(externalController, external, now);
+    // Before the other ports, so that none of them takes its pins.
+    if (external.reserve)
+        external.reserve(externalController, external, now);
     UartReservation requested[controllerCount];
     bool candidate[controllerCount]{};
     for (int i = 0; i < controllerCount; ++i) {

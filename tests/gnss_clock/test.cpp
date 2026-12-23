@@ -1,4 +1,5 @@
 // src/gnss/clock.cpp: the clock is UTC, and so is the receiver, in every time zone.
+#include "board/profile.h"
 #include "gnss/clock.h"
 #include <cassert>
 #include <ctime>
@@ -53,7 +54,7 @@ int main()
         assert(fw::gnss::syncClock(utc) && clockNow == receiver && sets == ++count);
         assert(!fw::gnss::syncClock(utc) && sets == count);
     }
-#ifdef PCF85063
+#if FW_HAS_PCF85063
     assert(saves == sets);
 #else
     assert(!saves);

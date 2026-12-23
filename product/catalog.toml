@@ -28,7 +28,10 @@
 #   address      sensors: what the address of a row is. i2c, fixed, probed, channel, pin,
 #                unit (Modbus slave), register (slave * 1000 + register) or unused
 #   header       sensors: from src/, with the functions of the family
+#                hooks: from src/ or include/, with the declarations of the functions
 #   symbol       sensors: namespace, class or function of the family
+#   hooks        { stage = "function" }: what src/main.cpp calls at a stage of setup() or
+#                loop(), see STAGES of tools/product.py. The functions take nothing.
 
 schema = 1
 
@@ -95,6 +98,8 @@ lib_dirs = ["./lib_extra/NuS-NimBLE-Serial"]
 kind = "feature"
 defines = ["SDCARD"]
 sources = ["src/storage/sd.cpp"]
+header = "storage/sd.h"
+hooks = { startStorage = "initSdCard", serviceStorage = "serviceSdCard" }
 
 [part.log]
 kind = "feature"
@@ -112,12 +117,8 @@ sources = [
 kind = "feature"
 defines = ["RF2"]
 
-# A clock chip. Not yet a fact of the profile, so the product names it.
-[part.pcf85063]
-kind = "feature"
-defines = ["PCF85063"]
-sources = ["src/drivers/pcf85063.cpp"]
-
+# The use of a buoy: its access policy, the Morse LED and the cut at an empty battery. It
+# brings the wiring of its carrier, include/board/profiles/buoy_carrier.h.
 [part.buoy]
 kind = "role"
 defines = ["BUOY"]
@@ -135,6 +136,8 @@ sources = [
     "src/display/queue.cpp",
     "src/display/screens/",
 ]
+header = "display/runtime.h"
+hooks = { serviceScreen = "serviceDisplay" }
 
 [part.oled]
 kind = "driver"
@@ -198,6 +201,15 @@ board = "FW_HAS_IP5306"
 board_only = true
 sources = ["src/drivers/ip5306.cpp"]
 
+# The clock chip that keeps the time without power.
+[part.pcf85063]
+kind = "driver"
+board = "FW_HAS_PCF85063"
+board_only = true
+sources = ["src/drivers/pcf85063.cpp"]
+header = "pcf85063.h"
+hooks = { restoreClock = "restoreRtcClock" }
+
 [part.encoder]
 kind = "driver"
 board = "FW_HAS_ENCODER"
@@ -210,10 +222,10 @@ board = "FW_HAS_FAN"
 board_only = true
 sources = ["src/sensors/fan.cpp"]
 
-# A product also names it where its env gives the pin with -DSTRIP_PIN.
 [part.pixels]
 kind = "driver"
 board = "FW_HAS_PIXELS"
+board_only = true
 libs = ["adafruit/Adafruit NeoPixel@^1.11.0"]
 
 # ---- sensors -------------------------------------------------------------------------

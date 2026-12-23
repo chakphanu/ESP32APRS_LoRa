@@ -23,7 +23,7 @@ void describeChip(JsonObject &json)
     char text[16];
     snprintf(text, sizeof(text), "%04X%08X", unsigned(uint16_t(id >> 32)), unsigned(uint32_t(id)));
     json.text("board", board::profile.name);
-    json.text("file", board::profile.file); // Empty: the author has no files for this board.
+    json.text("file", board::firmwareFile); // Empty: the author has no files for this device.
     json.text("version", VERSION);
     json.text("build", VERSION_BUILD);
     json.text("rf", RF_TYPE[config.rf.type < sizeof(RF_TYPE) / sizeof(RF_TYPE[0]) ? config.rf.type : 0]);

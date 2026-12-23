@@ -7,7 +7,7 @@ ulimit -c 0
 for rtc in internal external; do
     flags=""
     if [ "$rtc" = external ]; then
-        flags="-DPCF85063"
+        flags="-DFW_HAS_PCF85063=1"
     fi
     "${CXX:-c++}" -std=c++17 -Os -pthread -Wall -Wextra -DLOG_FILE $flags \
         -Imock -I../log_store/mock -I../realtime -I../../include -I../../src/weather -I../../lib/TimeLib \
