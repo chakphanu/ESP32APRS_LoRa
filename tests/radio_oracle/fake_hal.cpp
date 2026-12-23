@@ -45,6 +45,8 @@ template<class T> bool RadioHal<T>::release(bool responds){printf("RF%d release 
 // Not in the trace: these only read.
 template<class T> bool RadioHal<T>::transmitDone(){const auto &f=radio->f();return f.irqPin<0?!f.lateFrame:f.irqPin;}
 template<class T> int16_t RadioHal<T>::checkReceiver(){auto &f=radio->f();++f.checks;const int once=f.checkOnce.take();return once?once:f.checkResult;}
+template<class T> fw::radio::Reception RadioHal<T>::reception(){return static_cast<fw::radio::Reception>(radio->f().reception);}
+template<class T> void RadioHal<T>::clearReception(){++radio->f().receptionClears;radio->f().reception=0;}
 template<class T> int16_t RadioHal<T>::setEncoding(uint8_t n){printf("RF%d encoding %u\n",radio->channel(),n);return radio->f().setting("encoding");}
 template class RadioHal<SX1272>;
 template class RadioHal<SX1273>;

@@ -19,6 +19,12 @@
 #define RADIOLIB_SX128X_IRQ_RX_DEFAULT 0x4062
 #define RADIOLIB_SX128X_IRQ_RX_DONE 0x02
 #define RADIOLIB_SX128X_IRQ_HEADER_ERROR 0x20
+#define RADIOLIB_SX126X_IRQ_PREAMBLE_DETECTED 0x04
+#define RADIOLIB_SX126X_IRQ_HEADER_VALID 0x10
+#define RADIOLIB_SX128X_IRQ_PREAMBLE_DETECTED 0x8000
+#define RADIOLIB_SX128X_IRQ_HEADER_VALID 0x10
+#define RADIOLIB_SX126X_CMD_CLEAR_IRQ_STATUS 0x02
+#define RADIOLIB_SX128X_CMD_CLEAR_IRQ_STATUS 0x97
 #define RADIOLIB_SX127X_REG_OCP 0x0B
 #define RADIOLIB_SX126X_REG_TX_CLAMP_CONFIG 0x08D8
 #define RADIOLIB_SX128X_REG_SYNC_WORD_3_BYTE_4 0x09D8
@@ -33,6 +39,11 @@
 #define RADIOLIB_SX126X_PA_RAMP_200U 0x04
 #define RADIOLIB_SX126X_PA_RAMP_1700U 0x06
 
+// What the chip reports of a reception, the flags asked for by the last receiver
+// start and the last interrupt clear.
+inline uint16_t irqStatus, clearedFlags;
+inline uint8_t modemStatus, clearCommand;
+inline uint32_t rxFlags, rxMask;
 struct ArduinoHal { ArduinoHal(SPIClass &, SPISettings) {} };
 inline int streamResult = RADIOLIB_ERR_NONE;
 struct Module {
@@ -45,12 +56,15 @@ struct Module {
     // Real transfers are tested by tests/radio_pa.
     enum { MODE_IDLE };
     void setRfSwitchState(int) {}
-    template<class... A> int SPIwriteStream(A...) { return 0; }
+    int SPIwriteStream(uint16_t command, uint8_t *data, size_t length) {
+        if (length == 2) { clearCommand = command; clearedFlags = data[0] << 8 | data[1]; }
+        return 0;
+    }
     template<class... A> int SPIreadStream(A...) { return 0; }
     template<class... A> int SPIsetRegValue(A...) { return 0; }
     template<class... A> int SPIgetRegValue(A...) { return 0; }
-    // As every begin leaves the PA clamping.
-    template<class... A> int SPIreadRegister(A...) { return 0xDE; }
+    // As every begin leaves the PA clamping, and the mark of an SX128x.
+    int SPIreadRegister(int address) { return address == RADIOLIB_SX128X_REG_SYNC_WORD_3_BYTE_4 ? 0x5A : 0xDE; }
     template<class... A> void SPIwriteRegister(A...) {}
     static inline int streamChecks = 0;
 };
@@ -67,10 +81,11 @@ inline int receiveResult = RADIOLIB_ERR_NONE;
 inline int sentPower;
 inline int scans, scanStart, scanResult;
 struct SX127x {};
-struct SX128x;
+struct SX128x {};
 struct NoBase {};
 template<int Model>
-struct Chip : std::conditional_t<Model / 10 == 127, SX127x, NoBase> {
+struct Chip : std::conditional_t<Model / 10 == 127, SX127x,
+                                 std::conditional_t<Model / 10 == 128, SX128x, NoBase>> {
     explicit Chip(Module *) {}
     // RadioLib ends both begins with setOutputPower(), which selects 200 us.
     template<class... A> int begin(A...) { return started(Call::BeginLora); }
@@ -89,7 +104,13 @@ struct Chip : std::conditional_t<Model / 10 == 127, SX127x, NoBase> {
     int startChannelScan() { ++scans; return scanStart; }
     int getChannelScanResult() { return scanResult; }
     int setOutputPower(int dBm) { sentPower = dBm; return 0; }
-    template<class... A> int startReceive(A...) { return receiveResult; }
+    int startReceive(uint32_t = 0, uint32_t flags = 0, uint32_t mask = 0) {
+        rxFlags = flags;
+        rxMask = mask;
+        return receiveResult;
+    }
+    uint16_t getIrqStatus() { return irqStatus; }
+    uint8_t getModemStatus() { return modemStatus; }
 private:
     int started(Call call) {
         calls.push_back(call);

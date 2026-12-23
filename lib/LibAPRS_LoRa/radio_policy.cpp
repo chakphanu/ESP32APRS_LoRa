@@ -42,4 +42,26 @@ void CadGate::reset()
     waitSince_ = 0;
 }
 
+bool RxHold::holds(Reception seen, uint32_t nowMs, bool &forget)
+{
+    forget = false;
+    if (seen == Reception::None)
+    {
+        reset();
+        return false;
+    }
+    // Only once for each wait, so that a flickering status cannot extend it.
+    if (!holding_ || (seen == Reception::Header && !header_))
+    {
+        holding_ = true;
+        header_ = seen == Reception::Header;
+        sinceMs_ = nowMs;
+    }
+    if (nowMs - sinceMs_ < (header_ ? frameLimitMs_ : headerLimitMs_))
+        return true;
+    reset();
+    forget = true;
+    return false;
+}
+
 } // namespace fw::radio

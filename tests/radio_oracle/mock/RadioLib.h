@@ -67,6 +67,8 @@ struct FakeRadio {
         return code;
     }
     Action onReceive=nullptr; // Runs inside startReceive().
+    int reception=0; // A fw::radio::Reception.
+    unsigned receptionClears=0;
     float currentLimit=0;
     int fixedLength=-1;
     int fixedSkip=0; // Calls before fixedResult applies.

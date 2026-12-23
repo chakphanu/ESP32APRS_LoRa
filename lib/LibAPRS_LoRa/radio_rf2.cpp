@@ -299,8 +299,8 @@ static void endRf2Tx(bool sent)
 // radio never blocks the poll task long enough to trip the task watchdog.
 static bool startRf2Frame(bool useCad)
 {
-    // An RX event or a busy FIFO worker keeps the frame queued.
-    if (!claimReceiver(rf2Port))
+    // A frame being received, an RX event or a busy FIFO worker keep the frame queued.
+    if (frameArriving(rf2Port) || !claimReceiver(rf2Port))
         return false;
     size_t length = 0;
     uint8_t *frame = nullptr;

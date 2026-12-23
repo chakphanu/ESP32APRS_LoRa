@@ -37,6 +37,8 @@ template<class T> bool RadioHal<T>::transmitDone() { return true; }
 template<class T> int16_t RadioHal<T>::finishTransmit() { return 0; }
 template<class T> bool RadioHal<T>::release(bool) { return true; }
 template<class T> int16_t RadioHal<T>::checkReceiver() { return 0; }
+template<class T> fw::radio::Reception RadioHal<T>::reception() { return fw::radio::Reception::None; }
+template<class T> void RadioHal<T>::clearReception() {}
 template<class T> int16_t RadioHal<T>::setEncoding(uint8_t) { return 0; }
 
 void checkLive(int n) {

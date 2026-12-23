@@ -251,6 +251,48 @@ static void checkCadWait()
     assert(link.state() == LinkState::Listening && link.refusals().count == 0);
 }
 
+// How long a frame to send waits for one that is being received.
+static void checkRxHold()
+{
+    // SF12, 125 kHz, preamble 8: 40 symbols, and 255 bytes at 4/8 plus the margin.
+    static_assert(rxHeaderLimitMs(12, 125.0f, 8) == 1320);
+    static_assert(rxFrameLimitMs(12, 125.0f, 8) == 14553);
+    bool forget = false;
+    RxHold hold;
+    hold.setLimits(100, 1000);
+    for (const uint32_t start : {1000u, UINT32_MAX - 50})
+    {
+        assert(!hold.holds(Reception::None, start, forget) && !forget);
+        // A preamble alone: up to the header limit, then its flag is stale.
+        assert(hold.holds(Reception::Preamble, start, forget) && !forget);
+        assert(hold.holds(Reception::Preamble, start + 99, forget) && !forget);
+        assert(!hold.holds(Reception::Preamble, start + 100, forget) && forget);
+        // The header starts the frame limit, and only once.
+        assert(hold.holds(Reception::Preamble, start, forget));
+        assert(hold.holds(Reception::Header, start + 90, forget));
+        assert(hold.holds(Reception::Preamble, start + 500, forget));
+        assert(hold.holds(Reception::Header, start + 1089, forget) && !forget);
+        assert(!hold.holds(Reception::Header, start + 1090, forget) && forget);
+        // The end of the reception ends the wait.
+        assert(hold.holds(Reception::Header, start, forget));
+        assert(!hold.holds(Reception::None, start + 10, forget) && !forget);
+        assert(hold.holds(Reception::Header, start + 5000, forget) && !forget);
+        hold.reset();
+    }
+
+    // So do a new receiver start and a pass without a frame to send.
+    RadioMachine link;
+    link.rxHold().setLimits(100, 1000);
+    bring(link, LinkState::Listening, 1000);
+    assert(link.rxHold().holds(Reception::Preamble, 1000, forget));
+    assert(link.pause(1000) && link.arm(1050, window));
+    assert(link.rxHold().holds(Reception::Preamble, 1110, forget));
+    assert(link.next(idle(), 1110) == Step::None);
+    assert(link.rxHold().holds(Reception::Preamble, 1300, forget));
+    assert(link.next(queued(), 1350) == Step::Transmit);
+    assert(!link.rxHold().holds(Reception::Preamble, 1400, forget) && forget);
+}
+
 // CAD switched off ends the wait, and so does a disabled radio.
 static void checkCadCancel()
 {
@@ -609,6 +651,7 @@ int main()
     checkOnAir();
     checkCadWait();
     checkCadCancel();
+    checkRxHold();
     checkReceiveOnly();
     checkFailed();
     checkRetryPace();

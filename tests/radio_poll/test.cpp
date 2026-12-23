@@ -359,6 +359,82 @@ static void finishRf2()
 }
 #endif
 
+// While a frame is being received there is no scan, no transmit and no new
+// receiver start, also with CAD off. A reception that never ends holds a frame only
+// for a limited time.
+static void holdsForReception()
+{
+    constexpr int preamble = static_cast<int>(fw::radio::Reception::Preamble);
+    constexpr int header = static_cast<int>(fw::radio::Reception::Header);
+    for (const bool cad : {false, true})
+        for (int channel = 1; channel <= radioCount; channel++)
+        {
+            configureLora(cad);
+            init();
+            auto &radio = radios[channel - 1];
+            radio.receptionClears = 0;
+#ifdef RF2
+            const auto &rf = channel == 2 ? config.rf1 : config.rf;
+#else
+            const auto &rf = config.rf;
+#endif
+            const uint32_t headerMs = fw::radio::rxHeaderLimitMs(rf.sf, rf.bw, rf.preamble);
+            const uint32_t frameMs = fw::radio::rxFrameLimitMs(rf.sf, rf.bw, rf.preamble);
+            const auto waits = [&](uint32_t ms) {
+                const unsigned scans = radio.scans, receives = radio.receives;
+                poll("reception seen");
+                tick(ms - 1);
+                poll("still receiving");
+                assert(radio.scans == scans && radio.receives == receives && !sentOn(channel));
+            };
+            const auto goes = [&](const char *label) {
+                const unsigned scans = radio.scans;
+                poll(label);
+                assert(sentOn(channel) && radio.scans == scans + (cad ? 1 : 0));
+#ifdef RF2
+                if (channel == 2)
+                    finishRf2();
+#endif
+            };
+
+            // A frame arrives, is delivered, and only then the queued one goes out.
+            radio.reception = header;
+            sendFresh(channel, shortPacket);
+            waits(500);
+            const int before = rxCallbacks;
+            radio.reception = 0;
+            inject(channel, prefixPacket(secondPacket), false);
+            poll("frame received");
+            assert(rxCallbacks == before + 1 && !sentOn(channel));
+            tick(10);
+            goes("reply after the frame");
+
+            // A preamble that no header follows: cleared, and the frame goes out.
+            radio.reception = preamble;
+            sendFresh(channel, shortPacket);
+            waits(headerMs);
+            assert(radio.receptionClears == 0);
+            tick(1);
+            goes("preamble given up");
+            assert(radio.receptionClears == 1);
+
+            // A header whose frame never ends.
+            radio.reception = header;
+            sendFresh(channel, shortPacket);
+            waits(frameMs);
+            tick(1);
+            goes("frame given up");
+            assert(radio.receptionClears == 2);
+        }
+    // FSK has no such wait.
+    configure(RF_MODE_G3RUH, RF_SX1262, false, true);
+    init();
+    radios[0].reception = header;
+    sendFresh(1, shortPacket);
+    poll("FSK sends");
+    assert(sentOn(1));
+}
+
 // A frame completes after the poll saw an idle receiver with a frame to send.
 // It is delivered first; the queued frame goes out in the pass after that.
 static void frameBeforeClaim()
@@ -2592,6 +2668,7 @@ static const std::map<std::string, void (*)()> cases{
     {"receive-deadline", receiveDeadline},
     {"queued-frame-at-deadline", queuedFrameAtDeadline},
     {"ready-frame-at-deadline", readyFrameAtDeadline},
+    {"holds-for-reception", holdsForReception},
     {"frame-before-claim", frameBeforeClaim},
     {"claim-while-fifo-busy", claimWhileFifoBusy},
     {"failed-init-retries", failedInitRetries},

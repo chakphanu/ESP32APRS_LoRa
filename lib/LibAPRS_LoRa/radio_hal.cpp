@@ -62,15 +62,20 @@ static int16_t marked(int16_t state, Chip &radio, Module &module, float freq)
 // The receiver of an SX126x or SX128x stops after each frame, so that the next one
 // cannot land in the buffer before the poll has read this one: RadioLib reads the
 // length of the last frame but always from the start of the buffer. A LoRa header
-// error stops it too and must be told, or the radio stays deaf.
+// error stops it too and must be told, or the radio stays deaf. Preamble and header
+// only set their flags, for reception(): they are not on the interrupt pin.
 template <typename Chip>
 static int16_t listenOnce(Chip &radio)
 {
     if constexpr (isSX128x<Chip>)
-        return radio.startReceive(RADIOLIB_SX128X_RX_TIMEOUT_NONE, RADIOLIB_SX128X_IRQ_RX_DEFAULT,
+        return radio.startReceive(RADIOLIB_SX128X_RX_TIMEOUT_NONE,
+                                  RADIOLIB_SX128X_IRQ_RX_DEFAULT | RADIOLIB_SX128X_IRQ_PREAMBLE_DETECTED |
+                                      RADIOLIB_SX128X_IRQ_HEADER_VALID,
                                   RADIOLIB_SX128X_IRQ_RX_DONE | RADIOLIB_SX128X_IRQ_HEADER_ERROR);
     else
-        return radio.startReceive(RADIOLIB_SX126X_RX_TIMEOUT_NONE, RADIOLIB_SX126X_IRQ_RX_DEFAULT,
+        return radio.startReceive(RADIOLIB_SX126X_RX_TIMEOUT_NONE,
+                                  RADIOLIB_SX126X_IRQ_RX_DEFAULT | RADIOLIB_SX126X_IRQ_PREAMBLE_DETECTED |
+                                      RADIOLIB_SX126X_IRQ_HEADER_VALID,
                                   RADIOLIB_SX126X_IRQ_RX_DONE | RADIOLIB_SX126X_IRQ_HEADER_ERR);
 }
 
@@ -1632,6 +1637,51 @@ int16_t RadioHal<T>::checkReceiver()
     if (status == 0x00 || status == 0xFF)
         return RADIOLIB_ERR_CHIP_NOT_FOUND;
     return mode == receiving ? RADIOLIB_ERR_NONE : RADIOLIB_ERR_SPI_CMD_FAILED;
+}
+
+template <typename T>
+fw::radio::Reception RadioHal<T>::reception()
+{
+    using fw::radio::Reception;
+    bool header, preamble;
+    if constexpr (sx127x)
+    {
+        // Signal detected, synchronized and header valid of RegModemStat. Its
+        // "RX on-going" bit is set for as long as the receiver runs.
+        const uint8_t status = radio->getModemStatus();
+        header = status & 0x08;
+        preamble = status & 0x03;
+    }
+    else if constexpr (isSX128x<T>)
+    {
+        const uint16_t irq = radio->getIrqStatus();
+        header = irq & RADIOLIB_SX128X_IRQ_HEADER_VALID;
+        preamble = irq & RADIOLIB_SX128X_IRQ_PREAMBLE_DETECTED;
+    }
+    else
+    {
+        const uint16_t irq = radio->getIrqStatus();
+        header = irq & RADIOLIB_SX126X_IRQ_HEADER_VALID;
+        preamble = irq & RADIOLIB_SX126X_IRQ_PREAMBLE_DETECTED;
+    }
+    return header ? Reception::Header : preamble ? Reception::Preamble : Reception::None;
+}
+
+template <typename T>
+void RadioHal<T>::clearReception()
+{
+    if constexpr (isSX128x<T>)
+    {
+        constexpr uint16_t flags = RADIOLIB_SX128X_IRQ_PREAMBLE_DETECTED | RADIOLIB_SX128X_IRQ_HEADER_VALID;
+        uint8_t data[] = {static_cast<uint8_t>(flags >> 8), static_cast<uint8_t>(flags & 0xFF)};
+        module.SPIwriteStream(RADIOLIB_SX128X_CMD_CLEAR_IRQ_STATUS, data, 2);
+    }
+    else if constexpr (!sx127x)
+    {
+        constexpr uint16_t flags = RADIOLIB_SX126X_IRQ_PREAMBLE_DETECTED | RADIOLIB_SX126X_IRQ_HEADER_VALID;
+        uint8_t data[] = {static_cast<uint8_t>(flags >> 8), static_cast<uint8_t>(flags & 0xFF)};
+        module.SPIwriteStream(RADIOLIB_SX126X_CMD_CLEAR_IRQ_STATUS, data, 2);
+    }
 }
 
 // The bodies above are only in this file.

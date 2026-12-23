@@ -43,6 +43,40 @@ private:
     uint32_t scanLimitMs_ = 0;
 };
 
+// A frame being received, as far as the chip tells. A CAD or a transmit ends the
+// reception. Preamble: no LoRa header yet, which may be noise. Header: it follows.
+enum class Reception : uint8_t { None, Preamble, Header };
+
+// The header follows the preamble by 12.25 symbols. The rest of the margin is for
+// a sender with a longer preamble than ours.
+constexpr uint32_t rxHeaderLimitMs(uint8_t spreadingFactor, float bandwidthKhz, uint16_t preamble)
+{
+    return 10 + static_cast<uint32_t>((preamble + 32U) * static_cast<float>(1UL << spreadingFactor) / bandwidthKhz);
+}
+
+// Keeps a frame to send back while another one is received, never for longer than
+// the limits. Each radio owns one, written only by the poll task under radioMutex.
+class RxHold {
+public:
+    // True: start no CAD and no transmit. forget: the wait is over although the
+    // chip still reports a reception, so its flags are stale and have to be cleared.
+    bool holds(Reception seen, uint32_t nowMs, bool &forget);
+    void reset() { holding_ = header_ = false; }
+    // The setup sets the limits for the modulation that the chip really has.
+    void setLimits(uint32_t headerMs, uint32_t frameMs)
+    {
+        headerLimitMs_ = headerMs;
+        frameLimitMs_ = frameMs;
+    }
+
+private:
+    uint32_t sinceMs_ = 0; // Of the preamble, or of the header once one is seen.
+    uint32_t headerLimitMs_ = 0;
+    uint32_t frameLimitMs_ = 0;
+    bool holding_ = false;
+    bool header_ = false;
+};
+
 // Receive watchdog. Arming a receiver restarts its window; when a radio sees no
 // frame before the deadline and has nothing to send, the poll re-creates it.
 inline constexpr uint32_t rxListenWindowMs = 900000;
@@ -112,6 +146,13 @@ constexpr float fskOnAirMs(uint32_t bytes, float kbps, uint8_t preambleBits, boo
 // started it. A frame must never be cut, so the margin is wide: 3 % for the rounding
 // of the rates and 100 ms, of which a T-Beam 1W used 10 ms from SetTx to the end.
 constexpr uint32_t txLimitMs(float onAirMs) { return 100 + static_cast<uint32_t>(onAirMs * 1.03f); }
+
+// Time on air of the longest frame that can arrive: 255 bytes at 4/8. The header
+// of a frame names its coding rate, which may differ from ours.
+constexpr uint32_t rxFrameLimitMs(uint8_t spreadingFactor, float bandwidthKhz, uint8_t preamble)
+{
+    return txLimitMs(loraOnAirMs(255, spreadingFactor, bandwidthKhz, 8, preamble));
+}
 
 // Fixed-length FSK transmit on RF1: time for the FIFO worker to prime a long
 // SX127x frame, and the hold after transmit() before the receiver returns.

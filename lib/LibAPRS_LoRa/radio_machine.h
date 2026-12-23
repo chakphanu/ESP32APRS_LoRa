@@ -81,6 +81,9 @@ public:
     void note(int16_t code);
     // For the scan itself, while Paused.
     CadGate &cadGate() { return gate_; }
+    // Asked before a transmit. A new receiver start and a pass without a queued
+    // frame end its wait.
+    RxHold &rxHold() { return rxHold_; }
     // Set by every setup: the code that refused the TX power, or 0. After a refusal
     // frames to send are dropped, everything else goes on.
     void setReceiveOnly(int16_t refusal);
@@ -109,6 +112,7 @@ private:
 
     fw::fsm::Machine<LinkState, LinkEvent, LinkReason> machine_{LinkState::Off, LinkEvent::Close, LinkReason::Initial, 0};
     CadGate gate_;
+    RxHold rxHold_;
     int16_t powerRefusal_ = 0;
     int16_t failure_ = 0; // Of the last fail(), until the receiver runs again.
     std::atomic<uint32_t> published_{0}; // For status() alone. Zero is Off without a code.

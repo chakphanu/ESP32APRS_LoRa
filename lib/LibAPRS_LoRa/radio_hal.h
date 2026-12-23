@@ -1,5 +1,6 @@
 #include "Arduino.h"
 #include <RadioLib.h>
+#include "radio_policy.h"
 #include <type_traits>
 #ifndef RADIOHAL_HPP
 #define RADIOHAL_HPP
@@ -37,6 +38,10 @@ public:
   virtual bool release(bool responds) = 0;
   // Asks the chip whether it is in receive mode, without a change of anything.
   virtual int16_t checkReceiver() = 0;
+  // LoRa only, while the receiver runs: whether a frame is being received.
+  virtual fw::radio::Reception reception() = 0;
+  // Clears the flags behind reception(). An SX127x has none: its status is live.
+  virtual void clearReception() = 0;
   virtual int16_t sleep() = 0;
   virtual size_t getPacketLength(bool update = true) = 0;
   virtual int16_t readData(uint8_t* data, size_t len) = 0;
@@ -97,6 +102,8 @@ public:
   int16_t finishTransmit();
   bool release(bool responds);
   int16_t checkReceiver();
+  fw::radio::Reception reception();
+  void clearReception();
 
   bool fifoAdd(uint8_t* data, int totalLen, int* remLen);
   bool fifoGet(volatile uint8_t* data, int totalLen, volatile int* rcvLen);

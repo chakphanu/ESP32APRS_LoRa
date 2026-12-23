@@ -163,6 +163,28 @@ bool claimReceiver(const RadioPort &port)
     return guard && (port.rx.disabled() || port.rx.tryPause());
 }
 
+bool frameArriving(const RadioPort &port)
+{
+    if (port.settings.mode != RF_MODE_LoRa)
+        return false;
+    RadioLock guard(fifoMutex, 0);
+    if (!guard)
+        return true; // The FIFO worker has the bus: ask again in the next pass.
+    if (!port.rx.listening())
+        return false;
+    const fw::radio::Reception seen = port.hal->reception();
+    if (seen == fw::radio::Reception::None)
+    {
+        port.link.rxHold().reset();
+        return false;
+    }
+    bool forget = false;
+    const bool wait = port.link.rxHold().holds(seen, millis(), forget);
+    if (forget)
+        port.hal->clearReception();
+    return wait;
+}
+
 bool receiverRuns(const RadioPort &port)
 {
     // Leave a frame and the bus of a busy FIFO worker alone.

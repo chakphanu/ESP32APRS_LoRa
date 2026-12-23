@@ -66,6 +66,51 @@ static void checkReceive(SPIClass &spi, bool asks)
     receiveResult = streamResult = 0;
 }
 
+using fw::radio::Reception;
+
+// Preamble and header are latched as flags, which must not reach the interrupt
+// pin. Only those two are cleared: an RX_DONE must stay.
+template<typename Chip>
+static void checkReception(SPIClass &spi, uint16_t preamble, uint16_t header, uint8_t command)
+{
+    RadioHal<Chip> hal(spi, 1, 2, 3, 4);
+    assert(hal.startReceive() == 0);
+    assert((rxFlags & preamble) && (rxFlags & header) && !(rxMask & (preamble | header)));
+    irqStatus = 0x02;
+    assert(hal.reception() == Reception::None);
+    irqStatus = preamble;
+    assert(hal.reception() == Reception::Preamble);
+    irqStatus = preamble | header;
+    assert(hal.reception() == Reception::Header);
+    clearCommand = clearedFlags = 0;
+    hal.clearReception();
+    assert(clearCommand == command && clearedFlags == (preamble | header));
+    irqStatus = 0;
+}
+
+// An SX127x reports the live state of its modem, which nothing can clear.
+template<typename Chip>
+static void checkModemStatus(SPIClass &spi)
+{
+    RadioHal<Chip> hal(spi, 1, 2, 3, 4);
+    for (const uint8_t status : {0x00, 0x04, 0x10, 0x14}) { // Receiving, clear.
+        modemStatus = status;
+        assert(hal.reception() == Reception::None);
+    }
+    for (const uint8_t status : {0x01, 0x03, 0x07}) {
+        modemStatus = status;
+        assert(hal.reception() == Reception::Preamble);
+    }
+    for (const uint8_t status : {0x08, 0x0F}) {
+        modemStatus = status;
+        assert(hal.reception() == Reception::Header);
+    }
+    clearCommand = 0;
+    hal.clearReception();
+    assert(clearCommand == 0);
+    modemStatus = 0;
+}
+
 // The scan ends with the interrupt, or with an error when the chip died and
 // gives none. RadioLib would wait for ever.
 template<typename Chip>
@@ -145,6 +190,16 @@ int main()
     checkReceive<SX1280>(spi, true);
     checkReceive<SX1281>(spi, true);
     checkReceive<SX1282>(spi, true);
+    checkModemStatus<SX1272>(spi);
+    checkModemStatus<SX1273>(spi);
+    checkModemStatus<SX1276>(spi);
+    checkModemStatus<SX1278>(spi);
+    checkModemStatus<SX1279>(spi);
+    checkReception<SX1262>(spi, 0x04, 0x10, 0x02);
+    checkReception<SX1268>(spi, 0x04, 0x10, 0x02);
+    checkReception<SX1280>(spi, 0x8000, 0x10, 0x97);
+    checkReception<SX1281>(spi, 0x8000, 0x10, 0x97);
+    checkReception<SX1282>(spi, 0x8000, 0x10, 0x97);
     checkPa<SX1262>(spi);
     checkPa<SX1268>(spi);
     RadioHal<SX1262> hal(spi, 1, 2, 3, 4);
@@ -167,5 +222,5 @@ int main()
     const auto count = calls.size();
     hal.setOutputPower(22);
     assert(ramp == expectedRamp && calls.size() == count);
-    std::puts("RadioHal passed: SX1262 PA ramp, receiver start, channel scan");
+    std::puts("RadioHal passed: SX1262 PA ramp, receiver start, channel scan, reception");
 }

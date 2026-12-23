@@ -183,7 +183,12 @@ static bool initRadio(const RadioPort &port)
             refusal = code;
     };
     if (!fsk)
+    {
         port.link.cadGate().setScanLimit(fw::radio::cadScanLimitMs(settings.sf, settings.bandwidthKhz));
+        port.link.rxHold().setLimits(
+            fw::radio::rxHeaderLimitMs(settings.sf, settings.bandwidthKhz, settings.preamble),
+            fw::radio::rxFrameLimitMs(settings.sf, settings.bandwidthKhz, settings.preamble));
+    }
 
     if (settings.mode == RF_MODE_G3RUH || settings.mode == RF_MODE_GFSK)
     {

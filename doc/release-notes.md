@@ -4,6 +4,13 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### A frame lost when the station had something to send
+
+In LoRa mode the station could begin its channel check, or its own transmit, while another frame
+was still coming in, and that frame was lost. It now waits for the end of the frame first. The
+wait is never longer than the longest frame takes at the current settings, so noise cannot keep
+the station from sending.
+
 ### A start that could end in a crash
 
 A start of a two-core board (ESP32, ESP32-S3) could end in a crash and another restart while the
