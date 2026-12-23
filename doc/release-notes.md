@@ -4,6 +4,12 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### A frame to send dropped at SF12 with a narrow bandwidth
+
+At SF12 and 31 kHz or less the longest frame takes about a minute, and a frame to send that
+waited for a reception could reach its age limit of 60 s and be dropped. After 50 s it no longer
+waits, although this may cut a very long frame that is being received.
+
 ### A frame lost after a long quiet time
 
 After 15 minutes without a received frame the radio is set up again. In LoRa mode that could cut

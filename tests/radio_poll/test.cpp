@@ -435,6 +435,43 @@ static void holdsForReception()
     assert(sentOn(1));
 }
 
+// At SF12 and a narrow bandwidth the longest frame takes about as long as a frame to
+// send may wait at all. The wait for a reception ends early enough that it still goes.
+static void holdEndsBeforeAgeLimit()
+{
+    for (const bool cad : {false, true})
+        for (int channel = 1; channel <= radioCount; channel++)
+        {
+            configureLora(cad);
+            config.rf.sf = 12;
+            config.rf.bw = 31.25;
+#ifdef RF2
+            config.rf1.sf = 12;
+            config.rf1.bw = 31.25;
+#endif
+            init();
+            auto &radio = radios[channel - 1];
+            // A stale header flag, seen first as a preamble.
+            radio.reception = static_cast<int>(fw::radio::Reception::Preamble);
+            sendFresh(channel, shortPacket);
+            poll("preamble");
+            tick(4000);
+            radio.reception = static_cast<int>(fw::radio::Reception::Header);
+            poll("header");
+            tick(45999);
+            poll("still waiting");
+            assert(!sentOn(channel));
+            tick(1);
+            poll("the frame must go now");
+            assert(sentOn(channel));
+            radio.reception = 0;
+#ifdef RF2
+            if (channel == 2)
+                finishRf2();
+#endif
+        }
+}
+
 // A frame completes after the poll saw an idle receiver with a frame to send.
 // It is delivered first; the queued frame goes out in the pass after that.
 static void frameBeforeClaim()
@@ -2718,6 +2755,7 @@ static const std::map<std::string, void (*)()> cases{
     {"cad-off-ends-wait", cadOffEndsWait},
     {"current-limits", currentLimits},
     {"fsk-stale-tail", fskStaleTail},
+    {"hold-ends-before-age-limit", holdEndsBeforeAgeLimit},
     {"init-drops-refill", initDropsRefillRequest},
     {"refill-after-transmit", refillAfterTransmit},
     {"setup-waits-for-reception", setupWaitsForReception},

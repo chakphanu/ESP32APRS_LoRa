@@ -326,7 +326,7 @@ static int16_t transmitGfsk(size_t length, int16_t &ended)
 static bool transmitRf1(bool useCad)
 {
     // A frame being received, an RX event or a busy FIFO worker keep the frame queued.
-    if (frameArriving(rf1Port) || !claimReceiver(rf1Port))
+    if ((fw::radio::txMayWaitForRx(millis(), rf1QueuedMs) && frameArriving(rf1Port)) || !claimReceiver(rf1Port))
         return false;
     if (!rf1Link.pause(millis()) || (useCad && !cadChannelReady(radioHal, rf1Link.cadGate())))
     {

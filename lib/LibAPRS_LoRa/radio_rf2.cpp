@@ -300,7 +300,7 @@ static void endRf2Tx(bool sent)
 static bool startRf2Frame(bool useCad)
 {
     // A frame being received, an RX event or a busy FIFO worker keep the frame queued.
-    if (frameArriving(rf2Port) || !claimReceiver(rf2Port))
+    if ((fw::radio::txMayWaitForRx(millis(), tx2QueuedMs) && frameArriving(rf2Port)) || !claimReceiver(rf2Port))
         return false;
     size_t length = 0;
     uint8_t *frame = nullptr;

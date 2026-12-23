@@ -121,6 +121,10 @@ constexpr uint8_t fskPreambleBits(uint8_t stored, bool sx128x)
 // queue of taskAPRS or already with a radio.
 inline constexpr uint32_t txAgeLimitMs = 60000;
 constexpr bool txExpired(uint32_t nowMs, uint32_t queuedMs) { return nowMs - queuedMs > txAgeLimitMs; }
+// A frame to send waits for one being received only until this age. The rest of the
+// limit is for the CAD: at SF12 and a narrow bandwidth a long frame, or the stale
+// flag of one, would otherwise let it expire.
+constexpr bool txMayWaitForRx(uint32_t nowMs, uint32_t queuedMs) { return nowMs - queuedMs < txAgeLimitMs - 10000; }
 
 // Time on air of a frame from the settings, never less than the chip needs. RadioLib
 // asks the chip for its modem to work that out, and one wrong answer then divides by
