@@ -148,14 +148,46 @@ int firstGnssByte(Stream &stream, bool &awaitSentenceStart)
 
 } // namespace
 
+namespace {
+#ifdef STRIP_PIN
+void announceFixLed() { log_d("GNSS position LED: blue 100 ms on GPIO %d", STRIP_PIN); }
+
+// Every received position sentence blinks the RGB LED blue for
+// 100 ms. Non-blocking, so the NMEA stream is never paused; the
+// sentencesWithFix counter is used because TinyGPS++ isUpdated()
+// flags are cleared by any other read of the same field.
+void blinkOnFix()
+{
+    static uint32_t gnssFixSentences = 0;
+    static uint32_t gnssLedOffAt = 0;
+    uint32_t fixSentences = gps.sentencesWithFix();
+    if (fixSentences != gnssFixSentences)
+    {
+        gnssFixSentences = fixSentences;
+        if (gps.location.isValid())
+        {
+            LED_Status(0, 0, 155);
+            gnssLedOffAt = millis() + 100;
+        }
+    }
+    if (gnssLedOffAt && (int32_t)(millis() - gnssLedOffAt) >= 0)
+    {
+        LED_Status(0, 0, 0);
+        gnssLedOffAt = 0;
+    }
+}
+#else
+void announceFixLed() {}
+void blinkOnFix() {}
+#endif
+} // namespace
+
 void taskGPS(void *pvParameters)
 {
     int c;
     static unsigned long gnssStatusInterval = 0;
     log_d("GNSS Init");
-#ifdef STRIP_PIN
-    log_d("GNSS position LED: blue 100 ms on GPIO %d", STRIP_PIN);
-#endif
+    announceFixLed();
     // Keep the original 200-byte payload capacity plus the NUL required
     // by the WebSocket text API.
     static char nmea[201];
@@ -276,29 +308,7 @@ void taskGPS(void *pvParameters)
                 }
             }
 
-#ifdef STRIP_PIN
-            // Every received position sentence blinks the RGB LED blue for
-            // 100 ms. Non-blocking, so the NMEA stream is never paused; the
-            // sentencesWithFix counter is used because TinyGPS++ isUpdated()
-            // flags are cleared by any other read of the same field.
-            static uint32_t gnssFixSentences = 0;
-            static uint32_t gnssLedOffAt = 0;
-            uint32_t fixSentences = gps.sentencesWithFix();
-            if (fixSentences != gnssFixSentences)
-            {
-                gnssFixSentences = fixSentences;
-                if (gps.location.isValid())
-                {
-                    LED_Status(0, 0, 155);
-                    gnssLedOffAt = millis() + 100;
-                }
-            }
-            if (gnssLedOffAt && (int32_t)(millis() - gnssLedOffAt) >= 0)
-            {
-                LED_Status(0, 0, 0);
-                gnssLedOffAt = 0;
-            }
-#endif
+            blinkOnFix();
 
             // Reception diagnostics, so "no fix" problems can be told apart:
             // no bytes at all = wiring/baud/UART disabled, bytes but checksum

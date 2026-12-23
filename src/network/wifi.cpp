@@ -28,9 +28,7 @@
 
 #include "core/features.h"
 #include "network/ppp_link.h"
-#ifdef PCF85063
 #include "pcf85063.h"
-#endif
 
 using fw::network::aprsClient;
 
@@ -469,9 +467,7 @@ void taskNetwork(void *pvParameters)
                     time_t systemTime;
                     time(&systemTime);
                     setTime(systemTime);
-#ifdef PCF85063
                     pcf85063SaveSystemTime();
-#endif
                     pingTimer.restart(millis(), 2000);
                     if (config.vpn)
                     {

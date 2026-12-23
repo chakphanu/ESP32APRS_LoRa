@@ -1,5 +1,6 @@
 #include "main.h"
 #include "core/features.h"
+#include "display/present.h"
 #include "config/second_radio.h"
 #include "board_defaults.h"
 #include "config/factory_key.h"
@@ -309,9 +310,8 @@ void defaultConfig(Configuration &config)
         config.wx_sensor_avg[i] = true;
     }
 
-#ifdef OLED
-    config.i2c_enable = true; // For the display.
-#endif
+    if (fw::display::oled)
+        config.i2c_enable = true; // For the display.
 
     config.i2c_freq = 400000;
     config.i2c1_freq = 100000;

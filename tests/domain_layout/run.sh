@@ -89,7 +89,7 @@ for path in sorted((root / "tests").rglob("*")):
 
 # A feature of platformio.ini whose conditions have left the function bodies. What remains
 # are declarations, tables, includes and whole definitions; the number must not grow.
-feature_limits = {"MQTT": 16, "LOG_FILE": 15, "PPPOS": 18, "BLUETOOTH": 14, "RF2": 27, "SDCARD": 11, "NO_WIREGUARD": 4, "FW_HAS_FAN": 5}
+feature_limits = {"MQTT": 16, "LOG_FILE": 15, "PPPOS": 18, "BLUETOOTH": 14, "RF2": 27, "SDCARD": 11, "NO_WIREGUARD": 4, "FW_HAS_FAN": 4, "FW_HAS_DISPLAY": 22, "OLED": 35, "ST7735_160x80": 17, "SSD1306_72x40": 15, "FW_HAS_AXP2101": 20, "FW_HAS_AXP152": 16, "FW_HAS_IP5306": 7, "PCF85063": 5, "STRIP_PIN": 4, "FW_HAS_ENCODER": 3}
 feature_conditions = 0
 for feature, limit in feature_limits.items():
     condition = re.compile(rf'^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif)\b.*\b{feature}\b', re.MULTILINE)

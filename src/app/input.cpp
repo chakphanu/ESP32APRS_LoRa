@@ -154,11 +154,12 @@ void serviceInput()
             {
                 fw::power::noteActivity();
                 [[maybe_unused]] const bool nextPage = pressDisplayButton();
-#if !FW_HAS_ENCODER
-                if (nextPage && ++curTab > 7)
-                    curTab = 0;
-                log_d("curTab=%d", curTab);
-#endif
+                if (!FW_HAS_ENCODER) // The encoder turns the pages where there is one.
+                {
+                    if (nextPage && ++curTab > 7)
+                        curTab = 0;
+                    log_d("curTab=%d", curTab);
+                }
             }
         }
         btn_count = 0;

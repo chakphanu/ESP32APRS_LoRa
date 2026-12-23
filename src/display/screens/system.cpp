@@ -19,6 +19,27 @@ static String upTime()
     return text;
 }
 
+// The two panels that show it have always divided by different numbers.
+#if FW_HAS_AXP2101
+[[maybe_unused]] static void drawPmuBattery(int y, int millivoltsPerVolt)
+{
+    display.setCursor(3, y);
+    display.print("BAT:");
+    uint16_t millivolts;
+    int percent;
+    String str;
+    if (fw::board::readPmuBattery(&millivolts, &percent))
+        str = String((float)millivolts / millivoltsPerVolt, 2) + "V" + "(" + String(percent) + "%)";
+    else
+        str = "--";
+    const int x = str.length() * 6;
+    display.setCursor(126 - x, y);
+    display.print(str);
+}
+#else
+[[maybe_unused]] static void drawPmuBattery(int, int) {}
+#endif
+
 #if defined(OLED) && defined(SSD1306_72x40)
 static void drawPanel()
 {
@@ -122,19 +143,7 @@ static void drawPanel()
     x = str.length() * 6;
     display.setCursor(126 - x, 44);
     display.print(str);
-#if FW_HAS_AXP2101
-    display.setCursor(3, 53);
-    display.print("BAT:");
-    uint16_t millivolts;
-    int percent;
-    if (fw::board::readPmuBattery(&millivolts, &percent))
-        str = String((float)millivolts / 1000, 2) + "V" + "(" + String(percent) + "%)";
-    else
-        str = "--";
-    x = str.length() * 6;
-    display.setCursor(126 - x, 53);
-    display.print(str);
-#endif
+    drawPmuBattery(53, 1000);
 }
 #elif defined(ST7735_160x80)
 static void drawPanel()
@@ -190,19 +199,7 @@ static void drawPanel()
     x = str.length() * 6;
     display.setCursor(158 - x, 58);
     display.print(str);
-#if FW_HAS_AXP2101
-    display.setCursor(3, 68);
-    display.print("BAT:");
-    uint16_t millivolts;
-    int percent;
-    if (fw::board::readPmuBattery(&millivolts, &percent))
-        str = String((float)millivolts / 1024, 2) + "V" + "(" + String(percent) + "%)";
-    else
-        str = "--";
-    x = str.length() * 6;
-    display.setCursor(126 - x, 68);
-    display.print(str);
-#endif
+    drawPmuBattery(68, 1024);
 }
 #endif
 

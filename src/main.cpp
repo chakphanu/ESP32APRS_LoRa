@@ -81,12 +81,9 @@ XPowersAXP152 PMU;
 
 #if defined(STRIP_PIN) || FW_HAS_PIXELS
 #include <Adafruit_NeoPixel.h>
-#ifdef STRIP_PIN
-constexpr fw::board::Pixels pixels = {STRIP_PIN};
-#else
-constexpr fw::board::Pixels pixels = fw::board::profile.pixels;
-#endif
-Adafruit_NeoPixel strip = Adafruit_NeoPixel(pixels.count, pixels.pin, NEO_GRB + NEO_KHZ800);
+#include "board/status_pixel.h"
+Adafruit_NeoPixel strip = Adafruit_NeoPixel(fw::board::statusPixel.count, fw::board::statusPixel.pin,
+                                            NEO_GRB + NEO_KHZ800);
 // portMUX_TYPE ledMux = portMUX_INITIALIZER_UNLOCKED;
 void IRAM_ATTR LED_Status(uint8_t r, uint8_t g, uint8_t b)
 {

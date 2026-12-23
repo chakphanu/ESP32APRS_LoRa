@@ -2,6 +2,7 @@
 #include "board/bus_pins.h"
 #include "board/analog_pins.h"
 #include "board/profile.h"
+#include "board/status_pixel.h"
 #include "board/boot_pin.h"
 #include "bus/i2c.h"
 #include "config.h"
@@ -114,11 +115,7 @@ uint64_t adcExclusions()
                     board.pullUps | board.notSerial | board.notAnalog;
     // Encoder interrupts are attached after starting the worker tasks.
     mask |= pinBit(board.encoder.a) | pinBit(board.encoder.b) | pinBit(board.encoder.button);
-#ifdef STRIP_PIN
-    mask |= pinBit(STRIP_PIN);
-#else
-    mask |= pinBit(board.pixels.pin);
-#endif
+    mask |= pinBit(fw::board::statusPixel.pin);
     if (sdUsesSpi)
         mask |= pinBit(board.sd.cs) | pinBit(board.sd.detect);
 #ifdef USB_INT_PHY0_DM_GPIO_NUM

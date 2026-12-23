@@ -19,7 +19,11 @@ bool pcf85063WriteTime(time_t utc);
 
 // Copy RTC -> system clock (settimeofday) and TimeLib
 bool pcf85063LoadSystemTime();
-// Copy system clock (UTC) -> RTC
+// Copy system clock (UTC) -> RTC. A board without the chip has nothing to copy to.
+#ifdef PCF85063
 bool pcf85063SaveSystemTime();
+#else
+inline bool pcf85063SaveSystemTime() { return false; }
+#endif
 
 #endif

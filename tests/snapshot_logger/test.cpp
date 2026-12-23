@@ -723,12 +723,14 @@ void setTime(time_t value)
     synced = value;
 }
 
+#ifdef PCF85063
 bool pcf85063SaveSystemTime()
 {
     assert(!settingsLocked);
     ++rtcWrites;
     return true;
 }
+#endif
 
 double TinyGPSPlus::distanceBetween(double, double, double longitude, double latitude)
 {

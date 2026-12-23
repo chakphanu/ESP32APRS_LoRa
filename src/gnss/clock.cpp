@@ -3,9 +3,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <sys/time.h>
-#ifdef PCF85063
 #include "pcf85063.h"
-#endif
 
 bool fw::gnss::syncClock(const tmElements_t &utc)
 {
@@ -18,8 +16,6 @@ bool fw::gnss::syncClock(const tmElements_t &utc)
         return false;
     const timeval now{receiver, 0};
     settimeofday(&now, nullptr);
-#ifdef PCF85063
     pcf85063SaveSystemTime();
-#endif
     return true;
 }
