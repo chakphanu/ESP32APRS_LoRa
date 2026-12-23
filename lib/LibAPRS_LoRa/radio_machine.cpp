@@ -20,7 +20,7 @@ bool ReportLimit::allow(uint32_t nowMs)
 
 Step RadioMachine::next(const LinkFacts &facts, uint32_t nowMs)
 {
-    if (!facts.txQueued)
+    if (!facts.txQueued && !listenWindowOver(nowMs))
         rxHold_.reset();
     if (state() == LinkState::Transmitting)
         return facts.txDone || deadlinePassed(nowMs, txDue_) ? Step::FinishTx : Step::None;

@@ -389,6 +389,8 @@ bool pollRf1()
         step = rf1Link.next(facts, millis());
     // transmitRf1 reports the end of its own transmit. A machine still on air
     // here missed it, so set the radio up again.
+    if (step == Step::Init && setupWaits(rf1Port))
+        return false;
     if (step == Step::Init || step == Step::FinishTx)
     {
         setUpRf1();

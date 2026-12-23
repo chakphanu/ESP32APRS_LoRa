@@ -370,6 +370,8 @@ bool pollRf2()
     // Also before a frame: a chip that lost its settings must not transmit.
     if ((step == Step::Check || step == Step::Transmit) && !receiverRuns(rf2Port))
         step = rf2Link.next(facts, millis());
+    if (step == Step::Init && setupWaits(rf2Port))
+        return false;
     if (step == Step::Init)
     {
         setUpRf2();

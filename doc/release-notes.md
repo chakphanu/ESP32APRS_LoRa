@@ -4,6 +4,12 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### A frame lost after a long quiet time
+
+After 15 minutes without a received frame the radio is set up again. In LoRa mode that could cut
+a frame that was just coming in. The setup now waits for the end of the frame, never longer than
+the longest frame takes at the current settings.
+
 ### A frame lost when the station had something to send
 
 In LoRa mode the station could begin its channel check, or its own transmit, while another frame

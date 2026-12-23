@@ -60,6 +60,11 @@ public:
     // True when a frame is on the air or about to be: next() would not drop it, and no
     // setup more than txSoonMs away keeps it back.
     bool txSoon(const LinkFacts &facts, uint32_t nowMs) const;
+    // True when a radio that receives is due for a setup, as no frame came.
+    bool listenWindowOver(uint32_t nowMs) const
+    {
+        return state() == LinkState::Listening && deadlinePassed(nowMs, setupDue_);
+    }
 
     // Valid in every state. The caller must not close a radio that is on air.
     bool close(uint32_t nowMs) { return dispatch(LinkEvent::Close, nowMs); }
@@ -81,8 +86,8 @@ public:
     void note(int16_t code);
     // For the scan itself, while Paused.
     CadGate &cadGate() { return gate_; }
-    // Asked before a transmit. A new receiver start and a pass without a queued
-    // frame end its wait.
+    // Asked before a transmit and before the setup of a passed listen window. A new
+    // receiver start ends its wait, and so does a pass with neither of them to do.
     RxHold &rxHold() { return rxHold_; }
     // Set by every setup: the code that refused the TX power, or 0. After a refusal
     // frames to send are dropped, everything else goes on.

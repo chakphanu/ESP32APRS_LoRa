@@ -185,6 +185,15 @@ bool frameArriving(const RadioPort &port)
     return wait;
 }
 
+bool setupWaits(const RadioPort &port)
+{
+    // Only the end of the listen window: the other setups are wanted at once.
+    if (!port.settings.enabled || !port.link.listenWindowOver(millis()))
+        return false;
+    // A frame may have ended since the poll looked for one.
+    return frameArriving(port) || port.rx.ready();
+}
+
 bool receiverRuns(const RadioPort &port)
 {
     // Leave a frame and the bus of a busy FIFO worker alone.

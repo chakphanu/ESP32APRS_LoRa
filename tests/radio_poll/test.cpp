@@ -1639,6 +1639,67 @@ static void receiveDeadline()
         }
 }
 
+// The setup at the end of the listen window would end a reception. It waits for the
+// frame, never for longer than the frame limit.
+static void setupWaitsForReception()
+{
+    constexpr int preamble = static_cast<int>(fw::radio::Reception::Preamble);
+    constexpr int header = static_cast<int>(fw::radio::Reception::Header);
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        configureLora(false);
+        if (radioCount == 2)
+            storedOf(3 - channel).en = false; // Its setup takes time, too.
+        init();
+        auto &radio = radios[channel - 1];
+#ifdef RF2
+        const auto &rf = channel == 2 ? config.rf1 : config.rf;
+#else
+        const auto &rf = config.rf;
+#endif
+        const uint32_t frameMs = fw::radio::rxFrameLimitMs(rf.sf, rf.bw, rf.preamble);
+
+        // The frame is delivered, and its receiver start begins a new window.
+        tick(fw::radio::rxListenWindowMs);
+        radio.reception = header;
+        unsigned begins = radio.begins;
+        const int before = rxCallbacks;
+        poll("reception at the deadline");
+        tick(500);
+        poll("still receiving");
+        assert(radio.begins == begins);
+        radio.reception = 0;
+        inject(channel, prefixPacket(secondPacket), false);
+        poll("frame received");
+        poll("new window");
+        assert(rxCallbacks == before + 1 && radio.begins == begins);
+
+        // A header whose frame never ends.
+        tick(fw::radio::rxListenWindowMs);
+        radio.reception = header;
+        radio.receptionClears = 0;
+        poll("reception at the deadline");
+        tick(frameMs - 1);
+        poll("still receiving");
+        assert(radio.begins == begins);
+        tick(1);
+        poll("reception given up");
+        assert(radio.begins == begins + 1 && radio.receptionClears == 1);
+
+        // A preamble that comes back again and again does not block for good either.
+        tick(fw::radio::rxListenWindowMs);
+        begins = radio.begins;
+        for (uint32_t waited = 0; radio.begins == begins; waited += 100)
+        {
+            assert(waited <= frameMs);
+            radio.reception = preamble;
+            poll("preamble again");
+            tick(100);
+        }
+        radio.reception = 0;
+    }
+}
+
 // A queued frame is sent at the deadline, not delayed by a new setup.
 static void queuedFrameAtDeadline()
 {
@@ -2659,6 +2720,7 @@ static const std::map<std::string, void (*)()> cases{
     {"fsk-stale-tail", fskStaleTail},
     {"init-drops-refill", initDropsRefillRequest},
     {"refill-after-transmit", refillAfterTransmit},
+    {"setup-waits-for-reception", setupWaitsForReception},
     {"refill-during-hold", refillDuringHold},
     {"settings-while-fifo-busy", settingsWhileFifoBusy},
     {"sx126x-fsk-length", sx126xFskLength},

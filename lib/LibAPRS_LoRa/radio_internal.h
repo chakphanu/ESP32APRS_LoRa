@@ -82,6 +82,8 @@ bool claimReceiver(const RadioPort &port);
 // True while a LoRa frame is being received: start no CAD and no transmit, and
 // leave the receiver as it is.
 bool frameArriving(const RadioPort &port);
+// True while the setup of a passed listen window has to wait for a frame.
+bool setupWaits(const RadioPort &port);
 // False when the chip shows twice that it does not receive, as after a break of its
 // supply. The radio is then Failed and due for a setup at once.
 bool receiverRuns(const RadioPort &port);
