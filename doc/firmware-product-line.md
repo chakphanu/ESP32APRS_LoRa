@@ -59,12 +59,14 @@ carrier มาด้วย (`include/board/profiles/buoy_carrier.h`: ขา GNSS
 - ไม่คอมไพล์ source ใน `plan.excluded`
 - ตั้ง `lib_deps`, `lib_extra_dirs`, `lib_ignore` ใน project config ก่อน library finder ทำงาน
   PlatformIO ติดตั้งตัวที่ยังขาดเองตอน build แรก รอบต่อไปไม่ใช้ network สิ่งที่ env ของผู้ใช้เขียนเองยังอยู่
+  PlatformIO 6.2 ลบ library ทั้งหมดของ env ที่ไม่มี `lib_deps` ใน ini ก่อน build ทุกครั้ง `[env]` จึงมี `lib_deps = SPI`
+  ซึ่งเป็น library ของ framework และไม่ทำให้ติดตั้งอะไรเพิ่ม ห้ามลบบรรทัดนี้
 - เขียน `$BUILD_DIR/generated/` คือ `plan.txt` และ header ของ composition เฉพาะเมื่อเนื้อหาเปลี่ยน และใส่
   folder นี้ใน `CPPPATH` แถวใหม่ใน `HEADERS` ของ `tools/product.py` คือ header ใหม่หนึ่งไฟล์ host test สร้างชุด
   เดียวกันด้วย `python3 tools/product.py generate ENV DIR [-c INI]`
 - `copy_firmware.py` ใช้ชื่อ firmware จากแผน
 
-`platformio.ini` จึงไม่มี `lib_deps` ผลคือ `pio pkg install` ไม่ดึง library ของ product (build แรกหรือการทำ index
+`platformio.ini` จึงไม่มีชื่อ library ของ product ใน `lib_deps` ผลคือ `pio pkg install` ไม่ดึง library ของ product (build แรกหรือการทำ index
 ของ IDE ดึงให้) เลือกแบบนี้แทนการเก็บรายการรวมใน ini ซึ่งจะเป็นรายการที่สองคู่กับ catalog
 PlatformIO ไม่ถอน library ที่เลิกใช้ออกจาก `.pio/libdeps` ให้แล้ว แผนจึงใส่ชื่อ library ทุกตัวของ catalog
 ที่ product ไม่เลือกลง `lib_ignore` เพื่อไม่ให้ library finder หยิบของเก่ามา build

@@ -67,7 +67,8 @@ template <class Display> static void drawOled(Display &display)
 
     display.setCursor(3, 26);
     display.print("SSID");
-    str = WiFi.SSID().substring(0, 15);
+    // Arduino 3.3.13 gives the configured name also while the station is not connected.
+    str = WiFi.isConnected() ? WiFi.SSID().substring(0, 15) : String();
     x = str.length() * 6;
     display.setCursor(126 - x, 26);
     display.print(str);
@@ -136,7 +137,8 @@ template <class Display> static void drawColour(Display &display)
 
     display.setCursor(3, 28);
     display.print("SSID");
-    str = WiFi.SSID().substring(0, 15);
+    // Arduino 3.3.13 gives the configured name also while the station is not connected.
+    str = WiFi.isConnected() ? WiFi.SSID().substring(0, 15) : String();
     x = str.length() * 6;
     display.setCursor(158 - x, 28);
     display.print(str);

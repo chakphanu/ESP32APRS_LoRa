@@ -88,6 +88,7 @@ with a message when a flag of the catalog is there.
 | `custom_firmware_name` | The start of the file name. Without it: the name of the environment. |
 | `custom_shipping` | `no` keeps the binary out of the release folder and leaves `version.json` alone. |
 
+The build needs PlatformIO Core 6.2.0 or newer: `pio --version` shows it, `pio upgrade` updates it.
 The build tools need Python 3.11 or newer (`tomllib`). PlatformIO runs them with its own Python,
 so the PlatformIO installation has to bring one.
 
@@ -174,13 +175,13 @@ assert failed: on_ppp_notify_phase esp_netif_lwip_ppp.c:158
 (obj->base.netif_type == PPP_LWIP_NETIF)
 ```
 
-The patched copy destroys the modem first. Arduino-ESP32 3.3.6 already uses
+The patched copy destroys the modem first. Arduino-ESP32 3.3.13 already uses
 this order, so the newer environments use the framework's own PPP library
 to match its `esp_modem` API. Keep the 3.1.3 copy outside `lib/` so it does
 not override the framework library in those builds.
 
 `custom_features = ppp` takes that copy on Arduino-ESP32 3.1.3 by itself. The other PPP
-environments use pioarduino 55.03.36 (Arduino-ESP32 3.3.6).
+environments use pioarduino 55.03.313 (Arduino-ESP32 3.3.13).
 When upgrading, check the modem API and the teardown order again.
 `PPPOS_Start()` also keeps a 30 second minimum interval between restarts.
 

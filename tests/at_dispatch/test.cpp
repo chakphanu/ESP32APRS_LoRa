@@ -310,6 +310,8 @@ static void testDispatch()
     expect("AT+WIFI_STATUS?", "WiFi Status: Connected");
     expect("AT+WIFI_DISCONNECT", "WiFi Disconnected");
     expect("AT+WIFI_STATUS?", "WiFi Status: Disconnected");
+    config.wifi_mode = WIFI_AP_FIX;
+    expect("AT+WIFI?", "Mode:AP,SSID:,RSSI:-51dBm"); // No name of a network that it is not in.
     expect("AT+WIFI_CONNECT", "WiFi Reconnecting");
     expect("AT+WIFI_STATUS?", "WiFi Status: Connected");
     // The configuration has the numbers of AP and STA the other way round than the library.

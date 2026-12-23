@@ -1,4 +1,4 @@
-// The prebuilt Arduino libraries give the IDF IPC tasks 1024 bytes each
+// The prebuilt libraries of Arduino 3.1.3 give the IDF IPC tasks 1024 bytes each
 // (CONFIG_ESP_IPC_TASK_STACK_SIZE), and sdkconfig cannot change that here.
 // Calls such as gpio_install_isr_service(), which the first attachInterrupt()
 // makes, run esp_intr_alloc() and its heap allocation on such a task. With an

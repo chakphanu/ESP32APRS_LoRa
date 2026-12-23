@@ -16,9 +16,11 @@ struct MockWiFi
     void disconnect(bool) { assert(!fw::settings::editLocked); connection = WL_DISCONNECTED; }
     void reconnect() { assert(!fw::settings::editLocked); connection = WL_CONNECTED; }
     int status() const { assert(!fw::settings::editLocked); return connection; }
+    bool isConnected() const { return status() == WL_CONNECTED; }
     int16_t scanNetworks() { assert(!fw::settings::editLocked); ++scans; return networks; }
     void scanDelete() { assert(!fw::settings::editLocked); ++deletes; }
 
+    // As Arduino 3.3.13: the configured name, also without a connection.
     String SSID(int = 0) const { assert(!fw::settings::editLocked); return "Mock AP"; }
     int RSSI(int = 0) const { assert(!fw::settings::editLocked); return -51; }
     String BSSIDstr(int) const { assert(!fw::settings::editLocked); return "00:11:22:33:44:55"; }

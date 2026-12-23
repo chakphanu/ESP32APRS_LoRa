@@ -4,6 +4,15 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### Lines lost on the USB port, and a newer PlatformIO
+
+The boards that were on Arduino 3.3.6 are now built with Arduino 3.3.13. On boards whose USB port is
+that of the chip itself, answers and data on that port could be lost or come late while the log was
+writing to it. In the test on a T-Beam S3 1W none is lost any more. A line of the log can still be
+interrupted by data. The free memory is about 3 KB less.
+
+To build the firmware yourself you now need PlatformIO Core 6.2.0 or newer (`pio upgrade`).
+
 ### Mode B stays awake while a computer is on USB
 
 On boards whose USB port is that of the chip itself (ESP32-S3, C3 and C6) the device no longer

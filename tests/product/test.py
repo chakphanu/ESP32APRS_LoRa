@@ -170,8 +170,10 @@ def check_shipping(config):
 
         assert sensors_of(plan) == every_sensor, env
 
-        # The plan owns the libraries. A list in the ini would be a second one.
-        for option in ("lib_deps", "lib_extra_dirs", "lib_ignore"):
+        # The plan owns the libraries. A list in the ini would be a second one. SPI of the framework
+        # is there because PlatformIO 6.2 removes the libraries of an env with an empty list.
+        assert options["lib_deps"] == "SPI", (env, options["lib_deps"])
+        for option in ("lib_extra_dirs", "lib_ignore"):
             assert option not in options, (env, option)
 
 
@@ -215,7 +217,7 @@ def check_choices():
     plan = plan_of("e", custom_features="-vpn")
     assert not plan.has("vpn") and plan.defines == ("FW_BOARD=own_board", "NO_WIREGUARD")
     # The patched PPP library is for the old core only.
-    old, new = plan_of("e", custom_features="ppp"), plan_of("e", custom_features="ppp", platform="x/55.03.36/y")
+    old, new = plan_of("e", custom_features="ppp"), plan_of("e", custom_features="ppp", platform="x/55.03.313/y")
     assert LIBS["ppp"] in old.libs and LIBS["ppp"] not in new.libs
     assert "PPP" not in old.lib_ignore + new.lib_ignore and new.other_links == ("PPP",)
     assert "PPP" in plan_of("e").lib_ignore and "NimBLE-Arduino" in plan_of("e").lib_ignore

@@ -204,7 +204,9 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
             mode = "AP+STA";
         else
             mode = "OFF";
-        mode = "Mode:" + mode + ",SSID:" + String(WiFi.SSID()) + ",RSSI:" + String(WiFi.RSSI()) + "dBm";
+        // Arduino 3.3.13 gives the configured name also while the station is not connected.
+        const String ssid = WiFi.isConnected() ? WiFi.SSID() : String();
+        mode = "Mode:" + mode + ",SSID:" + ssid + ",RSSI:" + String(WiFi.RSSI()) + "dBm";
         return mode;
     }
 

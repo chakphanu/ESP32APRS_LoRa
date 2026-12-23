@@ -51,7 +51,7 @@
 
 ### การหยุด callback และการลงผล
 
-**CONFIRMED** Arduino-ESP32 3.1.3 และ 3.3.6 ใช้ callback ตารางเดียวต่อขา
+**CONFIRMED** Arduino-ESP32 3.1.3, 3.3.6 และ 3.3.13 ใช้ callback ตารางเดียวต่อขา
 `attachInterrupt` และ `detachInterrupt` ไม่มีผลสำเร็จส่งกลับ
 ใน [ESP-IDF 5.3.2](https://github.com/espressif/esp-idf/blob/v5.3.2/components/esp_driver_gpio/src/gpio.c)
 และ [5.5.2](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_driver_gpio/src/gpio.c)
