@@ -24,9 +24,7 @@
 #include "login.h"
 #include "firmware_upload.h"
 #include "live_clients.h"
-#ifdef LOG_FILE
 #include "log_page.h"
-#endif
 #include "realtime.h"
 #include "request_guard.h"
 #include <LibAPRSesp.h>
@@ -195,9 +193,8 @@ void webService()
 	fw::web::registerFilesApi(async_server);
 	async_server.on("/storage", HTTP_GET, [](AsyncWebServerRequest *request)
 					{ request->redirect("/app#/files"); });
-#ifdef LOG_FILE
-	async_server.on("/logram", HTTP_GET, fw::web::handleRamLog);
-#endif
+	if constexpr (fw::feature::logFile)
+		async_server.on("/logram", HTTP_GET, fw::web::handleRamLog);
 	// Route to handle the file upload
 	async_server.on("/upload", HTTP_POST, fw::web::finishUpload, fw::web::handleUpload);
 

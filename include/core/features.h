@@ -9,4 +9,10 @@ inline constexpr bool mqtt = true;
 inline constexpr bool mqtt = false;
 #endif
 
+#ifdef LOG_FILE
+inline constexpr bool logFile = true;
+#else
+inline constexpr bool logFile = false;
+#endif
+
 } // namespace fw::feature

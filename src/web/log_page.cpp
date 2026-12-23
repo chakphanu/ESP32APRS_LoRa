@@ -139,6 +139,8 @@ void handleRamLog(AsyncWebServerRequest *request)
     request->send(response);
 }
 
+void clearRamLog() { fw::storage::logStore().clear(); }
+
 void describeRamLog(JsonObject &json)
 {
     const auto stats = logStore().stats();

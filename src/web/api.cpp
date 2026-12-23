@@ -106,11 +106,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
 #else
     json.flag("modem", false);
 #endif
-#ifdef LOG_FILE
-    json.flag("log", true);
-#else
-    json.flag("log", false);
-#endif
+    json.flag("log", feature::logFile);
     json.flag("display", display::present);
     json.flag("wired_pins", settings::wiredPins.count > 0);
     json.beginList("free_pins");

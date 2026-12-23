@@ -2,9 +2,7 @@
 #include "at_command.h"
 #include "radio_commands.h"
 #include "setting_commands.h"
-#ifdef LOG_FILE
 #include "commands/log_commands.h"
-#endif
 #include <optional>
 #include <utility>
 #include "config.h"
@@ -175,10 +173,8 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     if (auto reply = fw::at::radioCommand(fw::at::parse(cmd.c_str())))
         return std::move(*reply);
 
-#ifdef LOG_FILE
     if (auto reply = fw::at::logCommand(cmd, replyLimit))
         return std::move(*reply);
-#endif
 
     if (source != AtSource::Message && cmd.indexOf('=') > 0)
         owner.emplace();

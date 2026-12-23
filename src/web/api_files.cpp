@@ -14,9 +14,7 @@
 #include <LITTLEFS.h>
 #include <cstring>
 #include <new>
-#ifdef LOG_FILE
-#include "storage/log_store.h"
-#endif
+#include "core/features.h"
 #ifdef SDCARD
 #include "storage/sd.h"
 #include <SD.h>
@@ -104,9 +102,7 @@ void sendFiles(AsyncWebServerRequest *request)
 #ifdef SDCARD
         json.flag("card", true);
 #endif
-#ifdef LOG_FILE
         describeRamLog(json);
-#endif
         list->directory = LITTLEFS.open("/");
     }
     if (!list->begin(json))
@@ -152,10 +148,8 @@ void changeFiles(AsyncWebServerRequest *request, const Body &body)
             return;
         }
     }
-#ifdef LOG_FILE
-    else if (good && (document["clear_log"] | false))
-        fw::storage::logStore().clear();
-#endif
+    else if (good && feature::logFile && (document["clear_log"] | false))
+        clearRamLog();
     else
         return sendProblem(request, 400, problems::notJson);
 
