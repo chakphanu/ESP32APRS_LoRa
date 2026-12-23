@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cstdint>
@@ -7,11 +8,12 @@
 #include <string>
 
 #include "millis_timer.h"
+#include "network/tx_power.h"
 
 #define log_d(...) ((void)0)
 enum wifi_mode_t { WIFI_MODE_NULL, WIFI_MODE_STA, WIFI_MODE_AP, WIFI_MODE_APSTA };
 constexpr wifi_mode_t WIFI_OFF = WIFI_MODE_NULL;
-enum wifi_power_t { anyPower };
+enum wifi_power_t : int {};
 constexpr int defaultPower = 80; // What the driver has after a start of the radio.
 enum wl_status_t { WL_CONNECTED, WL_DISCONNECTED };
 constexpr int ESP_NETIF_STARTED_BIT = 1;
@@ -145,9 +147,10 @@ struct
     }
     void persistent(bool) {}
     void setHostname(const char *name) { hostName = name; } // Not the interface.
+    // esp_wifi_set_max_tx_power() takes 8 to 84 quarters of a dBm.
     bool setTxPower(wifi_power_t power)
     {
-        if (!driver.staUp && !driver.apUp)
+        if ((!driver.staUp && !driver.apUp) || power < 8 || power > 84)
             return false;
         driver.power = power;
         return true;
@@ -232,13 +235,16 @@ void wifiReloadAPList() { onAir("wifiReloadAPList"); }
 
 #include "production.h"
 
+// A saved power that the driver refuses is the nearest one that it takes.
+static int onRadio() { return std::max(8, std::min<int>(config.wifi_power, 84)); }
+
 // A radio that is on has the power of the settings, and an access point on the
 // air is the one of the settings.
 static void onAir(const char *where)
 {
     // Saved settings are applied from the AP list on, so before it the radio may
     // still have the power of the old ones.
-    if (driver.mode && driver.power != config.wifi_power && strcmp(where, "wifiReloadAPList"))
+    if (driver.mode && driver.power != onRadio() && strcmp(where, "wifiReloadAPList"))
     {
         fprintf(stderr, "mode %u, at %s: transmit power %d, setting %d\n",
                 config.wifi_mode, where, driver.power, config.wifi_power);
@@ -258,7 +264,7 @@ static void onAir(const char *where)
     exit(1);
 }
 
-static void boot(uint8_t mode, const char *password)
+static void boot(uint8_t mode, const char *password, int8_t power = 8) // 2 dBm
 {
     driver = Driver();
     hostName.clear();
@@ -275,7 +281,7 @@ static void boot(uint8_t mode, const char *password)
     lastAPCheck = 0;
     config.wifi_sta[0] = {true, "home", "key"};
     config.wifi_mode = mode;
-    config.wifi_power = 8; // 2 dBm
+    config.wifi_power = power;
     snprintf(config.wifi_ap_ssid, sizeof(config.wifi_ap_ssid), "my-aprs");
     snprintf(config.wifi_ap_pass, sizeof(config.wifi_ap_pass), "%s", password);
     startWifi(wifiModeEffective());
@@ -453,6 +459,10 @@ int main()
             assert(driver.mode == driverMode(mode));
         }
     }
+
+    // The older web page saved -1 dBm, and an AT command saves any int8.
+    for (int8_t power : {int8_t(-128), int8_t(-4), int8_t(84), int8_t(127)})
+        boot(WIFI_AP_STA_FIX, "secret-password", power);
 
     buttonCycles();
     hostNames();

@@ -15,6 +15,7 @@
 #include "millis_timer.h"
 #include "mqtt_link.h"
 #include "network/ntp.h"
+#include "network/tx_power.h"
 #include "ppp_control.h"
 #include "config/serial_settings.h"
 #include "webservice.h"
@@ -149,7 +150,7 @@ static void radioMode(wifi_mode_t mode)
         WiFi.STA.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000);
     else
         WiFi.AP.waitStatusBits(ESP_NETIF_STARTED_BIT, 1000);
-    WiFi.setTxPower((wifi_power_t)config.wifi_power);
+    WiFi.setTxPower((wifi_power_t)fw::network::txPower(config.wifi_power));
 }
 
 // Apply WiFi station/AP mode changes without rebooting

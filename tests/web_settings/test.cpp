@@ -477,6 +477,7 @@ static void testMembers()
     config.rf.bw = 156.2F;
     config.rf1.bw = 50;
     config.rf.pa = config.rf1.pa = 1;
+    config.wifi_power = 44; // A save of the group moves a value below 8.
     std::strcpy(config.msg_key, "00112233445566778899AABBCCDDEEFF"); // encryption needs one
     for (SensorInfo &sensor : config.sensor)
         sensor.port = PORT_ADC, sensor.type = SENSOR_NONE, sensor.unit[0] = 0;
@@ -855,6 +856,15 @@ static void testWifi()
     saveWorks = false;
     assert(patch("wifi", get("wifi").tag(), "{\"wifi_power\":8}").has("\"saved\":false") && wifiChanges == 5);
     saveWorks = true;
+
+    // The older page offered -1 dBm, which the driver refuses. Such a saved value shows
+    // as the power that the radio uses, and does not keep the other fields from a save.
+    config.wifi_power = -4;
+    assert(get("wifi").field("wifi_power").find("\"value\":8,") != std::string::npos);
+    assert(patch("wifi", get("wifi").tag(), "{\"enable\":false}").status == 200 && !(config.wifi_mode & WIFI_STA_FIX));
+    assert(config.wifi_power == 8 && wifiChanges == 6);
+    assert(patch("wifi", get("wifi").tag(), "{\"wifi_power\":-4}").status == 422 && config.wifi_power == 8);
+    wifiChanges = 5;
 
     assert(get("bluetooth").field("bt_pin") == "{\"key\":\"bt_pin\",\"set\":true,\"max\":6}");
     for (const char *pin : {"12345", "1234567", "12345a", "-12345"})

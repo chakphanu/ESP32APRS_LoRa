@@ -277,7 +277,7 @@ display_filter.pass_buoy  flag
 display_filter.pass_mice  flag
 display_filter.pass_thirdparty  flag
 wifi.enable  flag
-wifi.wifi_power  -4=-1 dBm 8=2 dBm 20=5 dBm 28=7 dBm 34=8.5 dBm 44=11 dBm 52=13 dBm 60=15 dBm 68=17 dBm 74=18.5 dBm 76=19 dBm 78=19.5 dBm
+wifi.wifi_power  8=2 dBm 20=5 dBm 28=7 dBm 34=8.5 dBm 44=11 dBm 52=13 dBm 60=15 dBm 68=17 dBm 74=18.5 dBm 76=19 dBm 78=19.5 dBm
 wifi_station.enable  flag
 wifi_station.network  text 31
 wifi_station.wifi_password  text 62

@@ -16,7 +16,6 @@
 #include "network/wifi.h"
 #include "radio/setup.h"
 #include <LibAPRSesp.h>
-#include <WiFi.h>
 #include <atomic>
 #include <esp_mac.h>
 #include <esp_random.h>
@@ -316,7 +315,6 @@ struct Device final : Board
     }
     void applyWifi() override
     {
-        WiFi.setTxPower(static_cast<wifi_power_t>(config.wifi_power));
         wifiConfigApplyRequest();
     }
     void restart() override { systemRestart("signed AT command"); }

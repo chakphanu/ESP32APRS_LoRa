@@ -2,6 +2,7 @@
 #include "core/features.h"
 #include "core/table.h"
 #include "config.h"
+#include "network/tx_power.h"
 #include "settings/groups.h"
 #include <cstdio>
 #include <cstdlib>
@@ -24,10 +25,10 @@ struct Client
 };
 constexpr Field clientFields[] = {
     {"enable", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Client, enable)},
-    {"wifi_power", nullptr, Kind::Number, -4, 78, Whole, SETTINGS_MEMBER(Client, power)},
+    {"wifi_power", nullptr, Kind::Number, 8, 78, Whole, SETTINGS_MEMBER(Client, power)},
 };
 // wifi_power_t, in quarters of a dBm.
-constexpr Option powers[] = {{-4, "-1 dBm"}, {8, "2 dBm"}, {20, "5 dBm"}, {28, "7 dBm"}, {34, "8.5 dBm"}, {44, "11 dBm"},
+constexpr Option powers[] = {{8, "2 dBm"}, {20, "5 dBm"}, {28, "7 dBm"}, {34, "8.5 dBm"}, {44, "11 dBm"},
                              {52, "13 dBm"}, {60, "15 dBm"}, {68, "17 dBm"}, {74, "18.5 dBm"}, {76, "19 dBm"}, {78, "19.5 dBm"}};
 
 void narrowClient(unsigned index, const void *, Limits &limits)
@@ -38,7 +39,8 @@ void narrowClient(unsigned index, const void *, Limits &limits)
 void readClient(const void *live, void *draft, unsigned)
 {
     const auto &c = *static_cast<const Configuration *>(live);
-    *static_cast<Client *>(draft) = {isOn<WIFI_STA_FIX>(c), c.wifi_power};
+    // What the radio uses, so that an old value such as -4 (-1 dBm) saves again.
+    *static_cast<Client *>(draft) = {isOn<WIFI_STA_FIX>(c), fw::network::txPower(c.wifi_power)};
 }
 void writeClient(void *live, const void *draft, unsigned)
 {
