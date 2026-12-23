@@ -811,3 +811,19 @@ void ModbusLease::setTransmit(bool active)
 }
 
 } // namespace fw::bus
+
+#if defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
+// The USB console drops the input that does not fit its receive queue, so one burst
+// of the host must fit before taskSerial reads. A KISS frame of AX25_MAX_FRAME_LEN
+// with every byte escaped is 663 bytes.
+static constexpr size_t kUsbRxBytes = 1024;
+
+// A debug build makes the core begin the console before setup(), and the queue cannot
+// be resized safely while its interrupt runs, so it is sized here.
+extern "C" void initVariant()
+{
+    // On failure begin() takes the 256 bytes of the core.
+    if (!Serial.setRxBufferSize(kUsbRxBytes))
+        log_e("No memory for the USB receive queue");
+}
+#endif

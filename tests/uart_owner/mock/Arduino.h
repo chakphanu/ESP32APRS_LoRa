@@ -1,6 +1,9 @@
 #pragma once
+#include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
+#include <string>
 
 #define ESP_ARDUINO_VERSION_VAL(a,b,c) ((a)*10000+(b)*100+(c))
 #define SERIAL_8N1 0x800001c
@@ -30,6 +33,21 @@ public:
     uint32_t baudRate();
     const int controller;
     int begins = 0;
+
+    // The receive queue of HWCDC in the core: begin() takes 256 bytes when there is none,
+    // and input that does not fit is dropped.
+    size_t setRxBufferSize(size_t size) {
+        ++rxResizes;
+        rxCapacity = rxNoMemory ? 0 : size;
+        return rxCapacity;
+    }
+    void hostWrite(const std::string &bytes) {
+        received.append(bytes, 0, std::min(bytes.size(), rxCapacity - received.size()));
+    }
+    size_t rxCapacity = 0;
+    int rxResizes = 0;
+    bool rxNoMemory = false;
+    std::string received;
 };
 extern HardwareSerial Serial0, Serial1, Serial2, Usb;
 #if ARDUINO_USB_CDC_ON_BOOT

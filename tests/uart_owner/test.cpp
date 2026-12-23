@@ -91,7 +91,13 @@ void HardwareSerial::begin(uint32_t baud, uint32_t mode, int8_t rx, int8_t tx)
     d.installed = true;
     d.attached = !partialBegin;
 }
-void HardwareSerial::begin(uint32_t baud) { assert(!locked && controller == 3 && baud == 115200); ++begins; }
+void HardwareSerial::begin(uint32_t baud) {
+    assert(!locked && controller == 3 && baud == 115200);
+    if (!rxCapacity) rxCapacity = 256;
+    ++begins;
+}
+// Weak as in the core, which calls it before loopTask, setup() and any begin().
+extern "C" __attribute__((weak)) void initVariant() {}
 HardwareSerial::operator bool() const { assert(!locked); return driver[controller].installed && driver[controller].attached; }
 uint32_t HardwareSerial::baudRate() { assert(!locked); return driver[controller].baud; }
 int uart_get_baudrate(uart_port_t controller, uint32_t *baud) {
@@ -1122,6 +1128,34 @@ void externalUnclaimed() {
     assert(!Serial1.begins);
 }
 
+// A TNC2 line of 299 bytes and CR that the host writes at once, before the task reads.
+// debugReport: the core begins the console ahead of setup() when CORE_DEBUG_LEVEL asks.
+static void consoleReceive(bool debugReport, bool noMemory) {
+    auto s = defaults();
+    Serial.rxNoMemory = noMemory;
+    initVariant();
+#if ARDUINO_USB_CDC_ON_BOOT
+    if (debugReport)
+        Serial.begin(115200);
+    initializeUarts(s, 0);
+    Serial.hostWrite(std::string(299, 'x') + "\r");
+    if (noMemory) {
+        assert(Serial.rxResizes == 1 && Serial.rxCapacity == 256 && Serial.received.size() == 256);
+        return;
+    }
+    assert(Serial.received.size() == 300 && Serial.received.back() == '\r');
+    assert(Serial.rxResizes == 1);
+    // Bursts beyond the queue are still dropped.
+    for (int i = 0; i < 3; ++i)
+        Serial.hostWrite(std::string(299, 'x') + "\r");
+    assert(Serial.received.size() == 1024);
+#else
+    (void)debugReport;
+    initializeUarts(s, 0);
+    assert(Serial0.rxResizes == 0 && Usb.rxResizes == 0);
+#endif
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     const char *name = argv[1];
@@ -1140,6 +1174,9 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "bad")) badProfiles();
     else if (!strcmp(name, "overlap")) overlap();
     else if (!strcmp(name, "third")) third();
+    else if (!strcmp(name, "console_queue")) consoleReceive(false, false);
+    else if (!strcmp(name, "console_queue_debug")) consoleReceive(true, false);
+    else if (!strcmp(name, "console_queue_no_memory")) consoleReceive(false, true);
     else if (!strcmp(name, "partial")) partialFailure();
     else if (!strcmp(name, "observation")) observation();
     else if (!strcmp(name, "inactive")) inactiveTnc();
