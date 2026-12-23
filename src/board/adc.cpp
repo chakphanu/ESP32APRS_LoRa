@@ -1,6 +1,7 @@
 #include "board/adc.h"
 #include "board/analog_pins.h"
 #include "board/bus_pins.h"
+#include "rtos/support.h"
 #include "bus/uart.h"
 #include "adc_driver.h"
 #include <Arduino.h>
@@ -24,10 +25,8 @@ constexpr uint64_t pinBit(int pin)
 constexpr uint64_t fixedInputs = pinBit(batteryAdcPin) | pinBit(fanAdcPin);
 constexpr uint64_t gateBit = pinBit(batteryGatePin);
 
-#if configUSE_MUTEXES && configSUPPORT_STATIC_ALLOCATION
 StaticSemaphore_t mutexStorage{};
 SemaphoreHandle_t mutexHandle = nullptr;
-#endif
 bool initialized = false;
 uint64_t boardReserved = 0;
 uint64_t workerReserved = 0;
@@ -50,7 +49,6 @@ class AdcLease
 public:
     AdcLease()
     {
-#if configUSE_MUTEXES && configSUPPORT_STATIC_ALLOCATION
         // Allow one normal gated read (10 ms settling plus conversion) to finish
         // while keeping the worker's wait bounded on contention or HAL failure.
         held = initialized && !xPortInIsrContext() &&
@@ -65,14 +63,11 @@ public:
             configuredPins = 0;
             gateReady = false;
         }
-#endif
     }
     ~AdcLease()
     {
-#if configUSE_MUTEXES && configSUPPORT_STATIC_ALLOCATION
         if (held)
             xSemaphoreGive(mutexHandle);
-#endif
     }
     AdcLease(const AdcLease &) = delete;
     AdcLease &operator=(const AdcLease &) = delete;
@@ -328,7 +323,8 @@ bool prepareAnalogPins()
 
 bool initializeAdc()
 {
-#if configUSE_MUTEXES && configSUPPORT_STATIC_ALLOCATION
+    if (!rtos::staticMutex)
+        return false;
     if (initialized)
         return true;
     if (xPortInIsrContext())
@@ -348,9 +344,6 @@ bool initializeAdc()
     gateAvailable = batteryGateAvailable();
     initialized = true;
     return true;
-#else
-    return false;
-#endif
 }
 
 bool readAdcMillivolts(uint16_t pin, uint32_t &out)

@@ -4,8 +4,7 @@
   left to the caller / the ESP32 system clock.
 */
 
-#ifndef PCF85063_H
-#define PCF85063_H
+#pragma once
 
 #include "bus/i2c_device.h"
 #include <time.h>
@@ -24,6 +23,4 @@ bool pcf85063LoadSystemTime();
 bool pcf85063SaveSystemTime();
 #else
 inline bool pcf85063SaveSystemTime() { return false; }
-#endif
-
 #endif

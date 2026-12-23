@@ -7,8 +7,7 @@
   while the radio and display are idle.
 */
 
-#ifndef IP5306_H
-#define IP5306_H
+#pragma once
 
 #include "bus/i2c_device.h"
 
@@ -33,5 +32,3 @@ bool ip5306WriteRegister(uint8_t reg, uint8_t value);
 
 // Keep the boost output enabled: 1 = no shutdown when the load current is low
 bool ip5306SetBoostOutputEnable(bool en);
-
-#endif

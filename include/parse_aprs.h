@@ -1,6 +1,5 @@
 
-#ifndef APRS_DECODE_H
-#define APRS_DECODE_H
+#pragma once
 
 #include <Arduino.h>
 #include <pbuf.h>
@@ -36,5 +35,3 @@ class ParseAPRS {
 
 // Shared application parser, constructed in main.cpp.
 extern ParseAPRS aprsParse;
-
-#endif

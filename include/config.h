@@ -8,8 +8,7 @@
  Support IS monitor: http://aprs.dprns.com:14501 or http://aprs.hs5tqa.ampr.org:14501
 */
 
-#ifndef CONFIG_H
-#define CONFIG_H
+#pragma once
 
 #include <Arduino.h>
 #include "command_mode.h"
@@ -564,5 +563,3 @@ void loadBootConfiguration();
 // Makes these the settings of a new device, whatever they were. It saves nothing. While
 // other tasks run, fill in a copy and take it over under an Edit.
 void defaultConfig(Configuration &config);
-
-#endif

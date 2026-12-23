@@ -2,8 +2,7 @@
 #include <RadioLib.h>
 #include "radio_policy.h"
 #include <type_traits>
-#ifndef RADIOHAL_HPP
-#define RADIOHAL_HPP
+#pragma once
 
 
 class IRadioHal {
@@ -209,6 +208,3 @@ private:
   T chip;
   T *const radio;
 };
-
-
-#endif

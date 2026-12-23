@@ -1,8 +1,5 @@
-#ifndef DIGIREPEATER_H
-#define DIGIREPEATER_H
+#pragma once
 
 #include <AX25.h>
 
 int digiProcess(AX25Msg &Packet);
-
-#endif

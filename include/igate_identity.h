@@ -1,5 +1,4 @@
-#ifndef IGATE_IDENTITY_H
-#define IGATE_IDENTITY_H
+#pragma once
 
 #include <stddef.h>
 #include <string.h>
@@ -40,5 +39,3 @@ inline bool formatIgateCall(char (&out)[10], const char *call, unsigned ssid)
     out[n] = '\0';
     return true;
 }
-
-#endif

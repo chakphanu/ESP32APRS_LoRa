@@ -1,5 +1,4 @@
-#ifndef PROTOCOL_AX25_H
-#define PROTOCOL_AX25_H
+#pragma once
 
 #include <Arduino.h>
 #include <atomic>
@@ -12,11 +11,7 @@
 #define AX25_MIN_FRAME_LEN 18
 #define AX25_MAX_INFO_LEN 255
 
-#ifndef CUSTOM_FRAME_SIZE
-    #define AX25_MAX_FRAME_LEN 330
-#else
-    #define AX25_MAX_FRAME_LEN CUSTOM_FRAME_SIZE
-#endif
+#define AX25_MAX_FRAME_LEN 330
 
 #define AX25_CRC_CORRECT  0xF0B8
 
@@ -138,4 +133,3 @@ bool hdlcParse(Hdlc *hdlc, bool bit, FIFOBuffer *fifo);
 int unbit_stuffing(uint8_t *outbuf, size_t outbuf_size, uint8_t *inbuf, size_t inbuf_size);
 bool isValidToken(const char *s, bool allowEmpty = true);
 unsigned int strpos(char *txt, char chk);
-#endif

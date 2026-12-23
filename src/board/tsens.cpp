@@ -1,4 +1,5 @@
 #include "board/tsens.h"
+#include "rtos/support.h"
 #include <Arduino.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -13,7 +14,7 @@
 namespace fw::board {
 namespace {
 
-#if configUSE_MUTEXES && configSUPPORT_STATIC_ALLOCATION && (SOC_TEMP_SENSOR_SUPPORTED || CONFIG_IDF_TARGET_ESP32)
+#if SOC_TEMP_SENSOR_SUPPORTED || CONFIG_IDF_TARGET_ESP32
 StaticSemaphore_t mutexStorage{};
 SemaphoreHandle_t mutexHandle = nullptr;
 
@@ -75,8 +76,8 @@ bool prepareSensor()
 
 bool initializeTsens()
 {
-#if configUSE_MUTEXES && configSUPPORT_STATIC_ALLOCATION && (SOC_TEMP_SENSOR_SUPPORTED || CONFIG_IDF_TARGET_ESP32)
-    if (xPortInIsrContext())
+#if SOC_TEMP_SENSOR_SUPPORTED || CONFIG_IDF_TARGET_ESP32
+    if (!rtos::staticMutex || xPortInIsrContext())
         return false;
     if (!mutexHandle)
         mutexHandle = xSemaphoreCreateMutexStatic(&mutexStorage);
@@ -88,7 +89,7 @@ bool initializeTsens()
 
 bool readChipTemperature(float &celsius, TemperatureUse use)
 {
-#if configUSE_MUTEXES && configSUPPORT_STATIC_ALLOCATION && (SOC_TEMP_SENSOR_SUPPORTED || CONFIG_IDF_TARGET_ESP32)
+#if SOC_TEMP_SENSOR_SUPPORTED || CONFIG_IDF_TARGET_ESP32
 #if CONFIG_IDF_TARGET_ESP32
     if (use != TemperatureUse::Telemetry)
         return false;

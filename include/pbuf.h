@@ -23,8 +23,7 @@
  * dropped about 70% of worker.h stuff...
  */
 
-#ifndef PBUF_H
-#define PBUF_H
+#pragma once
 
 #include <stddef.h>
 #include <stdint.h>
@@ -292,5 +291,3 @@ struct AprsPacket {
 
 struct pbuf_t : AprsResult, AprsPacket {
 };
-
-#endif

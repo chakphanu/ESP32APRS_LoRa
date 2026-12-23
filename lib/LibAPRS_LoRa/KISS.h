@@ -1,5 +1,4 @@
-#ifndef _PROTOCOL_KISS
-#define _PROTOCOL_KISS 0x02
+#pragma once
 
 #include "AX25.h"
 
@@ -54,5 +53,3 @@ public:
 
     void feed(uint8_t byte);
 };
-
-#endif

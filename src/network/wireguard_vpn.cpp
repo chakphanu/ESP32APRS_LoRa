@@ -31,9 +31,7 @@ extern "C"
 
 //ใช้ตัวแปรโกลบอลในไฟล์ main.cpp
 
-#ifdef __cplusplus
 extern "C" {
-#endif // __cplusplus
 
 #include "wireguardif.h"
 #include "wireguard.h"
@@ -44,10 +42,6 @@ extern "C" {
 //  Defines
 //==============================================================================
 #define CMP_NAME "WG_VPN"
-
-#if !defined(WG_CLIENT_PRIVATE_KEY) || !defined(WG_PEER_PUBLIC_KEY)
-#error "Please update configuratiuon with your VPN-specific keys!"
-#endif
 
 bool wireguard_up()
 {
@@ -219,8 +213,6 @@ void wireguard_setup(netif *ppp_netif)
     }
 }
 
-#ifdef __cplusplus
 }
-#endif // __cplusplus
 
 #endif // !NO_WIREGUARD

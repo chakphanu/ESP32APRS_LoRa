@@ -1,5 +1,4 @@
-#ifndef AT_COMMAND_H
-#define AT_COMMAND_H
+#pragma once
 #include <time.h>
 #include <TimeLib.h>
 #include <Arduino.h>
@@ -13,4 +12,3 @@ enum class AtSource { Serial, Bluetooth, Mqtt, Message };
 // replyLimit is the longest reply the transport delivers whole. Only
 // AT+LOGREAD, which can leave rows out, keeps to it.
 String handleATCommand(String cmd, AtSource source, size_t replyLimit = atReplyLimit);
-#endif

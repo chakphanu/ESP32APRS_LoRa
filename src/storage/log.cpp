@@ -185,15 +185,8 @@ void appendFile(const char *name, LogKind kind, const Workspace &lines, size_t h
 {
     const bool header = !LITTLEFS.exists(name) || !underHeader(name, kind, lines.header, headerLength);
     File f = LITTLEFS.open(name, "a");
-#ifdef DEBUG
-    log_d("====== Writing to data file =========");
-    log_d("Open File %s", name);
-#endif
     if (!f)
     {
-#ifdef DEBUG
-        log_d("Data file open failed");
-#endif
         return;
     }
     const bool changed =
@@ -202,9 +195,6 @@ void appendFile(const char *name, LogKind kind, const Workspace &lines, size_t h
     f.close();
     if (changed)
         rememberHeader(name, kind, lines.header, headerLength);
-#ifdef DEBUG
-    log_d("Data file updated");
-#endif
 }
 
 // Without memory for the store the row is dropped there, and the caller goes

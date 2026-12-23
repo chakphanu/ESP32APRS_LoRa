@@ -1,6 +1,5 @@
 #include "main.h"
-#ifndef MESSAGE_H
-#define MESSAGE_H
+#pragma once
 
 #include <Arduino.h>
 #include <memory>
@@ -49,5 +48,3 @@ inline bool sendAPRSMessage(const String &toCall, const String &message, bool en
 void sendAPRSMessageOnce(const char *toCall, const char *message);
 void handleIncomingAPRS(const char *line);
 void sendAPRSMessageRetry();
-
-#endif // MESSAGE_H

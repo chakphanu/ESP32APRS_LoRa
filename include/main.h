@@ -8,8 +8,7 @@
  Support IS monitor: http://aprs.dprns.com:14501 or http://aprs.hs5tqa.ampr.org:14501
 */
 
-#ifndef MAIN_H
-#define MAIN_H
+#pragma once
 
 #include "display/present.h"
 
@@ -144,29 +143,6 @@
 */
 int16_t sendMicE(float lat, float lon, uint16_t heading, uint16_t speed, uint8_t type, uint8_t *telem = NULL, size_t telemLen = 0, char *grid = NULL, char *status = NULL, int32_t alt = RADIOLIB_APRS_MIC_E_ALTITUDE_UNUSED);
 
-#ifdef __cplusplus
-extern "C"
-{
-#endif
-
-#if defined(MBEDTLS_MD5_ALT)
-#include "md/esp_md.h"
-
-#define mbedtls_md5_init esp_md5_init
-#define mbedtls_md5_update_ret esp_md5_update
-#define mbedtls_md5_finish_ret esp_md5_finish
-#define mbedtls_md5_starts_ret esp_md5_starts
-
-#define mbedtls_md5_free esp_md5_free
-#define mbedtls_md5_clone esp_md5_clone
-#define mbedtls_internal_md5_process esp_md5_process
-
-#endif /* MBEDTLS_MD5_ALT */
-
-#ifdef __cplusplus
-}
-#endif
-
 #define ets_printf log_d
 
 typedef struct igateTLM_struct
@@ -289,5 +265,3 @@ void printTime();
 //bool waitResponse(String &data, String rsp = "\r\n", uint32_t timeout = 1000);
 //String sendIsAckMsg(String toCallSign, char *msgId);
 //bool pkgTxUpdate(const char *info, int delay);
-
-#endif

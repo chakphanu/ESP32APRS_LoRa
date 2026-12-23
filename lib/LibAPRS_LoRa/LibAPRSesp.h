@@ -1,6 +1,5 @@
 //#include <main.h>
-#ifndef LIBAPRSESP_H
-#define LIBAPRSESP_H
+#pragma once
 
 #include <Arduino.h>
 #include <stdint.h>
@@ -132,5 +131,3 @@ int freeMemory();
 
 void taskADDFifo(void *pvParameters);
 bool APRS_checkValidCallsign(const char *callsign);
-
-#endif

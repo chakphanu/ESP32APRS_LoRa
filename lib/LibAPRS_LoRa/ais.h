@@ -1,5 +1,4 @@
-#ifndef PROTOCOL_AIS_H
-#define PROTOCOL_AIS_H
+#pragma once
 
 #include <Arduino.h>
 
@@ -24,5 +23,3 @@ int ais_check_length (int type, int length);
 // Converts work.nmea to an APRS object in work.packet. Returns the length
 // of the packet, 0 when the message has no usable position.
 size_t ais2aprs(AisWorkspace &work);
-
-#endif

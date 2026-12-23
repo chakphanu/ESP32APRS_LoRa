@@ -1,5 +1,4 @@
-#ifndef UTIL_FIFO_H
-#define UTIL_FIFO_H
+#pragma once
 
 
 #include <Arduino.h>
@@ -104,5 +103,3 @@ inline size_t fifo_len(FIFOBuffer *f) {
   }
   return 0;
 }
-
-#endif

@@ -8,9 +8,9 @@
  Support IS monitor: http://aprs.dprns.com:14501 or http://aprs.hs5tqa.ampr.org:14501
 */
 
+#pragma once
+
 #include "main.h"
-#ifndef WEBSERVICE_H
-#define WEBSERVICE_H
 
 #include <Update.h>
 #include <WiFi.h>
@@ -38,17 +38,4 @@ extern String RF_VERSION;
 extern bool webServiceBegin;
 extern fs::LITTLEFSFS LITTLEFS;
 
-#ifdef __cplusplus
-extern "C"
-{
-#endif
-	uint8_t temprature_sens_read();
-#ifdef __cplusplus
-}
-#endif
-uint8_t temprature_sens_read();
-
 void webService();
-
-
-#endif

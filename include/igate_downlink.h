@@ -1,5 +1,4 @@
-#ifndef IGATE_DOWNLINK_H
-#define IGATE_DOWNLINK_H
+#pragma once
 
 #include "igate_identity.h"
 #include <stdio.h>
@@ -76,5 +75,3 @@ inline size_t formatIgateDownlink(char (&line)[N], size_t length, size_t infoCap
     line[total] = '\0';
     return total;
 }
-
-#endif

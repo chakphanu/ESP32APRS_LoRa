@@ -3,8 +3,7 @@
  *
  */
 
-#ifndef _GPIO_H_
-#define _GPIO_H_
+#pragma once
 
 #define GPIO_PIN_ADDR(i) (GPIO_PIN0_ADDRESS + i*4)
 
@@ -96,5 +95,3 @@ void gpio_pin_wakeup_enable(uint32 i, GPIO_INT_TYPE intr_state);
 void gpio_pin_wakeup_disable();
 
 void gpio_pin_intr_state_set(uint32 i, GPIO_INT_TYPE intr_state);
-
-#endif // _GPIO_H_

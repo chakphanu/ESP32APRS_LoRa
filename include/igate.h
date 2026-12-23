@@ -1,5 +1,4 @@
-#ifndef IGATE_H
-#define IGATE_H
+#pragma once
 
 #include <LibAPRSesp.h>
 #include <WiFiClient.h>
@@ -7,5 +6,3 @@
 #include "main.h"
 
 int igateProcess(const AX25Msg &packet);
-
-#endif

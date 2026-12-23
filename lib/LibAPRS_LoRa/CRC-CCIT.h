@@ -1,7 +1,6 @@
 // CRC-CCIT Implementation based on work by Francesco Sacchi
 
-#ifndef CRC_CCIT_H
-#define CRC_CCIT_H
+#pragma once
 
 #include <stdint.h>
 #include <pgmspace.h>
@@ -43,5 +42,3 @@ inline unsigned short crc16 (unsigned char *data, int len, unsigned short seed)
 
 	return ( crc ^ 0xffff );
 }
-
-#endif

@@ -1,5 +1,4 @@
-#ifndef SENSOR_H
-#define SENSOR_H
+#pragma once
 
 #include <stdint.h>
 #include "sensors/data.h"
@@ -123,4 +122,3 @@ void sensorInvalidate();
 void initModbus();
 
 #include "sensors/fan.h"
-#endif
