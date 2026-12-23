@@ -87,53 +87,6 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 กรณีที่พบก่อนย้ายแยกทดสอบและแก้ภายหลังตามแผน ไฟล์ที่ระบุในบันทึกระยะแรกถึงระยะที่สาม
 เป็นชื่อ ณ เวลาที่วัดผล ใช้ตารางด้านบนค้นหา implementation ปัจจุบัน
 
-## แผนที่ไฟล์ระยะแรก
-
-ระยะแรกเริ่มจากชุดรวม PR #26–44 ที่ `a9645f0` ระยะที่สองต่อจาก `88dd884`
-ข้อมูลจากสองระยะนี้เก็บไว้เพื่อตรวจย้อนกลับและอธิบายเงื่อนไขที่ใช้วัดในตอนนั้น
-
-```text
-src/
-  main.cpp
-  aprs/
-    packet_type.h
-    packet_type.cpp
-  board/
-    power.cpp
-  config/
-    init.cpp
-  display/
-    display.inc
-    compass.inc
-    popup.inc
-    screens/
-      statistics.inc
-      last_heard.inc
-      packet_count.inc
-      system.inc
-      wifi.inc
-      radio.inc
-      sensors.inc
-      gps.inc
-  gnss/
-    task.inc
-  storage/
-    log.inc
-```
-
-ผังนี้แสดงเฉพาะไฟล์ที่เกี่ยวข้องกับการย้ายครั้งแรก การอ่านและบันทึกค่าลงไฟล์
-อยู่ใน `src/config/file.cpp` และ `src/config/json_fields.cpp`
-
-| งาน | จุดเริ่มอ่าน | ขอบเขตและผู้ถือครองข้อมูล |
-|---|---|---|
-| เริ่มและหยุดระบบ | `src/main.cpp` | `setup()`, `loop()`, การสร้าง task และ queue รวมถึงอายุของ global object เดิม |
-| การจำแนก APRS | `src/aprs/packet_type.cpp` | `uint16_t pkgType(const char *) noexcept` คืนชุด flag ของ firmware แยกจากเมธอด `ParseAPRS::pkgType` ที่คืน `uint8_t` |
-| ค่าตั้งต้น | `src/config/defaults.cpp`, `src/config/board_defaults.cpp` | `defaultConfig()` ใช้ `Configuration config` ตัวเดียวกับ web และ AT โดยนิยาม object ที่เดิมใน `main.cpp` |
-| พลังงาน | `src/board/power.cpp` | `setupPower()`, `PowerOn()`, `PowerOff()` ใช้ PMU และ I2C เดิม บัสและขา IRQ ของ PMU อยู่ใน profile ของบอร์ด (`include/board/profiles/`) |
-| จอ | `src/display/display.inc` | รวมส่วนวาดจอเมื่อเปิด OLED หรือ ST7735 ใช้ display และคิวเดิม แต่ละหน้ามีไฟล์ของตัวเอง |
-| GNSS | `src/gnss/task.inc` | `taskGPS()`, `gnssPrepareUart()` และ `gnssStartTask()` ใช้ UART และ parser ชุดเดิม |
-| บันทึกข้อมูล | `src/storage/log.inc` | กลุ่ม log ของ tracker, IGate, Digi และ weather อยู่ภายใต้ `LOG_FILE` |
-
 ## หลักตัดสินใจตั้งแต่ระยะ 4
 
 1. รักษาพฤติกรรม protocol, deadline ของวิทยุและ DSP, ความสอดคล้องของข้อมูล และอายุ resource
@@ -220,82 +173,55 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 การพบ branch เพิ่มหนึ่งตำแหน่งในงานจอไม่ใช่เหตุเพียงพอที่จะต้องคง `.inc` ไว้
 ให้วัดต่อ packet หรือการวาดหนึ่งครั้ง และแยกจากต้นทุนใน ISR หรือ loop ต่อ sample
 
-## กติกาการแยกระยะแรกและระยะที่สอง
-
 - จัดกลุ่มตามหน้าที่ ใช้ชื่อไฟล์แบบ `snake_case` และ header ลงท้าย `.h` เท่านั้น
   ไฟล์ที่มาจาก LibAPRS และ vendored library คงชื่อเดิม ส่วน mock ใช้ชื่อของสิ่งที่แทน
   `tests/domain_layout` ปฏิเสธชื่อที่ผิดและมีรายการยกเว้น เก็บ header ภายในใกล้ implementation
   และเก็บสัญญาที่หลาย domain ใช้ร่วมกันไว้ใน `include/` หลีกเลี่ยงการเพิ่ม global ไว้ใน header
-- ใช้ `.cpp` เมื่อแยกคอมไพล์ได้โดยมีขอบเขตข้อมูลชัดเจน ไฟล์ `.inc` เป็นส่วนภายในของ
-  translation unit เดิม ให้ include เพียงครั้งเดียวจากจุดเดิมใน `main.cpp`
-  ส่วนย่อยของจอให้ผ่าน `display.inc` เท่านั้น การแก้ `.inc` ยังคอมไพล์ `main.cpp` ใหม่
-- คงชื่อฟังก์ชันและ linkage ในระยะแรก สำหรับ API ใหม่ในอนาคตให้ใช้ namespace ตาม domain
-  เช่น `fw::aprs` และ `fw::board` โดยแยกการเปลี่ยนชื่อจากการย้ายไฟล์
-- เก็บ `pkgTxSend`, `sendQueuedInternet`, `suppressDigi` และ `prepareRxMessage` ร่วมกับ
-  `taskAPRS` เพื่อให้ compiler เห็น implementation ทั้งหมด คง telemetry store กับผู้เรียก
-  การทดลองแยก store เพิ่ม conditional branch ใน `dispWindow` บน T-Beam S3
-- คงขอบเขตวิทยุใน `lib/LibAPRS_LoRa/` รวมถึง AX.25, KISS, DSP และ Radio HAL
-  รักษา macro ของบอร์ดและตำแหน่งของ global constructor ไม่สร้าง task, queue หรือ buffer เพิ่มเพื่อจัดไฟล์
 
-## เหตุผลของรายละเอียดที่มีผลต่อ compiler
+## ระยะที่สาม การใช้พื้นที่ TNC2 ร่วมภายใน task เดียว
 
-เมื่อย้าย `pkgType()` ออกเป็นคนละไฟล์ compiler ของผู้เรียกมองไม่เห็นตัวฟังก์ชัน
-การทดลองครั้งแรกพบคำสั่งกระโดดเพิ่มหนึ่งจุดใน `taskAPRS()` บน `ttgo-t-beam-v1_2`,
-`t_beam_s3_supreme` และ `heltec_htit_tracker` ฟังก์ชันจำแนก packet อ่านข้อมูลผ่าน
-ตัวชี้และใช้ฟังก์ชัน C ที่ไม่โยน exception จึงระบุ `noexcept` ทั้งใน header และ implementation
-เพื่อให้ผู้เรียกเห็นเงื่อนไขนี้ด้วย หากจะเพิ่มการทำงานที่อาจโยน exception ต้องทบทวนสัญญานี้ก่อน
+`taskAPRS` จอง workspace หนึ่งชุดก่อนเข้า loop เรียก `packet2Raw()` ผ่าน
+`include/aprs/packet.h` และ `src/aprs/packet.cpp` เมื่อรับเฟรมและเมื่อจัดเส้นทาง Digi ใหม่
+ขั้นที่ใช้ pointer จาก `String::c_str()` ต้องอ่านจบก่อนแก้ข้อความหรือใช้พื้นที่เดิมอีกครั้ง
+คิวส่ง คิวจอ และประวัติถือข้อมูลแยกกัน คงทาง KISS ที่ใช้เฟรมต้นฉบับเมื่อไม่มีข้อความ TNC2
+ประวัติเปลี่ยนขนาดเฉพาะเมื่อจำเป็น ห้ามแทนที่ metadata จนกว่าจะเก็บสำเนาข้อความได้
 
-ชื่อไฟล์สั้นใน `board/pwr.inc`, `gnss/task.inc`, `storage/log.inc` และ `config/init.cpp`
-ช่วยควบคุมความยาวข้อความ log เมื่อเปิด debug ใน Arduino-ESP32 รุ่นที่ทดสอบ
-`log_printfv()` มีบัฟเฟอร์ 64 ไบต์และอาจใช้ heap เมื่อข้อความรวมชื่อไฟล์กับเลขบรรทัดยาวถึง 64 ไบต์
-ตรวจผลหลัง preprocess เมื่อย้ายไฟล์ที่มี log บ่อย โดยใช้ชื่อและบรรทัดจริงเสมอ
+ดู [การเปรียบเทียบ RAII](benchmarks/t-beam-1w-raii-876798a.md) และ
+[ผลก่อนและหลังแยกตัวแปลง](benchmarks/t-beam-1w-phase3.md)
+รอบแรกจำกัดการใช้พื้นที่ซ้ำภายใน task เดียว
 
-## การตรวจระหว่างย้ายและรอบรวม
+## ระยะที่สาม รอบสอง ข้อมูลที่ใช้ร่วมกันระหว่าง task
 
-ในระยะ 5.0a–f ให้ทวน diff, host test และ compile เฉพาะส่วนที่กระทบ
-เมื่อย้ายครบแล้วให้ตรวจรวมตามรายการนี้ใน 5.0g เทียบกับฐาน `569f3f6`
-แล้วแยกงานแก้ bug เดิมออกเป็น commit ตาม domain
+| ข้อมูล | เจ้าของและวิธีเข้าถึง |
+|---|---|
+| `pkgList` และ `Telemetry` | `allocatePacketStorage()` ที่ `setup()` เรียก จองตารางคู่เดิมในตำแหน่ง RTC เดิมสำหรับ pointer เท่านั้น ส่วน `aprs/history.cpp` ใช้ mutex เดียวกันเพื่อคงความสัมพันธ์ของดัชนี |
+| รายการบนจอและเว็บ | จอคัดสูงสุด 6 แถวโดยไม่เรียงตารางจริง เว็บเรียก `snapshotPacket()` ต่อแถวและส่งพื้นที่เก็บข้อความมาเอง ดัชนีอาจถูกใช้ซ้ำเมื่อประวัติเต็ม |
+| `msgQueue` และ `msgID` | `messaging/history.cpp` จัดการ lock และการค้นหา ACK คัดลอกข้อความออกไปจัดรูปแบบแล้วตรวจรายการเดิมซ้ำก่อนนับ retry เว็บถือ `MessageHistorySnapshot` จนจัดหน้าเสร็จ |
+| ข้อมูลรับ RF | `aprs/rx.cpp` คัดลอกค่า RF ไปกับข้อความในคิว แยก callback ของ KISS ออกจากวิทยุ `taskAPRS` ฝากข้อความให้หน้าเว็บผ่าน `showLive()` และวางสำเนาล่าสุดสำหรับ HTTP ที่ `web/realtime.h` |
+| การพักหรือหยุด network | `taskNetwork` เปิดช่วงให้หยุดระหว่างรอบงาน หลังคืน resource ของรอบก่อนแล้ว `loop()` ต้องยึดช่วงนี้ก่อน suspend หรือ delete และคืนสิทธิ์เมื่อหยุดไม่สำเร็จ |
 
-1. เปรียบเทียบกับฐานเดียวกันโดยใช้ environment, toolchain, build flags และ dependencies ชุดเดียวกัน
-   เริ่มจาก `t_beam_s3_1w`, `NAWS4-ESP32S3`, `lora-tracker` และเพิ่มบอร์ดเมื่อต้องตรวจเงื่อนไขอื่น
-2. ตรวจผล preprocess ของแต่ละบอร์ดโดยอนุญาตให้ชื่อไฟล์และเลขบรรทัดใน log เปลี่ยนตามจริง
-   หลีกเลี่ยงการปลอมตำแหน่งด้วย `#line` ตรวจลำดับและจำนวน call, tail call, jump และ branch
-   รายฟังก์ชันจาก GCC `-S` รวมทั้งขนาดโค้ดและข้อมูลที่ลิงก์จริงจาก ELF และ map
-3. เปรียบเทียบ stack frame ด้วย `-fstack-usage` และตรวจจุดจัดสรรหน่วยความจำ
-   ขนาด static RAM ไม่ใช่ค่า peak heap และ stack frame เดี่ยวไม่ใช่ stack สูงสุดของ task
-   ใช้ผลวัด hot path บนบอร์ดจริงวิเคราะห์ส่วนต่าง แล้วตรวจงบสะสมจาก workload รวมตามเกณฑ์ข้างต้น
-4. รัน host tests และ QEMU สำหรับ logic ที่แยกได้ ตรวจ script ที่อ้าง `src/main.cpp`
-   โดยตรงก่อนย้าย callback, queue, smartbeacon, APRS-IS, sensor lifecycle หรือ packet conversion
-   ตรวจการแสดงผล เวลา UART, RF และไฟเลี้ยงบน hardware แยกเมื่อมีอุปกรณ์
+ใช้ `fw::TaskMutex` ใน task เท่านั้น โดยแยก lock ของประวัติสถานี ประวัติแชต และช่องข้อมูล HTTP
+เมื่อจำเป็นต้องเปลี่ยนขนาดข้อความ ให้ขอพื้นที่นอก lock แล้วค้นหาแถวซ้ำก่อนเปลี่ยน pointer
+คืนพื้นที่เดิมหลังปล่อย lock ห้ามถือ lock เหล่านี้ระหว่างส่งข้อมูล วาดจอ หรือรออุปกรณ์
+ดู [ผลทดสอบและขอบเขตที่ยังต้องวัด](benchmarks/phase3-shared-history.md)
 
-## ระยะที่สอง จัด implementation ตาม domain
+## ระยะที่สาม รอบสาม การเป็นเจ้าของเฟรมรับและการส่งออก KISS
 
-ไฟล์ `src/main.cpp` ประกอบระบบที่ `setup()` ดูแลการนอนและปลุกที่ `loop()` และประสานงาน
-`taskSerial()`, `taskAPRS()` กับ `taskNetwork()` จุดเข้าจาก task ไปยังส่วนประมวลผลแบ่งตามตารางนี้
-ทุก path ในตารางเริ่มจาก `src/`
+1. `taskSerial` และ `taskAPRS` ถือ `KissParser` คนละชุดสำหรับ UART และ Bluetooth
+   ตามลำดับ สถานะการรับ byte และการ escape ค้างอยู่ได้เฉพาะใน stream นั้น
+2. `ax25_decode_body()` ตรวจ address, control และ PID ก่อนส่ง `AX25FrameView`
+   ให้ callback ข้อมูลยังเป็นของ decoder และอ่านได้เฉพาะระหว่าง callback
+3. `queueRxMessage()` คัดลอก body ที่ไม่มี FCS ลง `AX25Body` พร้อมจำนวน repeater และค่า RF
+   แล้วส่งสำเนาผ่าน FreeRTOS queue ขนาด 5 ช่องโดยไม่รอ เมื่อเต็มให้ทิ้งเฟรมใหม่
+4. `taskAPRS` เรียก `ax25_unpack()` เพื่อสร้าง `AX25Msg` สำหรับแอปและขยายคำขอ
+   เช่น `?RSSI` บนข้อความของแอปเท่านั้น ทั้ง UART และ Bluetooth เรียก
+   `kiss_wrapper()` จาก body เดิมของรายการที่ดึงออกจากคิว
 
-| Domain | ไฟล์หลัก | หน้าที่และข้อมูลที่ถือครอง |
-|---|---|---|
-| `app` | `diag.inc` | อ่าน stack watermark ของ task จาก handle ที่ application สร้าง |
-| `aprs` | `packet_type.cpp`, `encoding.cpp`, `parse_*.cpp` | จำแนก packet, จัดรูปแบบ Base91 และพิกัด และถอดข้อมูล APRS |
-| `aprs` | `rx.inc`, `tx.inc`, `raw.inc`, `packet.cpp` | สแนปช็อตข้อมูลรับ, คิวส่งและ mutex, ประวัติ Digi ระยะสั้น, บัฟเฟอร์ raw และการประกอบ TNC2 |
-| `aprs` | `list.inc`, `telemetry_store.inc`, `telemetry.inc` | จัดการประวัติสถานีและตาราง telemetry ที่จองครั้งเดียวใน `setup()` และประกอบ telemetry |
-| `aprs` | `beacon.inc`, `comp.inc`, `position.inc`, `status.inc`, `path.inc`, `weather_report.inc` | การตัดสินใจส่ง beacon, การบีบอัดพิกัดและ Mic-E, ข้อความตำแหน่งและรายงาน |
-| `aprs` | `digirepeater.cpp`, `igate.cpp` | ตัดสินเส้นทาง Digi และการส่งต่อระหว่าง RF กับ APRS-IS |
-| `board` | `led.cpp`, `power.cpp`, `pmu_rails.cpp` | LED และ Morse บนรุ่นที่รองรับ รวมถึงการจ่ายไฟ ขาและค่าคงที่ของแต่ละบอร์ดอยู่ใน `include/board/profiles/` |
-| `commands` | `at_command.cpp`, `text.cpp`, `bt.inc` | การประมวลผล AT, การแยกข้อความ และการเริ่มต้น Bluetooth |
-| `config` | `init.cpp`, `config.cpp` | ค่าเริ่มต้น การอ่าน บันทึกและกู้คืนไฟล์ภายใต้ mutex เดิม |
-| `display` | `queue.inc`, `display.inc` | คิว popup ของจอและการวาดแต่ละหน้า |
-| `drivers` | `ip5306.cpp`, `pcf85063.cpp` | ติดต่อไอซีจ่ายไฟและ RTC บน I2C |
-| `gnss` | `task.inc`, `time.inc` | UART, GNSS client, parser และเวลา GPS |
-| `messaging` | `message.cpp`, `history.cpp` | การส่งและรับข้อความ ประวัติ ACK และ retry เฉพาะหมายเลขข้อความเก็บใน RTC |
-| `network` | `link.inc`, `send.inc`, `wifi.inc`, `ppp.inc`, `mqtt.inc`, `wireguard_vpn.cpp` | อายุของ APRS-IS client การส่งข้อความ การเชื่อมต่อและเหตุการณ์เครือข่าย |
-| `radio` | `poll.inc`, `power.cpp` | เรียกวิทยุจาก task และแปลงกำลังส่งเพื่อแสดงผล การควบคุมชิปและ DSP ยังอยู่ใน `lib/LibAPRS_LoRa/` |
-| `sensors` | `sensor.cpp`, `weather.cpp` | การอ่านเซ็นเซอร์ สะสมค่าฝนและสร้างข้อมูลสภาพอากาศ |
-| `storage` | `log.inc`, `sd.inc` | เขียน log และตรวจสถานะ SD card |
-| `web` | `webservice.cpp`, `live.cpp`, `live_queue.h`, `realtime.h`, `assets.cpp`, `api.cpp`, `api_settings.cpp`, `json_object.h`, `request_guard.cpp`, `firmware_upload.cpp` | HTTP, WebSocket, สแนปช็อต RF ล่าสุด อายุของ response และไฟล์ static ที่มี ETag |
+ห้ามเก็บ pointer จาก callback ไว้ใช้หลัง callback จบ และห้ามประกอบ KISS ย้อนกลับจาก
+ข้อความ TNC2 เพราะข้อมูลบางส่วน เช่น address flags และไบต์ NUL อาจไม่คงเดิม
+ดู [การทดสอบก่อนและหลังแก้ KISS](benchmarks/phase3-kiss-ownership.md)
 
-### กติกาหน้าเว็บใหม่
+## กติกาหน้าเว็บใหม่
 
 หน้าเว็บทั้งหมดอยู่ที่ `/app` เป็น JavaScript module ใน `web/` และอ่าน JSON จาก `/api/v1` ที่อยู่ของหน้าเก่า
 พาไปหน้าใหม่ ตำแหน่งใหม่ของทุกช่องอยู่ใน [ตารางเทียบหน้าเก่ากับหน้าใหม่](web-ui-map.md)
@@ -353,64 +279,18 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 - ตอบข้อผิดพลาดด้วย `sendProblem()` ของ `web/api_reply.h` ซึ่งส่ง `error` เป็นภาษาอังกฤษคู่กับ `code` หนึ่งรหัสมีข้อความเดียว
   ห้ามใส่ข้อความจาก client ใน `Problem`
 
-### ขอบเขตข้อมูลและการคอมไพล์
+## ขอบเขตข้อมูลและการคอมไพล์
 
 - `include/config.h` ประกาศ instance ร่วมของ application ไว้จุดเดียว นิยาม `Configuration config`
   ยังคงอยู่ใน `main.cpp` เพราะการย้ายไป `config.cpp` ทำให้เกิด global constructor แยกอีกตัว
   การประกาศร่วมไม่ได้เปลี่ยนสิทธิ์การเขียนหรือเพิ่มการล็อกค่าขณะรัน
 - `include/network/aprs_is.h` เป็น API สำหรับอ่านสถานะและเขียนบรรทัด ส่วน socket อยู่ภายใน
-  `network/link.inc` เก็บ handshake และการรับข้อมูลใน network task ตามเดิม
+  `network/link.cpp` เก็บ handshake และการรับข้อมูลใน network task ตามเดิม
 - `include/commands/text.h` และ `include/radio/power.h` ให้ส่วนอื่นใช้ฟังก์ชันข้อความและกำลังส่ง
   โดยไม่ต้องดึง application ทั้งหมดเข้ามา header เดิมยังส่งต่อคำประกาศเพื่อรักษาความเข้ากันได้
-- `aprs/encoding.h` เป็น header ภายในสำหรับการเข้ารหัส telemetry ในระยะที่สอง `packet2Raw()`
-  และการบีบอัดตำแหน่งคอมไพล์ร่วมกับผู้เรียก การทดลองแยกทั้งหมดไปเป็นอีก translation unit
-  เปลี่ยนจำนวน jump ใน packet conversion และเพิ่มการเรียกตัวทำลาย `String` ใน tracker บางบอร์ด
 - การจัดวางไฟล์อาจเปลี่ยนลำดับที่ linker วาง global object แม้ตัวฟังก์ชันเหมือนเดิม
   เมื่อย้ายไฟล์ที่มี `RTC_DATA_ATTR` ตรวจที่อยู่จริงของ `msgID`, ตัวนับและตารางจาก ELF
   และตรวจลำดับการเริ่มต้น `main.cpp` กับ `webservice.cpp` ใน linker map เสมอ
-
-## ระยะที่สาม การใช้พื้นที่ TNC2 ร่วมภายใน task เดียว
-
-`taskAPRS` จอง workspace หนึ่งชุดก่อนเข้า loop เรียก `packet2Raw()` ผ่าน
-`include/aprs/packet.h` และ `src/aprs/packet.cpp` เมื่อรับเฟรมและเมื่อจัดเส้นทาง Digi ใหม่
-ขั้นที่ใช้ pointer จาก `String::c_str()` ต้องอ่านจบก่อนแก้ข้อความหรือใช้พื้นที่เดิมอีกครั้ง
-คิวส่ง คิวจอ และประวัติถือข้อมูลแยกกัน คงทาง KISS ที่ใช้เฟรมต้นฉบับเมื่อไม่มีข้อความ TNC2
-ประวัติเปลี่ยนขนาดเฉพาะเมื่อจำเป็น ห้ามแทนที่ metadata จนกว่าจะเก็บสำเนาข้อความได้
-
-ดู [การเปรียบเทียบ RAII](benchmarks/t-beam-1w-raii-876798a.md) และ
-[ผลก่อนและหลังแยกตัวแปลง](benchmarks/t-beam-1w-phase3.md)
-รอบแรกจำกัดการใช้พื้นที่ซ้ำภายใน task เดียว
-
-## ระยะที่สาม รอบสอง ข้อมูลที่ใช้ร่วมกันระหว่าง task
-
-| ข้อมูล | เจ้าของและวิธีเข้าถึง |
-|---|---|
-| `pkgList` และ `Telemetry` | `setup()` จองตารางคู่เดิมในตำแหน่ง RTC เดิมสำหรับ pointer เท่านั้น ส่วน `aprs/list.inc` และ `aprs/telemetry_store.inc` ซึ่งรวมเข้า `main.cpp` ใช้ mutex เดียวกันเพื่อคงความสัมพันธ์ของดัชนี |
-| รายการบนจอและเว็บ | จอคัดสูงสุด 6 แถวโดยไม่เรียงตารางจริง เว็บเรียก `snapshotPacket()` ต่อแถวและส่งพื้นที่เก็บข้อความมาเอง ดัชนีอาจถูกใช้ซ้ำเมื่อประวัติเต็ม |
-| `msgQueue` และ `msgID` | `messaging/history.cpp` จัดการ lock และการค้นหา ACK คัดลอกข้อความออกไปจัดรูปแบบแล้วตรวจรายการเดิมซ้ำก่อนนับ retry เว็บถือ `MessageHistorySnapshot` จนจัดหน้าเสร็จ |
-| ข้อมูลรับ RF | `rx.inc` คัดลอกค่า RF ไปกับข้อความในคิว แยก callback ของ KISS ออกจากวิทยุ `taskAPRS` ฝากข้อความให้หน้าเว็บผ่าน `showLive()` และวางสำเนาล่าสุดสำหรับ HTTP ที่ `web/realtime.h` |
-| การพักหรือหยุด network | `taskNetwork` เปิดช่วงให้หยุดระหว่างรอบงาน หลังคืน resource ของรอบก่อนแล้ว `loop()` ต้องยึดช่วงนี้ก่อน suspend หรือ delete และคืนสิทธิ์เมื่อหยุดไม่สำเร็จ |
-
-ใช้ `fw::TaskMutex` ใน task เท่านั้น โดยแยก lock ของประวัติสถานี ประวัติแชต และช่องข้อมูล HTTP
-เมื่อจำเป็นต้องเปลี่ยนขนาดข้อความ ให้ขอพื้นที่นอก lock แล้วค้นหาแถวซ้ำก่อนเปลี่ยน pointer
-คืนพื้นที่เดิมหลังปล่อย lock ห้ามถือ lock เหล่านี้ระหว่างส่งข้อมูล วาดจอ หรือรออุปกรณ์
-ดู [ผลทดสอบและขอบเขตที่ยังต้องวัด](benchmarks/phase3-shared-history.md)
-
-## ระยะที่สาม รอบสาม การเป็นเจ้าของเฟรมรับและการส่งออก KISS
-
-1. `taskSerial` และ `taskAPRS` ถือ `KissParser` คนละชุดสำหรับ UART และ Bluetooth
-   ตามลำดับ สถานะการรับ byte และการ escape ค้างอยู่ได้เฉพาะใน stream นั้น
-2. `ax25_decode_body()` ตรวจ address, control และ PID ก่อนส่ง `AX25FrameView`
-   ให้ callback ข้อมูลยังเป็นของ decoder และอ่านได้เฉพาะระหว่าง callback
-3. `queueRxMessage()` คัดลอก body ที่ไม่มี FCS ลง `AX25Body` พร้อมจำนวน repeater และค่า RF
-   แล้วส่งสำเนาผ่าน FreeRTOS queue ขนาด 5 ช่องโดยไม่รอ เมื่อเต็มให้ทิ้งเฟรมใหม่
-4. `taskAPRS` เรียก `ax25_unpack()` เพื่อสร้าง `AX25Msg` สำหรับแอปและขยายคำขอ
-   เช่น `?RSSI` บนข้อความของแอปเท่านั้น ทั้ง UART และ Bluetooth เรียก
-   `kiss_wrapper()` จาก body เดิมของรายการที่ดึงออกจากคิว
-
-ห้ามเก็บ pointer จาก callback ไว้ใช้หลัง callback จบ และห้ามประกอบ KISS ย้อนกลับจาก
-ข้อความ TNC2 เพราะข้อมูลบางส่วน เช่น address flags และไบต์ NUL อาจไม่คงเดิม
-ดู [การทดสอบก่อนและหลังแก้ KISS](benchmarks/phase3-kiss-ownership.md)
 
 ## วิทยุ RF1 และ RF2
 
@@ -649,11 +529,139 @@ HAL จำลองไม่ยืนยันเวลา คลื่นวิ
 
 ดู [เป้าหมาย ลำดับงาน และเกณฑ์ตรวจรับ](firmware-roadmap.md) สำหรับสถานะล่าสุด
 
-แยกตัวประสานงานของแต่ละ task เมื่อวัดผลของการเรียกข้ามโมดูลและลำดับเริ่มระบบได้แล้ว
 อย่าแยกฟังก์ชันย่อยเพียงเพื่อลดบรรทัดในไฟล์ โดยเฉพาะลูปต่อไบต์และต่อบิต
 การเปลี่ยนสูตรเซ็นเซอร์ นโยบายคิว เวลา retry และรูปแบบ packet ควรตรวจแยกจากงานจัดโครงสร้าง
 
-## วิธีตรวจระยะที่สอง
+## บันทึกการย้ายระยะแรกและระยะที่สอง
+
+ส่วนต่อจากนี้เป็นบันทึกของการย้าย ชื่อไฟล์ `.inc` และกติกาของไฟล์เหล่านั้นใช้เฉพาะช่วงนั้น
+ปัจจุบันไม่มี `.inc` ใน `src/`
+
+### แผนที่ไฟล์ระยะแรก
+
+ระยะแรกเริ่มจากชุดรวม PR #26–44 ที่ `a9645f0` ระยะที่สองต่อจาก `88dd884`
+ข้อมูลจากสองระยะนี้เก็บไว้เพื่อตรวจย้อนกลับและอธิบายเงื่อนไขที่ใช้วัดในตอนนั้น
+
+```text
+src/
+  main.cpp
+  aprs/
+    packet_type.h
+    packet_type.cpp
+  board/
+    power.cpp
+  config/
+    init.cpp
+  display/
+    display.inc
+    compass.inc
+    popup.inc
+    screens/
+      statistics.inc
+      last_heard.inc
+      packet_count.inc
+      system.inc
+      wifi.inc
+      radio.inc
+      sensors.inc
+      gps.inc
+  gnss/
+    task.inc
+  storage/
+    log.inc
+```
+
+ผังนี้แสดงเฉพาะไฟล์ที่เกี่ยวข้องกับการย้ายครั้งแรก การอ่านและบันทึกค่าลงไฟล์
+อยู่ใน `src/config/file.cpp` และ `src/config/json_fields.cpp`
+
+| งาน | จุดเริ่มอ่าน | ขอบเขตและผู้ถือครองข้อมูล |
+|---|---|---|
+| เริ่มและหยุดระบบ | `src/main.cpp` | `setup()`, `loop()`, การสร้าง task และ queue รวมถึงอายุของ global object เดิม |
+| การจำแนก APRS | `src/aprs/packet_type.cpp` | `uint16_t pkgType(const char *) noexcept` คืนชุด flag ของ firmware แยกจากเมธอด `ParseAPRS::pkgType` ที่คืน `uint8_t` |
+| ค่าตั้งต้น | `src/config/defaults.cpp`, `src/config/board_defaults.cpp` | `defaultConfig()` ใช้ `Configuration config` ตัวเดียวกับ web และ AT โดยนิยาม object ที่เดิมใน `main.cpp` |
+| พลังงาน | `src/board/power.cpp` | `setupPower()`, `PowerOn()`, `PowerOff()` ใช้ PMU และ I2C เดิม บัสและขา IRQ ของ PMU อยู่ใน profile ของบอร์ด (`include/board/profiles/`) |
+| จอ | `src/display/display.inc` | รวมส่วนวาดจอเมื่อเปิด OLED หรือ ST7735 ใช้ display และคิวเดิม แต่ละหน้ามีไฟล์ของตัวเอง |
+| GNSS | `src/gnss/task.inc` | `taskGPS()`, `gnssPrepareUart()` และ `gnssStartTask()` ใช้ UART และ parser ชุดเดิม |
+| บันทึกข้อมูล | `src/storage/log.inc` | กลุ่ม log ของ tracker, IGate, Digi และ weather อยู่ภายใต้ `LOG_FILE` |
+
+### กติกาการแยกระยะแรกและระยะที่สอง
+
+- ใช้ `.cpp` เมื่อแยกคอมไพล์ได้โดยมีขอบเขตข้อมูลชัดเจน ไฟล์ `.inc` เป็นส่วนภายในของ
+  translation unit เดิม ให้ include เพียงครั้งเดียวจากจุดเดิมใน `main.cpp`
+  ส่วนย่อยของจอให้ผ่าน `display.inc` เท่านั้น การแก้ `.inc` ยังคอมไพล์ `main.cpp` ใหม่
+- คงชื่อฟังก์ชันและ linkage ในระยะแรก สำหรับ API ใหม่ในอนาคตให้ใช้ namespace ตาม domain
+  เช่น `fw::aprs` และ `fw::board` โดยแยกการเปลี่ยนชื่อจากการย้ายไฟล์
+- เก็บ `pkgTxSend`, `sendQueuedInternet`, `suppressDigi` และ `prepareRxMessage` ร่วมกับ
+  `taskAPRS` เพื่อให้ compiler เห็น implementation ทั้งหมด คง telemetry store กับผู้เรียก
+  การทดลองแยก store เพิ่ม conditional branch ใน `dispWindow` บน T-Beam S3
+- คงขอบเขตวิทยุใน `lib/LibAPRS_LoRa/` รวมถึง AX.25, KISS, DSP และ Radio HAL
+  รักษา macro ของบอร์ดและตำแหน่งของ global constructor ไม่สร้าง task, queue หรือ buffer เพิ่มเพื่อจัดไฟล์
+
+### เหตุผลของรายละเอียดที่มีผลต่อ compiler
+
+เมื่อย้าย `pkgType()` ออกเป็นคนละไฟล์ compiler ของผู้เรียกมองไม่เห็นตัวฟังก์ชัน
+การทดลองครั้งแรกพบคำสั่งกระโดดเพิ่มหนึ่งจุดใน `taskAPRS()` บน `ttgo-t-beam-v1_2`,
+`t_beam_s3_supreme` และ `heltec_htit_tracker` ฟังก์ชันจำแนก packet อ่านข้อมูลผ่าน
+ตัวชี้และใช้ฟังก์ชัน C ที่ไม่โยน exception จึงระบุ `noexcept` ทั้งใน header และ implementation
+เพื่อให้ผู้เรียกเห็นเงื่อนไขนี้ด้วย หากจะเพิ่มการทำงานที่อาจโยน exception ต้องทบทวนสัญญานี้ก่อน
+
+ชื่อไฟล์สั้นใน `board/pwr.inc`, `gnss/task.inc`, `storage/log.inc` และ `config/init.cpp`
+ช่วยควบคุมความยาวข้อความ log เมื่อเปิด debug ใน Arduino-ESP32 รุ่นที่ทดสอบ
+`log_printfv()` มีบัฟเฟอร์ 64 ไบต์และอาจใช้ heap เมื่อข้อความรวมชื่อไฟล์กับเลขบรรทัดยาวถึง 64 ไบต์
+ตรวจผลหลัง preprocess เมื่อย้ายไฟล์ที่มี log บ่อย โดยใช้ชื่อและบรรทัดจริงเสมอ
+
+### การตรวจระหว่างย้ายและรอบรวม
+
+ในระยะ 5.0a–f ให้ทวน diff, host test และ compile เฉพาะส่วนที่กระทบ
+เมื่อย้ายครบแล้วให้ตรวจรวมตามรายการนี้ใน 5.0g เทียบกับฐาน `569f3f6`
+แล้วแยกงานแก้ bug เดิมออกเป็น commit ตาม domain
+
+1. เปรียบเทียบกับฐานเดียวกันโดยใช้ environment, toolchain, build flags และ dependencies ชุดเดียวกัน
+   เริ่มจาก `t_beam_s3_1w`, `NAWS4-ESP32S3`, `lora-tracker` และเพิ่มบอร์ดเมื่อต้องตรวจเงื่อนไขอื่น
+2. ตรวจผล preprocess ของแต่ละบอร์ดโดยอนุญาตให้ชื่อไฟล์และเลขบรรทัดใน log เปลี่ยนตามจริง
+   หลีกเลี่ยงการปลอมตำแหน่งด้วย `#line` ตรวจลำดับและจำนวน call, tail call, jump และ branch
+   รายฟังก์ชันจาก GCC `-S` รวมทั้งขนาดโค้ดและข้อมูลที่ลิงก์จริงจาก ELF และ map
+3. เปรียบเทียบ stack frame ด้วย `-fstack-usage` และตรวจจุดจัดสรรหน่วยความจำ
+   ขนาด static RAM ไม่ใช่ค่า peak heap และ stack frame เดี่ยวไม่ใช่ stack สูงสุดของ task
+   ใช้ผลวัด hot path บนบอร์ดจริงวิเคราะห์ส่วนต่าง แล้วตรวจงบสะสมจาก workload รวมตามเกณฑ์ข้างต้น
+4. รัน host tests และ QEMU สำหรับ logic ที่แยกได้ ตรวจ script ที่อ้าง `src/main.cpp`
+   โดยตรงก่อนย้าย callback, queue, smartbeacon, APRS-IS, sensor lifecycle หรือ packet conversion
+   ตรวจการแสดงผล เวลา UART, RF และไฟเลี้ยงบน hardware แยกเมื่อมีอุปกรณ์
+
+### ระยะที่สอง จัด implementation ตาม domain
+
+ไฟล์ `src/main.cpp` ประกอบระบบที่ `setup()` ดูแลการนอนและปลุกที่ `loop()` และประสานงาน
+`taskSerial()`, `taskAPRS()` กับ `taskNetwork()` จุดเข้าจาก task ไปยังส่วนประมวลผลแบ่งตามตารางนี้
+ทุก path ในตารางเริ่มจาก `src/`
+
+| Domain | ไฟล์หลัก | หน้าที่และข้อมูลที่ถือครอง |
+|---|---|---|
+| `app` | `diag.inc` | อ่าน stack watermark ของ task จาก handle ที่ application สร้าง |
+| `aprs` | `packet_type.cpp`, `encoding.cpp`, `parse_*.cpp` | จำแนก packet, จัดรูปแบบ Base91 และพิกัด และถอดข้อมูล APRS |
+| `aprs` | `rx.inc`, `tx.inc`, `raw.inc`, `packet.cpp` | สแนปช็อตข้อมูลรับ, คิวส่งและ mutex, ประวัติ Digi ระยะสั้น, บัฟเฟอร์ raw และการประกอบ TNC2 |
+| `aprs` | `list.inc`, `telemetry_store.inc`, `telemetry.inc` | จัดการประวัติสถานีและตาราง telemetry ที่จองครั้งเดียวใน `setup()` และประกอบ telemetry |
+| `aprs` | `beacon.inc`, `comp.inc`, `position.inc`, `status.inc`, `path.inc`, `weather_report.inc` | การตัดสินใจส่ง beacon, การบีบอัดพิกัดและ Mic-E, ข้อความตำแหน่งและรายงาน |
+| `aprs` | `digirepeater.cpp`, `igate.cpp` | ตัดสินเส้นทาง Digi และการส่งต่อระหว่าง RF กับ APRS-IS |
+| `board` | `led.cpp`, `power.cpp`, `pmu_rails.cpp` | LED และ Morse บนรุ่นที่รองรับ รวมถึงการจ่ายไฟ ขาและค่าคงที่ของแต่ละบอร์ดอยู่ใน `include/board/profiles/` |
+| `commands` | `at_command.cpp`, `text.cpp`, `bt.inc` | การประมวลผล AT, การแยกข้อความ และการเริ่มต้น Bluetooth |
+| `config` | `init.cpp`, `config.cpp` | ค่าเริ่มต้น การอ่าน บันทึกและกู้คืนไฟล์ภายใต้ mutex เดิม |
+| `display` | `queue.inc`, `display.inc` | คิว popup ของจอและการวาดแต่ละหน้า |
+| `drivers` | `ip5306.cpp`, `pcf85063.cpp` | ติดต่อไอซีจ่ายไฟและ RTC บน I2C |
+| `gnss` | `task.inc`, `time.inc` | UART, GNSS client, parser และเวลา GPS |
+| `messaging` | `message.cpp`, `history.cpp` | การส่งและรับข้อความ ประวัติ ACK และ retry เฉพาะหมายเลขข้อความเก็บใน RTC |
+| `network` | `link.inc`, `send.inc`, `wifi.inc`, `ppp.inc`, `mqtt.inc`, `wireguard_vpn.cpp` | อายุของ APRS-IS client การส่งข้อความ การเชื่อมต่อและเหตุการณ์เครือข่าย |
+| `radio` | `poll.inc`, `power.cpp` | เรียกวิทยุจาก task และแปลงกำลังส่งเพื่อแสดงผล การควบคุมชิปและ DSP ยังอยู่ใน `lib/LibAPRS_LoRa/` |
+| `sensors` | `sensor.cpp`, `weather.cpp` | การอ่านเซ็นเซอร์ สะสมค่าฝนและสร้างข้อมูลสภาพอากาศ |
+| `storage` | `log.inc`, `sd.inc` | เขียน log และตรวจสถานะ SD card |
+| `web` | `webservice.cpp`, `live.cpp`, `live_queue.h`, `realtime.h`, `assets.cpp`, `api.cpp`, `api_settings.cpp`, `json_object.h`, `request_guard.cpp`, `firmware_upload.cpp` | HTTP, WebSocket, สแนปช็อต RF ล่าสุด อายุของ response และไฟล์ static ที่มี ETag |
+
+ข้อสังเกตตอนย้าย:
+
+- `aprs/encoding.h` เป็น header ภายในสำหรับการเข้ารหัส telemetry ในระยะที่สอง `packet2Raw()`
+  และการบีบอัดตำแหน่งคอมไพล์ร่วมกับผู้เรียก การทดลองแยกทั้งหมดไปเป็นอีก translation unit
+  เปลี่ยนจำนวน jump ใน packet conversion และเพิ่มการเรียกตัวทำลาย `String` ใน tracker บางบอร์ด
+
+### วิธีตรวจระยะที่สอง
 
 เทียบด้วย `git diff --histogram 88dd884..HEAD` เพื่อให้ Git จับคู่บล็อกเดิมที่ย้ายออกได้ชัด
 ตรวจอย่างน้อย `t_beam_s3_1w`, `NAWS4-ESP32S3`, `lora-tracker`, `ttgo-t-beam-v1_2`,
