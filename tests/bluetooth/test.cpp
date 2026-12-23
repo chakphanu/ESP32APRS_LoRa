@@ -297,8 +297,19 @@ int main()
     tncLines();
     receive(2, kiss);
     assert(frame == kiss && sent.empty() && port.input.empty());
-    receive(0, "x");
-    assert(sent.empty() && frame.empty() && command.empty() && port.input == "x");
+    // No mode reads in these, and bytes left in the port would hang the next write.
+    for (int mode : {0, 4, 255})
+    {
+        receive(mode, std::string(3000, 'x'));
+        assert(port.input.size() == 3000 - 1024); // Bounded in each pass.
+        pass();
+        pass();
+        assert(sent.empty() && frame.empty() && command.empty() && port.input.empty());
+    }
+    receive(0, "N0CALL>APRS:x\n");
+    receive(1, "");
+    more("", 1000);
+    assert(sent.empty()); // Nothing of it is left for the mode that comes next.
 
     // One line at a time, and without an answer nothing is written.
     answer = "OK";

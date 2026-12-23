@@ -106,8 +106,11 @@ void serviceBluetooth()
     if (!open || config.bt_mode != 2)
         kiss.discardPartialFrame();
     if (!open)
-    { // Unread bytes and a line that was cut must not reach the next connection.
-        lineCut = false;
+        lineCut = false; // The next connection owes no line end.
+    // Only the modes 1 to 3 read. Without them or without a link the port is emptied: what
+    // stays there reaches the next reader, and hangs the host task in the next write.
+    if (!open || config.bt_mode < 1 || config.bt_mode > 3)
+    {
         for (int left = bytesPerPass; left > 0 && port().read() >= 0; --left)
         {
         }

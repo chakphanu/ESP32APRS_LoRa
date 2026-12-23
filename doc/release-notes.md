@@ -7,7 +7,8 @@ What changes for users, and what to check after an update. Newest first.
 ### Bluetooth stopped after an empty write
 
 A phone or any other device that wrote an empty value to the BLE port could stop Bluetooth
-until the next restart. An empty write is now ignored.
+until the next restart. An empty write is now ignored. In the Bluetooth mode None the second
+write stopped it the same way; what arrives in that mode is now read and discarded.
 
 ### TNC2 over Bluetooth reads lines
 
