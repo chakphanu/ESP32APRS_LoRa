@@ -80,8 +80,8 @@ fw::data::ReadStatus fw::sensor::copyLatest(SensorSnapshot &out, uint32_t)
 }
 unsigned long millis() { return 5000; }
 // As long as an answer can get: every family of the catalog with the longest values.
-static bool wholeProduct = true;
-bool fw::sensor::portSupported(uint8_t port) { return wholeProduct || port != PORT_CCS811_I2C0; }
+static bool wholeProduct = true, noInput = false;
+bool fw::sensor::portSupported(uint8_t port) { return !noInput && (wholeProduct || port != PORT_CCS811_I2C0); }
 unsigned fw::sensor::inputFamilyCount() { return familyCount; }
 fw::sensor::InputFamily fw::sensor::inputFamily(unsigned index)
 {
@@ -256,8 +256,13 @@ static void testSensors()
         std::memset(config.sensor[i].parm, 1, sizeof(config.sensor[i].parm));
         std::memset(config.sensor[i].unit, 1, sizeof(config.sensor[i].unit));
         readings.value.rows[i] = {-1.23456789e-300, -1.23456789e-300, 5001, 0, 1, 1, 10, true};
+        readings.value.rows[i].sampledS = 4; // The age gets ten digits.
+        config.sensor[i].type = config.sensor_notes[i] = 255;
     }
-    get("/api/v1/sensors");
+    noInput = true; // A product without a sensor, with the rows of a full one.
+    const std::string longestRows = get("/api/v1/sensors");
+    noInput = false;
+    assert(has(longestRows, "\"value\":-1.") && has(longestRows, "\"age\":4294967295,") && has(longestRows, "\"note\":255,\"supported\":false}]}"));
 
     const std::string types = get("/api/v1/sensor_types");
     assert(types.rfind("{\"types\":[{\"name\":\"\",\"unit\":\"\"},{\"name\":\"Co2\",\"unit\":\"ppm\"},{\"name\":\"CH2O\",\"unit\":\"\u00b5g/m\u00b3\"},", 0) == 0);

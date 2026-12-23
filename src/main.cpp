@@ -24,7 +24,6 @@
 #include "board/digital_input.h"
 #include "board/gpio_isr.h"
 #include "board/i2c.h"
-#include "board/led.h"
 #include "board/power.h"
 #include "board/power_state.h"
 #include "board/profile.h"

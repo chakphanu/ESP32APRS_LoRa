@@ -251,7 +251,7 @@ kind = "sensor"
 ports = ["PORT_CNT_0", "PORT_CNT_1"]
 address = "pin"
 sources = ["src/sensors/pulse.cpp", "src/sensors/pulse_plan.cpp"]
-header = "sensors/pulse.h"
+header = "sensors/local_inputs.h"
 symbol = "fw::sensor::readPulse"
 
 [part.logic]

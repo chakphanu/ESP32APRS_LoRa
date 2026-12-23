@@ -28,9 +28,6 @@
 using namespace fw::bus;
 
 BoardConfig config;
-#ifdef BUOY
-unsigned long timeLEDoff = 0, timeLEDon = 0;
-#endif
 #ifdef TEST_FACTORY_CONFIG
 #endif
 

@@ -9,7 +9,6 @@
 #include "commands/setting_commands.h"
 #include "config_persistence.h"
 #include "radio/setup.h"
-#include "radio/chip_settings.h"
 #include <cassert>
 #include <tuple>
 #include <cstdlib>
@@ -73,9 +72,14 @@ static bool same(const RadioSettings &a, const RadioSettings &b)
     };
     return values(a) == values(b);
 }
+// Written out here: chipSettings() is what is under test. Both radios share the SPI pins of rf.
 static bool isStored(const RadioSettings &settings, uint8_t channel)
 {
-    return same(settings, fw::radio::chipSettings(config, channel));
+    const RadioConfig &r = channel == 1 ? config.rf : config.rf1;
+    return same(settings, {r.en, r.type, r.mode, r.ax25, r.cad, r.dio1_gpio, static_cast<float>(r.lna_ext), r.rx_boost,
+                           r.bw, config.rf.sclk_gpio, config.rf.miso_gpio, config.rf.mosi_gpio, r.nss_gpio, r.dio0_gpio,
+                           r.reset_gpio, r.rx_gpio, r.tx_gpio, r.freq, r.freq_offset, r.br, r.sf, r.cr, r.sync, r.power,
+                           r.preamble, r.shaping, r.encoding});
 }
 static bool ready(uint8_t channel) { return static_cast<bool>(SameSettings(channel)); }
 bool APRS_init(uint8_t channel, const RadioSettings &settings)

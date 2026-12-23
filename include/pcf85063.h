@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include "board/profile.h"
 #include "bus/i2c_device.h"
 #include <time.h>
 
@@ -19,6 +18,3 @@ void restoreRtcClock();
 bool pcf85063Begin(fw::bus::I2cDevice device);
 bool pcf85063ReadTime(time_t &utc);
 bool pcf85063WriteTime(time_t utc);
-
-// Copy RTC -> system clock (settimeofday) and TimeLib
-bool pcf85063LoadSystemTime();

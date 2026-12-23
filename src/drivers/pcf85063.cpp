@@ -130,7 +130,8 @@ bool pcf85063WriteTime(time_t utc)
     return transaction.writeRegs(PCF85063_REG_SECONDS, b, sizeof(b));
 }
 
-bool pcf85063LoadSystemTime()
+// Copy RTC -> system clock (settimeofday) and TimeLib
+static bool pcf85063LoadSystemTime()
 {
     time_t utc;
     if (!pcf85063ReadTime(utc))

@@ -88,6 +88,9 @@ with a message when a flag of the catalog is there.
 | `custom_firmware_name` | The start of the file name. Without it: the name of the environment. |
 | `custom_shipping` | `no` keeps the binary out of the release folder and leaves `version.json` alone. |
 
+The build tools need Python 3.11 or newer (`tomllib`). PlatformIO runs them with its own Python,
+so the PlatformIO installation has to bring one.
+
 To see why each part is in or out, and what the build gets from it:
 
 ```sh
@@ -103,9 +106,10 @@ python3 tools/product.py explain reduced_sensors -c tests/product/reduced.ini
 pio run -c tests/product/reduced.ini -e reduced_sensors
 ```
 
-It does not build yet: shared sensor code still asks for every driver.
-
 ## Building for another board
+
+[doc/firmware-extending.md](doc/firmware-extending.md) (in Thai) has the steps, with examples, for
+a new board, product, sensor or network provider.
 
 The board profile `include/board/profiles/<name>.h` has the name of the board, the pins that the
 maker has wired, the radio chip and the parts that need code of their own (`FW_HAS_...`). No

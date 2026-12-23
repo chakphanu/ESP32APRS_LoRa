@@ -6,12 +6,19 @@ custom_ options of an env give one plan. tools/build_parts.py gives it to Platfo
 
 Nothing here needs PlatformIO, so that a host test can run all of it.
 """
+import sys
+
+# Before tomllib, so that an older Python says what it lacks and not where it failed.
+if sys.version_info < (3, 11):
+    sys.exit("Error: the firmware build needs Python 3.11 or newer for tomllib, but %s is %d.%d"
+             % (sys.executable, sys.version_info[0], sys.version_info[1]))
+
 import argparse
 import configparser
 import dataclasses
+import difflib
 import pathlib
 import re
-import sys
 import tomllib
 
 import product_sensors
@@ -19,7 +26,7 @@ import product_sensors
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # What a product reads of an env.
 OPTIONS = ("custom_board", "custom_features", "custom_sensors", "custom_firmware_name", "custom_shipping",
-           "platform", "build_flags")
+           "platform", "build_flags", "build_src_flags")
 
 KINDS = ("base", "feature", "role", "driver", "sensor")
 # Macros that a build_flags once set and that a board profile owns now.
@@ -99,15 +106,6 @@ class Product:
 
 
 @dataclasses.dataclass(frozen=True)
-class Registration:
-    part: str
-    header: str
-    symbol: str
-    ports: tuple
-    address: str
-
-
-@dataclasses.dataclass(frozen=True)
 class Hook:
     stage: str
     header: str
@@ -129,7 +127,6 @@ class Plan:
     lib_ignore: tuple  # With every library of the catalog that no part of the plan names
     other_links: tuple  # Libraries that are linked into libdeps for another framework only
     defines: tuple  # FW_BOARD and those of the parts
-    registrations: tuple
     hooks: tuple  # In the order of the catalog
 
     def has(self, name):
@@ -336,8 +333,19 @@ def _check_flags(catalog, env, build_flags):
             elif name in (define.split("=")[0] for define in part.off_defines):
                 found.append(f"-D{name} (use custom_features = -{part.id})")
     if found:
-        raise ProductError(f"env {env}: remove these from build_flags: "
+        raise ProductError(f"env {env}: remove these from build_flags or build_src_flags: "
                            + ", ".join(dict.fromkeys(found)))
+
+
+def _check_names(env, options):
+    """A misspelled option would leave its default without a word. The platform has
+    custom_ options of its own, so only a name close to one of ours stops."""
+    ours = [name.removeprefix("custom_") for name in OPTIONS if name.startswith("custom_")]
+    for name in options:
+        if name.startswith("custom_") and name not in OPTIONS:
+            close = difflib.get_close_matches(name.removeprefix("custom_"), ours, 1, 0.75)
+            if close:
+                raise ProductError(f"env {env}: unknown option {name}: did you mean custom_{close[0]}?")
 
 
 def product_from_options(catalog, env, options):
@@ -345,7 +353,8 @@ def product_from_options(catalog, env, options):
     def words(name):
         return tuple(options.get(name, "").replace(",", " ").split())
 
-    _check_flags(catalog, env, options.get("build_flags", ""))
+    _check_names(env, options)
+    _check_flags(catalog, env, options.get("build_flags", "") + "\n" + options.get("build_src_flags", ""))
     shipping = options.get("custom_shipping", "").strip() or "yes"
     if shipping not in ("yes", "no"):
         raise ProductError(f"env {env}: custom_shipping is yes or no")
@@ -494,8 +503,6 @@ def resolve(catalog, product, board):
         defines=_once([f"FW_BOARD={product.board}"]
                       + [define for part in selected for define in part.defines]
                       + [define for part in left_out for define in part.off_defines]),
-        registrations=tuple(Registration(part.id, part.header, part.symbol, part.ports, part.address)
-                            for part in selected if part.kind == "sensor"),
         hooks=tuple(Hook(stage, part.header, symbol) for part in selected for stage, symbol in part.hooks),
     )
 
@@ -531,10 +538,12 @@ def env_options(config, env):
     return {key: expand(value) for key, value in {**common, **raw(env)}.items()}
 
 
-def options_from(get):
-    """OPTIONS as texts. get(name) gives a text, or the list that PlatformIO makes of some."""
+def options_from(get, names):
+    """OPTIONS as texts, and the other custom_ names of the env, without a value.
+    get(name) gives a text, or the list that PlatformIO makes of some."""
     values = {name: get(name) for name in OPTIONS}
-    return {name: "\n".join(value) if isinstance(value, list) else value for name, value in values.items()}
+    texts = {name: "\n".join(value) if isinstance(value, list) else value for name, value in values.items()}
+    return {**{name: "" for name in names if name.startswith("custom_")}, **texts}
 
 
 def project_options(path, env):
@@ -543,16 +552,20 @@ def project_options(path, env):
         from platformio.project.config import ProjectConfig
     except ImportError:
         options = env_options(read_config(path), env)
-        return options_from(lambda name: options.get(name, ""))
+        return options_from(lambda name: options.get(name, ""), options)
     config = ProjectConfig(str(path))
     if env not in config.envs():
         raise ProductError(f"no env {env}")
-    return options_from(lambda name: config.get(f"env:{env}", name, ""))
+    return options_from(lambda name: config.get(f"env:{env}", name, ""), config.options(f"env:{env}"))
 
 
 def plan_of(catalog, env, options, root=ROOT):
     made = product_from_options(catalog, env, options)
-    return resolve(catalog, made, board_macros(root, made.board))
+    try:
+        macros = board_macros(root, made.board)
+    except ProductError as error:
+        raise ProductError(f"env {env}: {error}") from error
+    return resolve(catalog, made, macros)
 
 
 def explain(catalog, plan):

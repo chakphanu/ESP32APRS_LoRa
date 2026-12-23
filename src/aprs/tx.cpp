@@ -17,7 +17,7 @@ txQueueType *txQueue;
 static StaticSemaphore_t txQueueLock;
 const SemaphoreHandle_t txQueueMutex = xSemaphoreCreateMutexStatic(&txQueueLock);
 
-DigiHistory digiHistory;
+static DigiHistory digiHistory;
 
 // Called by the poll task before it releases the RF1 transmit slot.
 void aprs_tx_callback(bool success)

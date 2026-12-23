@@ -13,9 +13,6 @@
 
 fs::LITTLEFSFS LITTLEFS;
 Configuration config;
-#ifdef BUOY
-unsigned long timeLEDoff = 0, timeLEDon = 0;
-#endif
 
 namespace {
 

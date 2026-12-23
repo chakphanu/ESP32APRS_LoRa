@@ -30,7 +30,7 @@ def check_config():
         # A platform that the catalog does not know stops here: check the PPP API and
         # the teardown order before adding it.
         try:
-            plan = product.plan_of(catalog, name, product.options_from(lambda key: env.get(key, "")))
+            plan = product.plan_of(catalog, name, product.options_from(lambda key: env.get(key, ""), env))
         except product.ProductError as error:
             raise SystemExit(str(error))
         enabled = plan.has("ppp")

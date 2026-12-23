@@ -45,7 +45,6 @@ inline constexpr I2c pmuI2c = profile.pmu.bus < 0 ? I2c{} : profile.pmu.bus == 0
 inline constexpr bool hasIp5306 = FW_HAS_IP5306;
 // The PMU knows the voltage of the battery. Without that it is an ADC input, if any.
 inline constexpr bool pmuMeasuresBattery = FW_HAS_AXP2101;
-inline constexpr bool hasPcf85063 = FW_HAS_PCF85063; // The clock that keeps the time without power
 inline constexpr bool hasFan = profile.fan.pwm >= 0;
 inline constexpr bool hasEncoder = profile.encoder.a >= 0;
 // The server of the author has no firmware of a buoy: an update from there would drop the role.

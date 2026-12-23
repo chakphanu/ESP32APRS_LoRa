@@ -13,8 +13,9 @@ import product  # noqa: E402
 try:
     catalog = product.load_catalog(os.path.join(ROOT, "product/catalog.toml"))
     product.check_project(catalog, ROOT)
+    names = env.GetProjectConfig().options("env:" + env["PIOENV"])
     plan = product.plan_of(catalog, env["PIOENV"],
-                           product.options_from(lambda name: env.GetProjectOption(name, "")), ROOT)
+                           product.options_from(lambda name: env.GetProjectOption(name, ""), names), ROOT)
 except (product.CatalogError, product.ProductError) as error:
     sys.stderr.write("Error: %s\n" % error)
     env.Exit(1)

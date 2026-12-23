@@ -28,7 +28,7 @@ for version in old new; do
         "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -DPPPOS -DSOC_UART_NUM=3 \
             -DARDUINO_USB_CDC_ON_BOOT="$cdc" $flags \
             -Imock -I"$tmp" -I"$ppp" -I../../include \
-            test.cpp "$source" "$tmp/WString.cpp" "$tmp/Stream.cpp" \
+            test.cpp "$source" ../../src/network/ppp_link.cpp "$tmp/WString.cpp" "$tmp/Stream.cpp" \
             "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
         for test in busy disabled invalid apn_terminator pin_terminator invalid_pin bad_profile pre_end post_end \
                     no_reset reset_claim reset_tag reset_lost setpins_fail setpins_conflict lost_claim apn_fail pin_fail begin_fail \

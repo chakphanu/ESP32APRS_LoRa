@@ -334,23 +334,22 @@ loop ต่อ byte หลังตรวจ assembly แล้ว รักษ�
 4. API ที่ต่างตามชิป: header เดียวต่อเรื่อง เช่น `include/board/sleep_wake.h`, `src/commands/bt_port.h`
 5. เลือกบอร์ด: `custom_board = <ชื่อ>` ชี้ไฟล์ใน `include/board/profiles/` ตรง ๆ (build ส่งเป็น `FW_BOARD`)
 
-ชั้นทั่วไปไม่รู้จัก feature: `ExternalUart` ส่งจาก `main.cpp` ให้ `initUarts()` และ `tests/domain_layout` ห้าม `src/bus` เอ่ยถึงโมเด็ม
-รวมทั้งจำกัดจำนวนเงื่อนไขของแต่ละ key ไม่ให้เพิ่ม
+ชั้นทั่วไปไม่รู้จัก feature: `ExternalUart` ส่งจาก `main.cpp` ให้ `initUarts()` และ `src/bus` ห้ามเอ่ยถึงโมเด็ม
 
-ตารางนี้นับบรรทัด `#if`/`#ifdef`/`#ifndef`/`#elif` ใน `src`, `include` และ `lib/LibAPRS_LoRa` รวม 165 บรรทัด
-(เดิม 418 ที่ `67d7ec4`)
+เงื่อนไข `#if` ของ feature, บอร์ด และ PSRAM (define ของ catalog, `FW_HAS_...`, `FW_IS_...`, `BOARD_HAS_PSRAM`)
+อยู่ได้เฉพาะชั้นที่ปรับให้เข้ากับ hardware หรือ library ซึ่งเป็นที่ที่ header หรือ symbol มีหรือไม่มีจริง
 
-| กลุ่ม | จำนวน | ไฟล์ (จำนวน) | เหตุที่ยังอยู่ |
-|---|---|---|---|
-| ต้นทาง: แปลง -D flag หรือค่าตั้งต้นเป็น constexpr | 30 | `include/aprs/history.h` (2), `include/board/boot_pin.h` (1), `include/board/profile.h` (6), `include/board/profiles/aprs_lora_dongle.h` (1), `include/bus/serial_target.h` (2), `include/core/chip.h` (3), `include/core/features.h` (9), `include/display/present.h` (5), `lib/LibAPRS_LoRa/KISS.h` (1) | ที่เดียวที่ flag กลายเป็นค่าของ C++ |
-| PMU AXP152 กับ AXP2101 | 14 | `include/board/pmu.h` (2), `include/board/pmu_state.h` (2), `include/board/pmu_switched.h` (1), `include/board/power.h` (2), `src/board/pmu_bus.cpp` (2), `src/board/pmu_rails.cpp` (1), `src/board/pmu_state.cpp` (2), `src/sensors/binding.cpp` (1), `src/sensors/i2c/axp2101.cpp` (1) | library XPowersLib มีเฉพาะบอร์ดที่มี PMU และ API ของสองชิปต่างกัน |
-| ชิป, ESP-IDF, toolchain | 48 | `include/board/sleep_wake.h` (3), `include/main.h` (1), `lib/LibAPRS_LoRa/LibAPRS.cpp` (4), `src/app/packet_storage.cpp` (1), `src/board/adc_driver.cpp` (4), `src/board/bus_pins.cpp` (3), `src/board/digital_input.cpp` (4), `src/board/ipc_stack.cpp` (1), `src/board/tsens.cpp` (7), `src/bus/i2c.cpp` (4), `src/bus/uart.cpp` (3), `src/commands/bt_port.h` (2), `src/config/boot.cpp` (2), `src/config/defaults.cpp` (1), `src/main.cpp` (1), `src/settings/pins.h` (7) | symbol, header หรือชนิดที่ target อื่นไม่มี |
-| จอ | 7 | `src/display/boot.cpp` (1), `src/display/driver.h` (3), `src/display/oled.cpp` (2), `src/display/runtime.cpp` (1) | library และ object ของจอมีเฉพาะชนิดนั้น |
-| feature ของ platformio.ini | 30 | `include/commands/bt.h` (1), `include/commands/log_commands.h` (1), `include/network/mqtt.h` (1), `include/network/modem.h` (1), `include/network/ppp_uart.h` (1), `include/storage/log.h` (1), `include/storage/sd.h` (1), `lib/LibAPRS_LoRa/LibAPRS.cpp` (2), `lib/LibAPRS_LoRa/LibAPRSesp.h` (1), `lib/LibAPRS_LoRa/radio_init.cpp` (1), `lib/LibAPRS_LoRa/radio_internal.h` (2), `lib/LibAPRS_LoRa/radio_rf2.cpp` (1), `src/aprs/tx.cpp` (1), `src/commands/log_commands.cpp` (1), `src/network/mqtt_link.h` (1), `src/network/ppp_control.h` (1), `src/network/ppp_events.cpp` (1), `src/network/ppp_events.h` (1), `src/radio/setup.cpp` (1), `src/web/api_dashboard.cpp` (2), `src/web/api_files.cpp` (5), `src/web/log_page.cpp` (1), `src/web/log_page.h` (1) | library ที่บาง env ไม่มี (SD, PubSubClient), คู่จริง/ว่างใน header, และไฟล์ที่ host test คอมไพล์โดยไม่มี flag |
-| อื่น ๆ | 17 | `include/board/battery.h` (1), `include/pcf85063.h` (1), `src/drivers/pcf85063.cpp` (1), `lib/LibAPRS_LoRa/KISS.cpp` (2), `src/app/encoder.cpp` (1), `src/board/battery.cpp` (3), `src/board/fan_pwm.cpp` (1), `src/board/led.cpp` (1), `src/config/boot.cpp` (1), `src/config/defaults.cpp` (1), `src/drivers/ip5306.cpp` (1), `src/main.cpp` (1), `src/sensors/binding.cpp` (1), `src/sensors/fan.cpp` (1) | role BUOY, ชิ้นส่วนและ object ที่มีเฉพาะบางบอร์ด, ค่า debug level |
+| ชั้น | เหตุ |
+|---|---|
+| `include/board/`, `src/board/`, `src/drivers/` | ข้อเท็จจริงของบอร์ด และ object ของชิปที่มีเฉพาะบางบอร์ด |
+| `include/core/features.h`, `include/display/present.h` | ที่เดียวที่ flag กลายเป็นค่าของ C++ |
+| header ของ contract ที่ feature ปิดได้ เช่น `commands/bt.h`, `network/modem.h`, `network/mqtt.h`, `storage/log.h` | ฟังก์ชันจริงคู่กับฟังก์ชันว่าง ผู้เรียกจึงไม่มีเงื่อนไข |
+| private adapter ของจอ, PPP, MQTT, PMU, พัดลม, วิทยุ (`radio_internal.h`) และ packet storage | library หรือหน่วยความจำมีเฉพาะบาง product และบางไฟล์ host test คอมไพล์โดยไม่มี flag |
 
-ที่ลดต่อได้แต่ต้องแก้ host test ด้วย: guard ทั้งไฟล์ที่ย้ายไป `build_parts.py` ได้,
-`src/web/api_files.cpp` กับการ์ด SD หลัง interface เดียว และ PMU หลัง interface ต่อชิป
+รายชื่อไฟล์จริงคือ `may_ask` ใน `tests/domain_layout` ซึ่ง fail เมื่อมีเงื่อนไขนอกรายการ หรือเมื่อรายการไม่มีใครใช้แล้ว
+domain ที่พกพาได้ (aprs, messaging, position, weather, settings, radio, web, network) ไม่เอ่ยชื่อบอร์ดหรือ `FW_...`
+เงื่อนไขของชิปและ ESP-IDF อยู่ที่ adapter ซึ่ง symbol ต่างกัน เช่น `board/sleep_wake.h`, `board/adc_driver.cpp`,
+`src/commands/bt_port.h`
 
 ## วิทยุ RF1 และ RF2
 

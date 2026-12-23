@@ -25,9 +25,6 @@ using namespace fw::settings;
 #define FACTORY_BATTERY_CHANGED false
 #endif
 Configuration config;
-#ifdef BUOY
-unsigned long timeLEDoff = 0, timeLEDon = 0;
-#endif
 #endif
 
 namespace {

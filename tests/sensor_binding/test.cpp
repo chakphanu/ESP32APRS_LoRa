@@ -367,20 +367,24 @@ void inputs()
         const Family family = Family(i);
         const bool i2c = !std::strcmp(input.address, "i2c");
         const bool channel = !std::strcmp(input.address, "channel");
-        uint16_t usual = 0;
-        if (family == Family::ccs811)
-            usual = 90;
-        else if (family == Family::pzem)
-            usual = 1;
-        else if (family == Family::modbus)
-            usual = 1000;
-        else if (family == Family::bme280 || family == Family::bmp280)
-            usual = fw::board::profile.bmeAddress;
-        check(input.supported && input.usual == usual, i);
+        // A new row gets an address that the family takes. unit, register and pin have no
+        // range here, tools/product.py keeps those of the catalog in theirs.
+        check(input.supported && (!input.highest || !input.usual ||
+                                  (input.usual >= input.lowest && input.usual <= input.highest)), i);
         check(input.portCount == families[i].portCount && familyOfPort(input.ports[0]) == family &&
               familyOfPort(input.ports[input.portCount - 1]) == family, i);
         check(input.lowest == (i2c ? 0x08 : 0) && input.highest == (i2c ? 0x77 : channel ? 3 : 0), i);
     }
+    // The values of the families that there are. A new family needs no line here.
+    const uint16_t bme = fw::board::profile.bmeAddress;
+    const struct { Family family; uint16_t usual; } known[] = {
+        {Family::adc, 0},     {Family::pulse, 0},  {Family::logic, 0},  {Family::gnss_sensor, 0},
+        {Family::battery, 0}, {Family::cpu_temperature, 0},             {Family::modbus, 1000},
+        {Family::m701, 0},    {Family::m702, 0},   {Family::pzem, 1},   {Family::bme280, bme},
+        {Family::bmp280, bme}, {Family::ccs811, 90}, {Family::si7021, 0}, {Family::ina219, 0},
+        {Family::sht, 0},     {Family::aht20, 0},  {Family::mcp342x, 0}, {Family::ads1115, 0}};
+    for (const auto &row : known)
+        check(inputFamily(unsigned(row.family)).usual == row.usual, unsigned(row.family));
     check(!std::strcmp(inputFamily(unsigned(Family::mcp342x)).address, "channel"), 0);
     check(!std::strcmp(inputFamily(unsigned(Family::m702)).address, "unit"), 0);
     check(!std::strcmp(inputFamily(unsigned(Family::battery)).address, "unused"), 0);

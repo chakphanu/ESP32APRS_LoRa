@@ -1,4 +1,5 @@
 """Every env resolves to what this list says, and a bad product says why."""
+import ast
 import dataclasses
 import os
 import pathlib
@@ -123,6 +124,10 @@ def plan_of(env, **options):
     return product.plan_of(CATALOG, env, {"custom_board": "own_board", "platform": "x/53.03.13/y", **options})
 
 
+def sensors_of(plan):
+    return [part.id for part in CATALOG.parts if part.kind == "sensor" and plan.has(part.id)]
+
+
 def check_shipping(config):
     envs = product.envs_of(config)
     assert set(envs) == set(EXPECTED), f"envs without a row in this test: {set(envs) ^ set(EXPECTED)}"
@@ -163,7 +168,7 @@ def check_shipping(config):
         assert not set(plan.sources) & set(plan.excluded)
         check_stages(plan)
 
-        assert [item.part for item in plan.registrations] == every_sensor, env
+        assert sensors_of(plan) == every_sensor, env
 
         # The plan owns the libraries. A list in the ini would be a second one.
         for option in ("lib_deps", "lib_extra_dirs", "lib_ignore"):
@@ -186,8 +191,7 @@ def check_reduced():
     config = product.read_config(ROOT / "tests/product/reduced.ini")
     plan = product.plan_of(CATALOG, "reduced_sensors", product.env_options(config, "reduced_sensors"))
     assert plan.firmware_name == "REDUCED_SENSORS" and not plan.shipping
-    assert [item.part for item in plan.registrations] == ["bme280"]
-    assert plan.registrations[0].ports == ("PORT_BME280_I2C0", "PORT_BME280_I2C1")
+    assert sensors_of(plan) == ["bme280"]
     assert "src/sensors/i2c/bme280.cpp" in plan.sources
     for gone in ("i2c/ccs811", "i2c/bmp280", "i2c/sht", "modbus", "modbus/pzem", "adc"):
         assert f"src/sensors/{gone}.cpp" in plan.excluded, gone
@@ -215,7 +219,7 @@ def check_choices():
     assert LIBS["ppp"] in old.libs and LIBS["ppp"] not in new.libs
     assert "PPP" not in old.lib_ignore + new.lib_ignore and new.other_links == ("PPP",)
     assert "PPP" in plan_of("e").lib_ignore and "NimBLE-Arduino" in plan_of("e").lib_ignore
-    assert plan_of("e", custom_sensors="none").registrations == ()
+    assert sensors_of(plan_of("e", custom_sensors="none")) == []
     plan = plan_of("e", custom_sensors="all -ccs811")
     assert not plan.has("ccs811") and plan.has("bme280")
 
@@ -260,9 +264,16 @@ def check_bad_products():
         (dict(custom_features="sh1106 ssd1306"), "only one 'panel'", "ssd1306 (custom_features) and sh1106"),
         (dict(custom_features="st7735 sd"), "st7735 (custom_features) conflicts with sd (custom_features)"),
         (dict(custom_features="oled"), "oled (custom_features) -> display", "needs 'panel'", "sh1106"),
-        (dict(custom_board="nobody"), "no board profile"),
-        (dict(custom_board="buoy_carrier"), "not the profile of a board"),
-        (dict(custom_board="../profile"), "no board profile"),
+        (dict(custom_board="nobody"), "env e: no board profile"),
+        (dict(custom_board="buoy_carrier"), "env e:", "not the profile of a board"),
+        (dict(custom_board="../profile"), "env e: no board profile"),
+        (dict(custom_board="own_board", custom_feature="mqtt"), "env e:", "custom_feature", "custom_features?"),
+        (dict(custom_board="own_board", custom_sensor="bme280"), "env e:", "custom_sensor", "custom_sensors?"),
+        (dict(custom_board="", custom_boards="ht_ct62"), "env e:", "custom_boards", "custom_board?"),
+        (dict(custom_board="own_board", custom_firmwarename="x"), "env e:", "custom_firmware_name?"),
+        (dict(custom_board="own_board", custom_shiping="no"), "env e:", "custom_shipping?"),
+        (dict(custom_board="", build_src_flags="-DPPPOS"), "env e:", "-DPPPOS (use custom_features = ppp)"),
+        (dict(custom_board="", build_src_flags="-DFW_BOARD=ht_ct62"), "env e:", "custom_board = ht_ct62"),
         (dict(custom_board=""), "env e: custom_board is not set"),
         (dict(custom_board="", build_flags="-Os\n-DFW_BOARD=ht_ct62"), "env e:", "custom_board = ht_ct62"),
         (dict(custom_board="", build_flags="-DPPPOS"), "env e:", "-DPPPOS (use custom_features = ppp)"),
@@ -331,6 +342,25 @@ def check_flags_that_stay():
     plan_of("e", build_flags="-Os -Wl,-Map,output.map -DCORE_DEBUG_LEVEL=4 -UOLED -DVHF")
 
 
+def check_foreign_options():
+    """Those of the platform stay, and PlatformIO passes on the names of an env."""
+    plan_of("e", custom_sdkconfig="CONFIG_X=y", custom_component_remove="espressif/x", custom_component_add="y",
+            custom_nanopb_protos="z")
+    options = product.options_from(lambda name: "", ["board", "custom_feature", "custom_sdkconfig"])
+    assert set(options) == set(product.OPTIONS) | {"custom_feature", "custom_sdkconfig"}
+
+
+def check_old_python():
+    """One message, not a traceback, and the file still parses there."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); sys.version_info = (3, 10, 0, 'final', 0); "
+            "import product")
+    made = subprocess.run([sys.executable, "-B", "-c", code, ROOT / "tools"], capture_output=True, text=True)
+    assert made.returncode == 1 and "Python 3.11 or newer" in made.stderr, made.stderr
+    assert "Traceback" not in made.stderr and len(made.stderr.splitlines()) == 1, made.stderr
+    for name in ("build_parts", "product", "product_sensors"):
+        ast.parse((ROOT / f"tools/{name}.py").read_text(), feature_version=(3, 8))
+
+
 def check_library_names():
     names = [product.lib_name(spec) for spec in LIBS.values()]
     assert names == ["PPP", "PubSubClient", "NimBLE-Arduino", "Adafruit_ESP32_SH1106",
@@ -393,6 +423,8 @@ def main():
     check_choices()
     check_bad_products()
     check_flags_that_stay()
+    check_foreign_options()
+    check_old_python()
     check_library_names()
     check_bad_catalogs()
     check_files()

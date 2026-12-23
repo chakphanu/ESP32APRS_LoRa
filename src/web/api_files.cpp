@@ -141,6 +141,18 @@ Problem format(void *, char *, size_t)
     return good ? Problem{} : problemOf(FileResult::Failed);
 }
 
+// True when the body asks for it and this build has the log.
+bool clearedLog(const JsonDocument &document)
+{
+    if constexpr (feature::logFile)
+        if (document["clear_log"] | false)
+        {
+            clearRamLog();
+            return true;
+        }
+    return false;
+}
+
 void changeFiles(AsyncWebServerRequest *request, const Body &body)
 {
     if (refuseBody(request, body, maxBody))
@@ -160,12 +172,7 @@ void changeFiles(AsyncWebServerRequest *request, const Body &body)
             return;
         }
     }
-    else if (good && feature::logFile && (document["clear_log"] | false))
-    {
-        if constexpr (feature::logFile)
-            clearRamLog();
-    }
-    else
+    else if (!good || !clearedLog(document))
         return sendProblem(request, 400, problems::notJson);
 
     if (result != FileResult::Ok)

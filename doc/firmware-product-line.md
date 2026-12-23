@@ -1,8 +1,9 @@
-# Product line: ใครเป็นเจ้าของอะไร และย้ายตามลำดับไหน
+# Product line: ใครเป็นเจ้าของอะไร
 
 เป้าหมายคือเพิ่ม hardware, เลือก optional driver ของ product หรือเพิ่ม provider หลัง contract เดิม
-ได้โดยไม่แก้ application logic ที่ไม่เกี่ยว เอกสารนี้เป็นกติกาของการย้าย รายละเอียดของ domain
-ยังอยู่ใน [โครงสร้างเฟิร์มแวร์](firmware-architecture.md)
+ได้โดยไม่แก้ application logic ที่ไม่เกี่ยว เอกสารนี้เป็นกติกาของการจัดวางนั้น รายละเอียดของ domain
+อยู่ใน [โครงสร้างเฟิร์มแวร์](firmware-architecture.md)
+ขั้นตอนเพิ่ม board, product, sensor และ network provider อยู่ใน [การเพิ่มของใหม่](firmware-extending.md)
 
 ## เจ้าของข้อมูล
 
@@ -108,7 +109,9 @@ stage ที่ไม่มี part เป็นฟังก์ชันว่�
 | Shutdown และ restart | shutdown ใช้ `darkenDisplay(true)` ก่อน deep sleep; `systemRestart()` พักการเขียน settings และพักวิทยุ ไม่มี part อื่นต้องคืนอะไร |
 
 sleep, wake และ shutdown ยังเรียกตรง เพราะมี part เดียวที่มีขั้นนี้และลำดับเทียบกับวิทยุและ rails สำคัญ
-encoder (`app/encoder.h`), pixel และ Bluetooth ยังไม่ผ่าน hooks ดูตาราง adapter ชั่วคราว
+encoder, พัดลม, pixel และ Bluetooth มีผู้ทำรายเดียวต่อขั้น จึงเรียกตรงโดยไม่มีเงื่อนไขของ build ที่ผู้เรียก: encoder และพัดลมถาม
+board fact ด้วย `if constexpr` (`app/encoder.h`, `sensors/worker.cpp`), pixel อยู่หลัง `LED_Status()` ของ `board/led.cpp`
+และ `commands/bt.h` มีฟังก์ชันว่างเมื่อไม่ได้ build Bluetooth
 บริการของเครือข่ายไม่ใช้ hooks: `taskNetwork` เรียก `mqttLink.service()`, `vpnClockSet()`,
 `vpnRenewAt()` และ `vpnService()` ตรง (`app/` เรียกเพิ่มแค่ `mqttLink.parked()` ก่อนพัก task)
 
@@ -237,6 +240,9 @@ family บน I2C ที่ไม่ได้บอก
 - `include/core/` ไม่ include domain ใด
 - `include/<domain>/` เป็น contract ที่ application ใช้ ใช้ชนิดของโครงการเท่านั้น ไม่มี header ของ vendor
 - `src/<domain>/` include contract ของ domain อื่นได้ ห้าม include header ภายในของ domain อื่น
+- composition และ lifecycle layer คือ `src/main.cpp`, `src/app/` และ `src/board/retained.cpp` (วางข้อมูลใน RTC memory)
+  include header ใน `src/` ของ domain ได้ เพราะมีหน้าที่ต่อ พัก และวาง part เหล่านั้น
+- header ใน `src/` ที่ยังใช้ข้าม domain อยู่ในรายการ `offered` ของ `tests/domain_layout`
 - header ของ vendor อยู่ใน adapter `.cpp` หรือ private header ข้างไฟล์ที่ใช้
 - มีเฉพาะ composition root (`main.cpp` และไฟล์ที่ generate) ที่รู้ว่า product เลือก provider ใด
 - `board/profiles/` include เฉพาะ `profile_types.h` และกันเอง
@@ -267,7 +273,8 @@ product มีจอ PMU และนาฬิกาอย่างละไม�
 
 ลำดับเลือกยังตาม[กติกา `#if`](firmware-architecture.md#เงื่อนไขของ-build-ใน-if) application policy,
 ตาราง settings และ packet logic ไม่ใช้ `#if` ของ feature ห้ามเปลี่ยน `#if` เป็น stub ว่างหรือ
-switch กลางแบบกลไก และเพดานจำนวน `#if` ใน `tests/domain_layout` ห้ามเพิ่ม
+switch กลางแบบกลไก `tests/domain_layout` ยอมให้มีเงื่อนไขของ feature และบอร์ดเฉพาะชั้นที่ปรับให้เข้ากับ
+hardware และ library ตามรายการ `may_ask` ของมัน รายการที่ไม่มีใครใช้แล้วต้องลบ
 
 ## Contract ที่มีอยู่แล้วและเก็บไว้
 
@@ -284,27 +291,3 @@ switch กลางแบบกลไก และเพดานจำนวน
 | วิทยุ | `lib/LibAPRS_LoRa/LibAPRSesp.h`, `include/radio/`, `src/radio/setup.h` |
 | Position, weather | `include/position/`, `include/weather/` |
 | Settings, web | `include/settings/schema.h`, `settings/groups.h`, `include/web/` |
-
-## ช่องว่างที่ต้องเติม (ให้แคบและเป็น static)
-
-| Domain | สิ่งที่ยังไม่มี |
-|---|---|
-| Composition | binding ของ domain ที่ยังไม่มี ตามแบบ `product_parts.h` |
-| Radio, display, storage, PMU, RTC, Bluetooth | binding ต่อ domain ใน composition root |
-| Services | hook เริ่ม/พัก/ตื่น/หยุด ของ log ให้ `app/` เรียก โดยคง task และลำดับเดิม |
-
-## ลำดับการย้ายและ adapter ชั่วคราว
-
-ทุกขั้นต้องให้ service เดิมทำงานอยู่ และย้าย caller ครบก่อนลบของเก่า
-
-1. ระยะ 01-02: กติกา, catalog, resolver, `custom_*` (ยังไม่เปลี่ยนการ build)
-2. ระยะ 03: `build_parts.py` ใช้แผน, generate ต่อ env
-3. ระยะ 04-06: แยกบอร์ดกับ product, เจ้าของ resource, contract และ static composition
-4. ระยะ 07-08: sensor  5. ระยะ 09-10: uplink และ health policy  6. ระยะ 11-12: peripheral และ service
-7. ระยะ 13-14: settings และ web  8. ระยะ 15-18: application, composition root, ลบ scaffolding, build ทุก env
-
-| Adapter หรือหนี้ชั่วคราว | ลบในระยะ |
-|---|---|
-
-ระยะ 17 ตรวจตารางนี้ให้หมด การเปลี่ยน behavior ที่ตั้งใจ (Wi-Fi health, PPP health, VPN renewal)
-แยก commit และไม่รวมกับการย้ายโครงสร้าง

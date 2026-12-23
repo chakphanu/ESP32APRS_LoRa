@@ -19,7 +19,7 @@ class NetworkInterface
 public:
     bool started() const;
     bool connected() const;
-    bool linkUp() const { return true; }
+    bool linkUp() const;
     IPAddress localIP() const { return {}; }
     bool waitStatusBits(unsigned bit, unsigned ms) const;
 };

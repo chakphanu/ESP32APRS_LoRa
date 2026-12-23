@@ -9,7 +9,7 @@ static_assert(fw::board::profile.panel.cs >= 0 && fw::board::profile.panel.dc >=
               "The profile of this board has no pins for a panel on SPI.");
 
 // The buffer keeps the address of the bus, so the bus comes first.
-SPIClass TFT_SPI(HSPI);
+static SPIClass TFT_SPI(HSPI);
 GFXBuffer_t display = GFXBuffer_t(SCREEN_HEIGHT, SCREEN_WIDTH,
                                   display_t(&TFT_SPI, fw::board::profile.panel.cs, fw::board::profile.panel.dc, fw::board::profile.panel.reset));
 

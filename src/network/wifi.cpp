@@ -1,5 +1,4 @@
 #include "network/wifi.h"
-#include "wifi_state.h"
 #include "main.h"
 #include "app/restart.h"
 #include "board/profile.h"
@@ -23,6 +22,7 @@
 #include <TimeLib.h>
 #include <atomic>
 #include <WiFi.h>
+#include <WiFiMulti.h>
 #include "wireguard_vpn.h"
 
 #include "core/features.h"
@@ -35,13 +35,14 @@ using fw::network::HealthCheck;
 static MillisTimer ntpTimer;
 static HealthCheck health;
 static MillisTimer stationTimer; // The next attempt to connect the WiFi station.
-WiFiMulti wifiMulti;
-IPAddress ap_ip(192, 168, 4, 1);
-IPAddress ap_mask(255, 255, 255, 0);
-IPAddress ap_leaseStart(192, 168, 4, 2);
-IPAddress ap_dns(8, 8, 8, 8);
-String currentAPSSID = "";
-String currentAPPass = "";
+// The station, the access point and what it was last started with.
+static WiFiMulti wifiMulti;
+static IPAddress ap_ip(192, 168, 4, 1);
+static IPAddress ap_mask(255, 255, 255, 0);
+static IPAddress ap_leaseStart(192, 168, 4, 2);
+static IPAddress ap_dns(8, 8, 8, 8);
+static String currentAPSSID = "";
+static String currentAPPass = "";
 std::atomic<bool> manualWiFi{false};
 // Only taskNetwork publishes a safe point, after all per-iteration guards
 // and buffers have been released. Only loop() can suspend or delete it.

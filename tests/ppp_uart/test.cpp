@@ -19,8 +19,6 @@ bool settingsHeld = false;
 MockSerial Serial;
 PPPClass PPP;
 
-bool fw::network::modemUp() { return PPP.connected(); }
-
 namespace {
 
 using fw::bus::ExternalUart;
@@ -419,6 +417,7 @@ bool PPPClass::mode(esp_modem_dce_mode_t m)
 }
 bool NetworkInterface::started() const { return true; }
 bool NetworkInterface::connected() const { return linkConnected; }
+bool NetworkInterface::linkUp() const { return modemNetifUp; }
 bool NetworkInterface::waitStatusBits(unsigned, unsigned) const { return connectedToNetwork; }
 
 namespace {
@@ -437,11 +436,13 @@ bool ping_start(IPAddress ip, int, int, int, int)
 }
 void wifiConnection() { ++stationRebuilds; }
 fw::network::HealthCheck health;
-fw::network::Links sampleLinks()
+// What sampleLinks() of wifi.cpp reads of the station.
+uint8_t wifiModeEffective() { return WIFI_STA_FIX; }
+struct
 {
-    return {{true, stationUp, stationUp},
-            {fw::settings::serialSettings().externalUart >= 0, modemNetifUp, PPP.connected()}};
-}
+    struct { bool connected() const { return stationUp; } } STA;
+    bool isConnected() const { return stationUp; }
+} WiFi;
 #include "caller.inc"
 
 void testCaller(const std::string &scenario)
@@ -782,6 +783,12 @@ int main(int argc, char **argv)
     {
         assert(endCount == 1 && beginCount == 1 && baudCount == 1 && modeCount == 1);
         assert(pppStatus.rssi == -73);
+        // What the rest of the firmware reads of the modem.
+        assert(fw::network::modemRssi() == -73 && !strcmp(fw::network::modemInfo().imei, "sample"));
+        assert(fw::network::modemUp() == linkConnected);
+        linkConnected = !linkConnected;
+        assert(fw::network::modemUp() == linkConnected);
+        linkConnected = !linkConnected;
         if (scenario == "no_reset")
             assert(resetCount == 0 && writeCount == 0);
         else
