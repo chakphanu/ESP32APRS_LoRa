@@ -4,6 +4,12 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### A start that could end in a crash
+
+A start of a two-core board (ESP32, ESP32-S3) could end in a crash and another restart while the
+radio set up its interrupt, because a small stack of the system overflowed. That stack is larger
+now, which takes 2 KB of memory.
+
 ### New web pages
 
 The pages have the same tabs, names and order as before, in softer colors, with a dark theme and
