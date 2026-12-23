@@ -1367,48 +1367,6 @@ size_t ax25_encode_tnc2(uint8_t *out, size_t capacity, const char *raw, size_t l
 // 	}
 // }
 
-int hdlcDecode(uint8_t *frame_buf, size_t &frame_len, uint8_t *raw, size_t len)
-{
-    Hdlc hdlcFlag;
-    uint8_t bit = 0;
-    size_t idx = 0;
-    size_t i = 0;
-    uint16_t crc_in = CRC_CCIT_INIT_VAL;
-
-    hdlcFlag.bitIndex = 0;
-    hdlcFlag.currentByte = 0;
-    hdlcFlag.demodulatedBits = 0;
-    hdlcFlag.receiving = false;
-    for (i = 0; i < len; i++)
-    {
-        uint8_t input_byte = raw[i];
-        uint8_t output_byte = 0;
-        for (int j = 0; j < 8; j++)
-        {
-            bool current_bit = (input_byte >> j) & 1;
-            if (hdlcParseBit(&hdlcFlag, current_bit, frame_buf, idx, false))
-            {
-                if (idx > 0)
-                {
-                    // log_d("RAW[%d]:%0X FCS=%02X = %02X",idx-1,frame_buf[idx-1],actual_fcs,expected_fcs);
-                    crc_in = update_crc_ccit(frame_buf[idx - 1], crc_in);
-                    if (crc_in == 0xF0B8)
-                    {
-                        // uint16_t actual_fcs = frame_buf[idx - 2] | (frame_buf[idx - 1] << 8);
-                        // uint16_t expected_fcs = fcs_calc(frame_buf, idx - 2);
-                        // if(expected_fcs == actual_fcs){
-                            frame_len = idx;
-                            return i;
-                        //}
-                    }
-                }
-            }
-        }
-    }
-    frame_len = 0;
-    return i;
-}
-
 int hdlcDecodeAX25(uint8_t *frame_buf, size_t &frame_len, uint8_t *raw, size_t len)
 {
     // Segments up to this size are noise; the poller rejects them as well.

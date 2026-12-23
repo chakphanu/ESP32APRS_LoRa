@@ -20,6 +20,11 @@ closed until the next restart. They open now as soon as WiFi is on.
 A sensor that stopped answering could count as fresh again after 49.7 days of uptime, and its
 last value was sent once more. It now stays left out until it gives a new reading.
 
+### AIS messages that were cut short
+
+In AIS mode a good message could be cut short or lost when a part of it looked like its end.
+A message now ends where its sender ends it.
+
 ### The uptime on the web pages
 
 The uptime on the dashboard began again from 0 after 49.7 days. It now keeps counting, from the

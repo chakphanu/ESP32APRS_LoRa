@@ -127,6 +127,62 @@ static void checkAis()
     assert(nextAis(bad, 0).consumed == 0);
 }
 
+static uint16_t fcsOf(const uint8_t *data, size_t size)
+{
+    uint16_t crc = 0xffff;
+    for (size_t i = 0; i < size; ++i)
+    {
+        crc ^= data[i];
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc & 1) ? (crc >> 1) ^ 0x8408 : crc >> 1;
+    }
+    return ~crc;
+}
+
+// A frame ends at its closing flag, also when the bytes so far happen to carry
+// their own FCS.
+static void checkAisEarlyResidue()
+{
+    uint8_t frame[25];
+    for (size_t i = 0; i < sizeof(frame); ++i)
+        frame[i] = uint8_t(0x11 + 7 * i);
+    const uint16_t early = fcsOf(frame, 12);
+    frame[12] = early & 0xff;
+    frame[13] = early >> 8;
+    const uint16_t fcs = fcsOf(frame, sizeof(frame) - 2);
+    frame[sizeof(frame) - 2] = fcs & 0xff;
+    frame[sizeof(frame) - 1] = fcs >> 8;
+
+    uint8_t wire[64] = {};
+    size_t at = 0;
+    const auto put = [&](bool bit) {
+        wire[at / 8] |= uint8_t(bit) << (at % 8);
+        ++at;
+    };
+    const auto flag = [&] {
+        for (int bit = 0; bit < 8; ++bit)
+            put((0x7e >> bit) & 1);
+    };
+    flag();
+    int ones = 0;
+    for (uint8_t byte : frame)
+        for (int bit = 0; bit < 8; ++bit)
+        {
+            const bool value = (byte >> bit) & 1;
+            put(value);
+            ones = value ? ones + 1 : 0;
+            if (ones == 5)
+            {
+                put(false);
+                ones = 0;
+            }
+        }
+    flag();
+    const AisFrame got = nextAis(wire, sizeof(wire));
+    assert(got.bytes && got.size == sizeof(frame) - 2);
+    assert(memcmp(got.bytes, frame, sizeof(frame)) == 0);
+}
+
 static void checkEncode(PollWorkspace &work)
 {
     constexpr uint8_t wire[] = {
@@ -153,6 +209,7 @@ int main()
     checkHdlc(work);
     checkG3ruh(work);
     checkAis();
+    checkAisEarlyResidue();
     checkEncode(work);
     checkEmpty(decodeLora(work, 0));
     checkEmpty(decodeGfsk(work, 0, true));

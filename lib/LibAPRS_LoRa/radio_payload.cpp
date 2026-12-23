@@ -82,7 +82,7 @@ AisFrame nextAis(uint8_t *bytes, size_t length)
     size_t decoded = 0;
     // Reuse the last input byte at the next offset. HDLC writes behind
     // its read position, leaving that byte and the following data intact.
-    const size_t consumed = hdlcDecode(bytes, decoded, bytes, length);
+    const size_t consumed = hdlcDecodeAX25(bytes, decoded, bytes, length);
     if (decoded <= 2)
         return {nullptr, 0, consumed};
     return {bytes, decoded - 2, consumed};
