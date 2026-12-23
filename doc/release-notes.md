@@ -11,6 +11,12 @@ that sends neither. Before, two packets sent shortly after each other became one
 with a `SOURCE>DESTINATION:information` header goes on air, so the bytes of a KISS app are no
 longer transmitted as text.
 
+### Received packets to a phone over BLE
+
+A line of the TNC2 mode now ends with LF, so apps that read lines, such as APRSdroid, see it.
+A line or KISS frame that is longer than one notification is sent in parts; before, BLE cut
+the rest off.
+
 ### The age of a sensor value on the web page
 
 The age on the sensor page began again from 0 after 49.7 days for a sensor that had stopped

@@ -250,8 +250,8 @@ size_t NordicUARTService::write(const uint8_t *data, size_t size)
 {
    if (pTxCharacteristic)
    {
-      pTxCharacteristic->notify(data, size);
-      return size;
+      // 0 when the stack has no buffer for the notification, so that the caller can wait.
+      return pTxCharacteristic->notify(data, size) ? size : 0;
    }
    else
       return 0;

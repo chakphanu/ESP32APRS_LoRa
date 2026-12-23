@@ -18,6 +18,8 @@ namespace {
 auto &port() { return SerialBT; }
 bool linked() { return true; }
 size_t replyLimit() { return atReplyLimit; }
+// The library queues the bytes itself.
+constexpr unsigned sendRetries = 0;
 // Nothing calls SerialBT.begin() yet.
 void startPort() {}
 #else
@@ -40,6 +42,9 @@ size_t replyLimit()
     }
     return limit;
 }
+
+// Waits of 10 ms for a notification buffer of the stack, for one line or frame.
+constexpr unsigned sendRetries = 10;
 
 void startPort()
 {

@@ -27,6 +27,9 @@ constexpr int bytesPerPass = 1024;
 // Some apps and terminals send a line without CR or LF.
 constexpr uint32_t lineSilenceMs = 1000;
 
+// A line to the phone was cut and still lacks its end. Only taskAPRS.
+bool lineCut = false;
+
 void sendLineToAir(const fw::tnc::LineAssembler &line)
 {
     // The queue reads a C string, so the header must be whole up to the first NUL.
@@ -55,6 +58,41 @@ void readTncLines(fw::tnc::LineAssembler &line)
     }
 }
 
+// Sends in parts that one notification delivers, in order. False when the stack stays
+// without a buffer and the rest has to be given up.
+bool sendParts(const uint8_t *data, size_t length, unsigned &retries)
+{
+    const size_t limit = replyLimit();
+    if (!limit)
+        return false;
+    while (length)
+    {
+        const size_t part = length < limit ? length : limit;
+        if (port().write(data, part) == part)
+        {
+            data += part;
+            length -= part;
+        }
+        else if (!retries--)
+            return false;
+        else
+            vTaskDelay(10 / portTICK_PERIOD_MS);
+    }
+    return true;
+}
+
+// An app takes a line when its LF has arrived. A cut line gets its LF before the next
+// one, so that they are not read as one.
+void sendTncLine(const String &tnc2)
+{
+    static constexpr uint8_t end = '\n';
+    unsigned retries = sendRetries;
+    if (lineCut && !sendParts(&end, 1, retries))
+        return;
+    lineCut = !(sendParts(reinterpret_cast<const uint8_t *>(tnc2.c_str()), tnc2.length(), retries) &&
+                sendParts(&end, 1, retries));
+}
+
 } // namespace
 
 void serviceBluetooth()
@@ -68,7 +106,8 @@ void serviceBluetooth()
     if (!open || config.bt_mode != 2)
         kiss.discardPartialFrame();
     if (!open)
-    { // Unread bytes must not reach the next connection.
+    { // Unread bytes and a line that was cut must not reach the next connection.
+        lineCut = false;
         for (int left = bytesPerPass; left > 0 && port().read() >= 0; --left)
         {
         }
@@ -109,12 +148,14 @@ void mirrorToBluetooth(uint8_t (&pkg)[KISS_MAX_PACKET_LEN], const AX25Body &body
     if (hasTnc2 && (config.bt_mode == 1 || config.bt_mode == 3))
     {
         if (linked())
-            port().write(reinterpret_cast<const uint8_t *>(tnc2.c_str()), tnc2.length());
+            sendTncLine(tnc2);
     }
     else if (config.bt_mode == 2)
     { // KISS
         const size_t length = kiss_wrapper(pkg, body);
+        // The mark at the start of the next frame ends one that was cut.
+        unsigned retries = sendRetries;
         if (linked())
-            port().write(pkg, length);
+            sendParts(pkg, length, retries);
     }
 }

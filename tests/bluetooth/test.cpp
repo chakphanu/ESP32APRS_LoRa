@@ -35,6 +35,14 @@ unsigned long millis()
     return clockMs;
 }
 void mockLog(const char *, ...) {}
+static unsigned waits, freedPerWait;
+void vTaskDelay(unsigned long)
+{
+    ++waits;
+#ifndef CONFIG_IDF_TARGET_ESP32
+    nus.room += freedPerWait;
+#endif
+}
 // ESP32's C library supplies these on the device.
 extern "C" char *ltoa(long, char *, int);
 extern "C" char *ultoa(unsigned long, char *, int);
@@ -44,7 +52,7 @@ extern "C" char *utoa(unsigned int value, char *out, int base) { return ultoa(va
 static std::string frame, command, answer;
 static std::vector<std::string> sent;
 static uint8_t sentTo;
-static size_t limit;
+static size_t limit, kissBytes = 2;
 static AtSource source;
 uint8_t fw::aprs::igateChannels() { return RF_CHANNEL | INET_CHANNEL; }
 bool pkgTxPush(const char *info, size_t length, int, uint8_t channels, const DigiKey *)
@@ -56,9 +64,9 @@ bool pkgTxPush(const char *info, size_t length, int, uint8_t channels, const Dig
 void KissParser::feed(uint8_t byte) { frame += static_cast<char>(byte); }
 size_t kiss_wrapper(uint8_t (&out)[KISS_MAX_PACKET_LEN], const AX25Body &)
 {
-    out[0] = FEND;
-    out[1] = 0;
-    return 2;
+    for (size_t i = 0; i < kissBytes; ++i)
+        out[i] = i == 0 ? FEND : i - 1;
+    return kissBytes;
 }
 String handleATCommand(String cmd, AtSource from, size_t replyLimit)
 {
@@ -198,15 +206,82 @@ static void tncLines()
 #endif
 }
 
-static std::string mirror(int mode, bool hasTnc2 = true)
+static std::string mirror(int mode, bool hasTnc2 = true, const std::string &tnc2 = "N0CALL>APRS:x")
 {
     static uint8_t space[KISS_MAX_PACKET_LEN];
     static AX25Body body{};
     config.bt_mode = mode;
     port.output = "";
-    mirrorToBluetooth(space, body, "N0CALL>APRS:x", hasTnc2);
+    mirrorToBluetooth(space, body, tnc2.c_str(), hasTnc2);
     return port.output;
 }
+
+#ifndef CONFIG_IDF_TARGET_ESP32
+// What a phone gets when a notification holds less than a line, and when the stack is full.
+static void sentInParts(NimBLEServer &server)
+{
+    const std::string line = "N0CALL-7>APRS,WIDE1-1:" + std::string(60, 'x');
+    auto within = [](size_t most) {
+        for (const std::string &part : nus.parts)
+            assert(!part.empty() && part.size() <= most);
+        nus.parts.clear();
+    };
+
+    // Parts that one notification delivers to every peer, in order.
+    server.mtus = {247, 23};
+    nus.parts.clear();
+    assert(mirror(1, true, line) == line + "\n" && !waits);
+    within(20);
+    kissBytes = 100;
+    const std::string frame = mirror(2);
+    assert(frame.size() == 100 && frame.front() == char(FEND) && frame.back() == 98);
+    within(20);
+    server.mtus = {247};
+    assert(mirror(1, true, line) == line + "\n" && nus.parts.size() <= 2);
+    within(244);
+
+    // A full stack is waited for.
+    server.mtus = {23};
+    nus.room = 1;
+    freedPerWait = 1;
+    assert(mirror(1, true, line) == line + "\n" && waits);
+    within(20);
+
+    // Not for long: the rest of the line is given up, and the next starts on its own.
+    for (int mode : {1, 3})
+    {
+        nus.room = 2;
+        freedPerWait = 0;
+        waits = 0;
+        assert(mirror(mode, true, line) == line.substr(0, 40) && waits == 10);
+        waits = 0;
+        assert(mirror(mode, true, line).empty() && waits == 10); // Not joined to the cut one.
+        nus.room = ~0u;
+        assert(mirror(mode, true, line) == "\n" + line + "\n");
+        assert(mirror(mode, true, line) == line + "\n");
+    }
+
+    // The waits are for the whole line, not for each of its parts.
+    nus.room = 0;
+    freedPerWait = 1;
+    waits = 0;
+    kissBytes = 400;
+    assert(mirror(2).size() == 200 && waits == 10);
+    nus.room = ~0u;
+    kissBytes = 2;
+    assert(mirror(2) == std::string("\xC0\0", 2)); // A frame starts with its own mark.
+
+    // A new connection owes nothing.
+    nus.room = 1;
+    freedPerWait = 0;
+    mirror(1, true, line);
+    nus.room = ~0u;
+    nus.peer = false;
+    serviceBluetooth();
+    nus.peer = true;
+    assert(mirror(1, true, line) == line + "\n");
+}
+#endif
 
 int main()
 {
@@ -252,8 +327,14 @@ int main()
     config.bt_master = false;
     assert(mirror(1).empty()); // Bluetooth is off.
     config.bt_master = true;
-    for (int mode : {1, 3})
-        assert(mirror(mode) == "N0CALL>APRS:x" && mirror(mode, false).empty());
+#ifndef CONFIG_IDF_TARGET_ESP32
+    server.mtus = {247};
+#endif
+    for (int mode : {1, 3}) // A line ends with LF, which an app waits for.
+        assert(mirror(mode) == "N0CALL>APRS:x\n" && mirror(mode, false).empty());
     assert(mirror(2, false) == std::string("\xC0\0", 2) && mirror(0).empty());
+#ifndef CONFIG_IDF_TARGET_ESP32
+    sentInParts(server);
+#endif
     std::puts("Bluetooth: modes, replies and mirrored frames passed");
 }
