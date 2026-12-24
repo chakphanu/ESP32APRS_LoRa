@@ -108,6 +108,7 @@ struct NimBLEDevice
     static inline bool secured = false, advertising = false;
     static inline uint32_t passkey = 0;
     static inline int power = 0, powerCalls = 0, bondsDeleted = 0;
+    static inline bool bondsDeletable = true;
     static inline int (*gap)(ble_gap_event *, void *) = nullptr;
     static void setSecurityAuth(bool bonding, bool mitm, bool sc) { secured = bonding && mitm && sc; }
     static void setSecurityPasskey(uint32_t key) { passkey = key; }
@@ -131,7 +132,7 @@ struct NimBLEDevice
     static bool deleteAllBonds()
     {
         ++bondsDeleted;
-        return true;
+        return bondsDeletable;
     }
 };
 inline int ble_gatts_reset()

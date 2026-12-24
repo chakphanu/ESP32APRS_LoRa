@@ -26,10 +26,10 @@ bool appendFrame(String &line, const AX25Msg &packet)
 }
 } // namespace
 
-int packet2Raw(String &line, const AX25Msg &packet)
+int packet2Raw(String &line, const AX25Msg &packet, size_t shortestInfo)
 {
     line.clear();
-    if (packet.len < 5 || packet.len > AX25_MAX_INFO_LEN ||
+    if (packet.len < shortestInfo || packet.len > AX25_MAX_INFO_LEN ||
         packet.rpt_count > AX25_MAX_RPT)
         return 0;
     if (!appendFrame(line, packet))

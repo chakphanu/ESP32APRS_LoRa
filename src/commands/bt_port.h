@@ -12,6 +12,7 @@ extern BluetoothSerial SerialBT;
 #include <NuSerial.hpp>
 #include <NimBLEDevice.h>
 #include <nimble/nimble/host/include/host/ble_esp_gatt.h>
+#include <nvs.h>
 #include <atomic>
 #include "config_persistence.h"
 #endif
@@ -66,18 +67,62 @@ struct PairOnConnect : NimBLEServerCallbacks
 
 // Each wrong PIN tells its sender one more of the 20 bits, so a few are the most to allow.
 constexpr unsigned wrongPinLimit = 5;
-std::atomic<unsigned> wrongPins{0}; // Since the start or the last change of the PIN.
+std::atomic<unsigned> wrongPins{0}; // Since the last change of the PIN, also across restarts.
 
-// In the host task. A pairing that the phone gives up is no wrong PIN.
-int countWrongPins(ble_gap_event *event, void *)
+// What the flash knows of the PIN: the one that the bonds belong to, and how often it was missed.
+// A restart or a new settings file must neither forgive wrong PINs nor keep the phones of an old one.
+struct PinRecord
 {
-    if (event->type != BLE_GAP_EVENT_ENC_CHANGE ||
-        event->enc_change.status != BLE_HS_SM_US_ERR(BLE_SM_ERR_CONFIRM_MISMATCH) || ++wrongPins < wrongPinLimit)
-        return 0;
-    // One that nobody knows. The phones that have paired have keys of their own.
+    uint32_t pin, wrong;
+};
+constexpr char pinSpace[] = "bt-pin", pinEntry[] = "used";
+
+bool readPinRecord(PinRecord &out)
+{
+    nvs_handle_t flash;
+    if (nvs_open(pinSpace, NVS_READONLY, &flash) != ESP_OK)
+        return false;
+    size_t size = sizeof(out);
+    const bool read = nvs_get_blob(flash, pinEntry, &out, &size) == ESP_OK && size == sizeof(out);
+    nvs_close(flash);
+    return read;
+}
+
+void writePinRecord(const PinRecord &record)
+{
+    nvs_handle_t flash;
+    bool written = false;
+    if (nvs_open(pinSpace, NVS_READWRITE, &flash) == ESP_OK)
+    {
+        written = nvs_set_blob(flash, pinEntry, &record, sizeof(record)) == ESP_OK && nvs_commit(flash) == ESP_OK;
+        nvs_close(flash);
+    }
+    if (!written)
+        log_w("The state of the Bluetooth PIN is not saved");
+}
+
+// Before the service is offered with this PIN. Another one than the last ends all bonds.
+void takePin(uint32_t pin)
+{
+    PinRecord last;
+    if (readPinRecord(last) && last.pin == pin)
+    {
+        wrongPins = last.wrong;
+        return;
+    }
+    wrongPins = 0;
+    // The bonds first: without the record the next start tries again.
+    if (NimBLEDevice::deleteAllBonds())
+        writePinRecord({pin, 0});
+    else
+        log_w("The phones of the old Bluetooth PIN are not forgotten");
+}
+
+// One that nobody knows. The phones that have paired have keys of their own.
+void refusePairing()
+{
     NimBLEDevice::setSecurityPasskey(esp_random() % 1000000);
-    log_w("Too many wrong Bluetooth PINs: no new phone can pair until the PIN is changed or the device restarts");
-    return 0;
+    log_w("Too many wrong Bluetooth PINs: no new phone can pair until the PIN is changed");
 }
 
 struct ServiceSettings
@@ -85,6 +130,23 @@ struct ServiceSettings
     uint32_t pin;
     char uuid[sizeof(config.bt_uuid)], send[sizeof(config.bt_uuid_tx)], receive[sizeof(config.bt_uuid_rx)];
 };
+// What the stack runs with. taskNetwork starts the port, from then on only taskAPRS.
+std::atomic<bool> portStarted{false};
+ServiceSettings offered;
+
+// In the host task. A pairing that the phone gives up is no wrong PIN.
+int countWrongPins(ble_gap_event *event, void *)
+{
+    if (event->type != BLE_GAP_EVENT_ENC_CHANGE ||
+        event->enc_change.status != BLE_HS_SM_US_ERR(BLE_SM_ERR_CONFIRM_MISMATCH) || wrongPins >= wrongPinLimit)
+        return 0;
+    const unsigned wrong = ++wrongPins;
+    if (wrong >= wrongPinLimit)
+        refusePairing();
+    writePinRecord({offered.pin, wrong}); // At most as often as the limit for each PIN.
+    return 0;
+}
+
 ServiceSettings serviceSettings()
 {
     ServiceSettings now;
@@ -95,9 +157,6 @@ ServiceSettings serviceSettings()
     return now;
 }
 
-// What the stack runs with. taskNetwork starts the port, from then on only taskAPRS.
-std::atomic<bool> portStarted{false};
-ServiceSettings offered;
 bool reopening = false;
 int8_t powerInUse;
 
@@ -115,15 +174,20 @@ void openService(const ServiceSettings &next)
     const bool ask = offered.pin > 0;
     NimBLEDevice::setSecurityAuth(ask, ask, ask); /** bonding, MITM, BLE secure connections */
     NimBLEDevice::setSecurityIOCap(ask ? BLE_HS_IO_DISPLAY_ONLY : BLE_HS_IO_NO_INPUT_OUTPUT);
-    if (ask)
+    takePin(offered.pin);
+    if (ask && wrongPins >= wrongPinLimit)
+        refusePairing();
+    else if (ask)
         NimBLEDevice::setSecurityPasskey(offered.pin);
-    wrongPins = 0;
     NordicUARTService::requireAuthentication = ask;
     NuSerial.begin_uuid(offered.uuid, offered.send, offered.receive, 115200);
 }
 
 void startPort()
 {
+    // taskNetwork is made anew after a light sleep. The port has stayed and belongs to taskAPRS.
+    if (portStarted)
+        return;
     // Initialize BLE stack and Nordic UART service
     NimBLEDevice::init(config.bt_name);
     applyPower();
@@ -173,7 +237,6 @@ void servicePort()
     server->start(); // Only this forgets the old service, and not while a phone is connected.
     if (server->getServiceByUUID(offered.uuid))
         return;
-    NimBLEDevice::deleteAllBonds();
     openService(next);
     reopening = false;
     log_d("Bluetooth uses the new PIN");

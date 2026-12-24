@@ -160,7 +160,7 @@ export default {
     wifi_password: "8 to 62 characters. An empty one means a network without a password.",
     user: "Empty when the broker asks for none.",
     subscribe: "A topic. The radio sends what arrives there. A text that starts with AT is a command, and runs only when MQTT is on under AT-COMMAND CHANNEL on the page MOD. Empty listens to nothing.",
-    bt_pin: "6 digits. With one, a phone must pair before it can send or receive. Without one everybody can connect. After 5 wrong PINs no new phone can pair until the PIN is changed or the device restarts. Phones that have paired still connect.",
+    bt_pin: "6 digits. With one, a phone must pair before it can send or receive. Without one everybody can connect. After 5 wrong PINs no new phone can pair until the PIN is changed, also after a restart. Phones that have paired still connect.",
     bt_power: "Less power, less range. 9 dBm is the most.",
     de_pin: "Switches the RS-485 driver to sending. -1 without one.", modem_uart: "The modem has it for itself, whatever is set for the port.",
     sim_pin: "Of the SIM card, 4 to 7 digits. Empty for a card without one.", gnss_command: "Sent to the receiver when the device starts.",

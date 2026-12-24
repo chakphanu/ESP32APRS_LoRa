@@ -11,5 +11,8 @@ constexpr size_t tnc2Capacity = 2 * addressChars + 2 +
                                 AX25_MAX_RPT * (addressChars + 2) + AX25_MAX_INFO_LEN;
 }
 
+// Shorter information of a received packet counts as none.
+constexpr size_t shortestHeardInfo = 5;
+
 // Replace the caller's line, or leave it empty on failure.
-int packet2Raw(String &line, const AX25Msg &packet);
+int packet2Raw(String &line, const AX25Msg &packet, size_t shortestInfo = shortestHeardInfo);

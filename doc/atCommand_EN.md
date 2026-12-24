@@ -144,7 +144,7 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+BT_NAME? | `AT+BT_NAME?` | None | Get device name | `AT+BT_NAME?` | `ESP32APRS` |
 | AT+BT_NAME= | `AT+BT_NAME="<name>"` | name: string | Set device name | `AT+BT_NAME="MyAPRS"` | `OK` |
 | AT+BT_PIN? | `AT+BT_PIN?` | None | Get PIN | `AT+BT_PIN?` | `1234` |
-| AT+BT_PIN= | `AT+BT_PIN=<value>` | value: PIN of 6 digits, 0: none | Set PIN; with one, a phone must pair over BLE before it can send or receive. Takes effect at once: every phone is disconnected and has to pair again. After 5 wrong PINs no new phone can pair until the PIN is changed or the device restarts | `AT+BT_PIN=123456` | `OK` |
+| AT+BT_PIN= | `AT+BT_PIN=<value>` | value: PIN of 6 digits, 0: none | Set PIN; with one, a phone must pair over BLE before it can send or receive. Takes effect at once: every phone is disconnected and has to pair again. After 5 wrong PINs no new phone can pair until the PIN is changed, also after a restart | `AT+BT_PIN=123456` | `OK` |
 | AT+BT_POWER? | `AT+BT_POWER?` | None | Get the BLE transmit power in dBm | `AT+BT_POWER?` | `9` |
 | AT+BT_POWER= | `AT+BT_POWER=<value>` | -12, -9, -6, -3, 0, 3, 6 or 9 dBm | Set the BLE transmit power (ESP32-S3/C3/C6), used at once | `AT+BT_POWER=9` | `OK` |
 | AT+BT_UUID? | `AT+BT_UUID?` | None | Get UUID (ESP32-S3/C3) | `AT+BT_UUID?` | `00001801-...` |

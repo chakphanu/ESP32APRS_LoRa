@@ -6,8 +6,13 @@ What changes for users, and what to check after an update. Newest first.
 
 ### Bluetooth: wrong PINs are limited, and a new PIN and the power hold at once
 
-- After 5 wrong PINs no new phone can pair until the PIN is changed or the device restarts. Before,
-  the PIN could be guessed without a limit. Phones that have paired still connect.
+- After 5 wrong PINs no new phone can pair until the PIN is changed. The wrong ones are counted from
+  one change of the PIN to the next, also across restarts and sleep. Before, the PIN could be guessed
+  without a limit. Phones that have paired still connect.
+- A phone that paired with an old PIN is forgotten, also when the PIN was changed while Bluetooth was
+  off, by a factory reset or by a restored settings file. After this update every phone has to pair
+  again once.
+- In the KISS mode a packet of an app with less than 5 characters of information is sent too.
 - A new PIN is used at once, not after a restart. Every phone is disconnected. Remove the device
   from the Bluetooth list of the phone and pair again.
 - The transmit power of Bluetooth can be set on the page WiFi and with `AT+BT_POWER`, in dBm from

@@ -49,7 +49,7 @@ void sendFrameToAir(const AX25FrameView &frame)
     body.assign(frame);
     ax25_unpack(packet, body);
     String line;
-    if (packet2Raw(line, packet) > 0)
+    if (packet2Raw(line, packet, 1) > 0) // A short status is a packet too.
         sendLineToAir(line.c_str(), line.length());
 }
 

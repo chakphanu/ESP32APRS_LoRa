@@ -15,6 +15,9 @@ static MockSerial &port = SerialBT;
 #else
 #include <NimBLEDevice.h>
 #include <NuSerial.hpp>
+#include <nvs.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include "config_persistence.h"
 static MockNus nus;
 MockNus &NuSerial = nus;
@@ -245,6 +248,10 @@ static void kissFrames()
     receive(2, frame(">short"));
     assert(sent == Lines{head + ">short"});
 
+    // Short information, as a line in the TNC2 mode.
+    receive(2, frame(">QRV") + frame(">"));
+    assert((sent == Lines{head + ">QRV", head + ">"}));
+
     // No frame, no information, and a NUL that would cut the line for the queue.
     receive(2, std::string("\xC0\x00\x00\xC0", 4) + std::string("\xC0\x01\x20\xC0", 4) + frame(""));
     assert(sent.empty() && !received);
@@ -330,6 +337,110 @@ static void sentInParts(NimBLEServer &server)
 #endif
 
 #ifndef CONFIG_IDF_TARGET_ESP32
+static void pairingEnds(int status)
+{
+    ble_gap_event event{BLE_GAP_EVENT_ENC_CHANGE, {status}};
+    NimBLEDevice::gap(&event, nullptr);
+}
+static const int wrongPin = BLE_HS_SM_US_ERR(BLE_SM_ERR_CONFIRM_MISMATCH);
+
+// One run of the device from its start with this PIN. Only the flash stays for the next one.
+template <typename Run> static void deviceRun(uint32_t pin, Run run)
+{
+    int pipes[2];
+    assert(!pipe(pipes));
+    const pid_t child = fork();
+    assert(child >= 0);
+    if (!child)
+    {
+        config.bt_master = true;
+        config.bt_pin = pin;
+        bluetooth_init();
+        run();
+        const auto entry = nvsFlash.saved.begin();
+        if (entry != nvsFlash.saved.end())
+        {
+            const std::string all = entry->first + '=' + entry->second;
+            assert(write(pipes[1], all.data(), all.size()) == ssize_t(all.size()));
+        }
+        _exit(0);
+    }
+    close(pipes[1]);
+    char bytes[100];
+    const ssize_t size = read(pipes[0], bytes, sizeof(bytes));
+    close(pipes[0]);
+    int status;
+    assert(waitpid(child, &status, 0) == child && status == 0);
+    nvsFlash.saved.clear();
+    const std::string all(bytes, size > 0 ? size : 0);
+    if (const size_t mark = all.find('='); mark != std::string::npos)
+        nvsFlash.saved[all.substr(0, mark)] = all.substr(mark + 1);
+}
+
+// Wrong PINs and the phones of an old PIN over restarts.
+static void pinOverRestarts()
+{
+    const auto open = [](uint32_t pin) { return NimBLEDevice::passkey == pin; };
+    // Without a record nobody knows which PIN the bonds are of.
+    deviceRun(123456, [&] {
+        assert(open(123456) && NimBLEDevice::bondsDeleted == 1);
+        for (int i = 0; i < 3; ++i)
+            pairingEnds(wrongPin);
+        // The network task starts again after a light sleep, which forgives nothing.
+        bluetooth_init();
+        assert(nus.starts == 1 && NimBLEDevice::bondsDeleted == 1 && open(123456));
+        pairingEnds(wrongPin);
+        assert(open(123456));
+    });
+    // The fifth, after a restart.
+    deviceRun(123456, [&] {
+        assert(open(123456) && !NimBLEDevice::bondsDeleted);
+        pairingEnds(wrongPin);
+        assert(!open(123456));
+        const int commits = nvsFlash.commits;
+        for (int i = 0; i < 50; ++i)
+            pairingEnds(wrongPin);
+        assert(nvsFlash.commits == commits); // Nobody wears the flash out.
+    });
+    deviceRun(123456, [&] {
+        assert(!open(123456) && nus.protectedService && !NimBLEDevice::bondsDeleted);
+        bluetooth_init();
+        assert(!open(123456));
+    });
+    // Changed while Bluetooth was off or by a settings file.
+    deviceRun(654321, [&] { assert(open(654321) && NimBLEDevice::bondsDeleted == 1); });
+    deviceRun(654321, [&] { assert(open(654321) && !NimBLEDevice::bondsDeleted); });
+    deviceRun(0, [&] { assert(!nus.protectedService && NimBLEDevice::bondsDeleted == 1); });
+    // Bonds that could not be deleted are tried again at the next start.
+    NimBLEDevice::bondsDeletable = false;
+    deviceRun(654321, [&] { assert(NimBLEDevice::bondsDeleted == 1); });
+    NimBLEDevice::bondsDeletable = true;
+    deviceRun(654321, [&] { assert(NimBLEDevice::bondsDeleted == 1); });
+    deviceRun(654321, [&] { assert(!NimBLEDevice::bondsDeleted); });
+    // A change at run time holds for the next start too.
+    deviceRun(654321, [&] {
+        config.bt_pin = 111111;
+        serviceBluetooth();
+        assert(open(111111) && NimBLEDevice::bondsDeleted == 1);
+        pairingEnds(wrongPin);
+    });
+    deviceRun(111111, [&] {
+        assert(open(111111) && !NimBLEDevice::bondsDeleted);
+        for (int i = 0; i < 4; ++i)
+            pairingEnds(wrongPin);
+        assert(!open(111111));
+    });
+    // Flash that does not work still leaves the limit of this run.
+    nvsFlash.saved.clear();
+    nvsFlash.broken = true;
+    deviceRun(123456, [&] {
+        for (int i = 0; i < 5; ++i)
+            pairingEnds(wrongPin);
+        assert(!open(123456));
+    });
+    nvsFlash.broken = false;
+}
+
 // A PIN asks a phone to pair, and sizes what is sent by the phones that have paired.
 static void pairing()
 {
@@ -367,11 +478,8 @@ static void pairing()
     assert((NimBLEDevice::securityAsked == std::vector<uint16_t>{7}));
 
     // Only a wrong PIN counts, not a pairing that ends in another way.
-    const auto ends = [](int status) {
-        ble_gap_event event{BLE_GAP_EVENT_ENC_CHANGE, {status}};
-        NimBLEDevice::gap(&event, nullptr);
-    };
-    const int wrong = BLE_HS_SM_US_ERR(BLE_SM_ERR_CONFIRM_MISMATCH);
+    const auto ends = pairingEnds;
+    const int wrong = wrongPin;
     for (int i = 0; i < 20; ++i)
         ends(i % 2 ? 0 : 13);
     for (int i = 0; i < 4; ++i)
@@ -436,6 +544,7 @@ static void pairing()
 int main()
 {
 #ifndef CONFIG_IDF_TARGET_ESP32
+    pinOverRestarts();
     pairing();
     // Nobody is connected: nothing is taken and nothing written.
     config.bt_master = true;
