@@ -94,7 +94,9 @@ libs = ["knolleary/PubSubClient@^2.8"]
 kind = "feature"
 defines = ["BLUETOOTH"]
 sources = ["src/commands/bt.cpp"]
-libs = ["h2zero/NimBLE-Arduino@^2.3.4"]
+# This version alone: bt_port.h uses parts of it that are not its API. Try another one with a phone
+# and a change of the PIN while the device runs.
+libs = ["h2zero/NimBLE-Arduino@2.6.0"]
 lib_dirs = ["./lib_extra/NuS-NimBLE-Serial"]
 
 [part.sd]

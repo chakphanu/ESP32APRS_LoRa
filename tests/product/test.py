@@ -18,7 +18,7 @@ CATALOG = product.load_catalog(ROOT / "product/catalog.toml")
 LIBS = {
     "ppp": "symlink://lib_extra/PPP",
     "mqtt": "knolleary/PubSubClient@^2.8",
-    "nimble": "h2zero/NimBLE-Arduino@^2.3.4",
+    "nimble": "h2zero/NimBLE-Arduino@2.6.0",
     "sh1106": "aki237/Adafruit_ESP32_SH1106 @ ^1.0.2",
     "st7735": "adafruit/Adafruit ST7735 and ST7789 Library@^1.10.4",
     "pixel": "adafruit/Adafruit NeoPixel@^1.11.0",
@@ -285,6 +285,11 @@ def check_bad_products():
         (dict(custom_board="", custom_shipping="never"), "env e: custom_shipping is yes or no"),
         (dict(custom_board="", build_flags="-DSTRIP_PIN=1"), "env e:", "-DSTRIP_PIN", "pixels and FW_HAS_PIXELS"),
         (dict(custom_board="", build_flags="-DPCF85063"), "-DPCF85063", "FW_HAS_PCF85063"),
+        (dict(custom_board="", build_flags="-Os '-DPPPOS'"), "env e:", "-DPPPOS (use custom_features = ppp)"),
+        (dict(custom_board="", build_flags='"-D NO_WIREGUARD"'), "custom_features = -vpn"),
+        (dict(custom_board="", build_flags="-D'FW_BOARD=ht_ct62'"), "custom_board = ht_ct62"),
+        (dict(custom_board="", build_flags="-DFW_HAS_PIXELS=1"), "env e:", "-DFW_HAS_PIXELS", "the board profile"),
+        (dict(custom_board="", build_flags="'-DOPEN"), "env e:", "a quote that does not end"),
         (dict(platform="x/54.03.21/y"), "env e: unknown platform"),
     ]
     for options, *texts in bad:
@@ -341,7 +346,7 @@ def check_bad_catalogs():
 
 
 def check_flags_that_stay():
-    plan_of("e", build_flags="-Os -Wl,-Map,output.map -DCORE_DEBUG_LEVEL=4 -UOLED -DVHF")
+    plan_of("e", build_flags="-Os -Wl,-Map,output.map -DCORE_DEBUG_LEVEL=4 -UOLED -DVHF '-DNAME=\"a -DPPPOS b\"'")
 
 
 def check_foreign_options():

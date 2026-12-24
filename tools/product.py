@@ -19,6 +19,7 @@ import dataclasses
 import difflib
 import pathlib
 import re
+import shlex
 import tomllib
 
 import product_sensors
@@ -317,14 +318,28 @@ def lib_name(spec):
     return spec.split("@")[0].rstrip().rsplit("/", 1)[-1]
 
 
+def _defines(env, build_flags):
+    """Name and value of every -D, read as PlatformIO does: without the quotes, and -D NAME too."""
+    try:
+        words = shlex.split(build_flags)
+    except ValueError:
+        raise ProductError(f"env {env}: build_flags or build_src_flags have a quote that does not end") from None
+    for word, following in zip(words, words[1:] + [""]):
+        if word.startswith("-D"):
+            name, _, value = (word[2:].strip() or following).partition("=")
+            yield name, value
+
+
 def _check_flags(catalog, env, build_flags):
     """A second choice in build_flags would disagree with the plan sooner or later."""
     found = []
-    for name, value in re.findall(r"(?<!\S)-D\s*(\w+)(?:=(\S+))?", build_flags):
+    for name, value in _defines(env, build_flags):
         if name == "FW_BOARD":
             found.append(f"-DFW_BOARD={value} (use custom_board = {value})")
         if name in MOVED_TO_PROFILE:
             found.append(f"-D{name} (the board profile owns it now, with {MOVED_TO_PROFILE[name]})")
+        if name.startswith("FW_HAS_"):
+            found.append(f"-D{name} (the board profile defines it)")
         for part in catalog.parts:
             if name in (define.split("=")[0] for define in part.defines):
                 # For a part that only comes along, name those that bring it.
