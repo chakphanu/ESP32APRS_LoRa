@@ -327,8 +327,14 @@ bool PPPClass::setPin(const char *pin)
     return true;
 }
 
+#ifdef MOCK_NEW_PPP
+void PPPClass::setResetPin(int8_t pin, bool active, uint32_t ms, uint32_t boot)
+{
+    assert(boot == 100); // The default of the library.
+#else
 void PPPClass::setResetPin(int8_t pin, bool active, uint32_t ms)
 {
+#endif
     record("setResetPin");
     assert(pin == reserved.aux && active && ms == 500);
     _pin_rst = pin;
