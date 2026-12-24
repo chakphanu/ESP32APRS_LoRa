@@ -482,7 +482,9 @@ void taskAPRS(void *pvParameters)
             newDigiPkg = true;
             {
                 uint8_t pkg[KISS_MAX_PACKET_LEN];
-                mirrorExternalTnc(pkg, inPkg.body, tnc2, hasTnc2);
+                // A frame without a radio came from that TNC. It would send its own frame again.
+                if (rxInfo.rfch)
+                    mirrorExternalTnc(pkg, inPkg.body, tnc2, hasTnc2);
                 mirrorToBluetooth(pkg, inPkg.body, tnc2, hasTnc2);
             }
 
