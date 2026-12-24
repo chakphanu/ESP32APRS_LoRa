@@ -26,7 +26,7 @@ void startPort() {}
 auto &port() { return NuSerial; }
 bool linked() { return NuSerial.isConnected(); }
 
-// Bytes that one notification delivers to every connected peer. BLE cuts the rest.
+// Bytes that one notification delivers to every peer that is sent to. BLE cuts the rest.
 size_t replyLimit()
 {
     const NimBLEServer *server = NimBLEDevice::getServer();
@@ -36,6 +36,8 @@ size_t replyLimit()
     size_t limit = BLE_ATT_ATTR_MAX_LEN;
     for (const uint16_t peer : server->getPeerDevices())
     {
+        if (!NordicUARTService::serves(peer))
+            continue;
         const size_t mtu = server->getPeerMTU(peer);
         const size_t room = mtu > notifyHeader ? mtu - notifyHeader : 0;
         limit = room < limit ? room : limit;
@@ -45,6 +47,16 @@ size_t replyLimit()
 
 // Waits of 10 ms for a notification buffer of the stack, for one line or frame.
 constexpr unsigned sendRetries = 10;
+
+// Asks a phone to pair as soon as it connects. An app that only reads writes nothing that
+// would ask for it, and is sent nothing without.
+struct PairOnConnect : NimBLEServerCallbacks
+{
+    void onConnect(NimBLEServer *, NimBLEConnInfo &peer) override
+    {
+        NimBLEDevice::startSecurity(peer.getConnHandle());
+    }
+};
 
 void startPort()
 {
@@ -57,6 +69,9 @@ void startPort()
         NimBLEDevice::setSecurityAuth(true, true, true); /** bonding, MITM, BLE secure connections */
         NimBLEDevice::setSecurityPasskey(config.bt_pin);
         NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY); /** Display only passkey */
+        static PairOnConnect pairing;
+        NimBLEDevice::createServer()->setCallbacks(&pairing, false);
+        NordicUARTService::requireAuthentication = true;
         log_d("Bluetooth asks for the passkey");
     }
     NuSerial.begin_uuid(config.bt_uuid, config.bt_uuid_tx, config.bt_uuid_rx, 115200);

@@ -23,3 +23,6 @@ nus=../../lib_extra/NuS-NimBLE-Serial/src
 "${CXX:-c++}" -std=gnu++2b -Os -pthread -Inus_mock -I../serial/mock -I"$tmp" -I"$nus" \
     nus_stream.cpp "$nus/NuStream.cpp" "$tmp/WString.cpp" "$tmp/Stream.cpp" "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/nus"
 "$tmp/nus"
+# And the service under that stream, which sends.
+"${CXX:-c++}" -std=gnu++2b -Os -pthread -Inus_mock -I"$nus" nus_service.cpp "$nus/NuS.cpp" -o "$tmp/service"
+"$tmp/service"

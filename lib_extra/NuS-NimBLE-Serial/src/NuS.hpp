@@ -55,6 +55,19 @@ public:
   static bool allowMultipleInstances;
 
   /**
+   * @brief When true, a peer writes and is sent to only over an encrypted link that
+   *        it has authenticated by pairing (MITM). Set before start().
+   *
+   * @note False by default.
+   */
+  static bool requireAuthentication;
+
+  /**
+   * @brief Check if data is sent to the peer of this connection
+   */
+  static bool serves(uint16_t connHandle);
+
+  /**
    * @brief Check if a peer is connected and subscribed to this service
    *
    * @return true When a connection is established and
@@ -211,6 +224,8 @@ private:
   NimBLECharacteristic *pTxCharacteristic = nullptr;
   binary_semaphore peerConnected{0};
   uint32_t _subscriberCount = 0;
+
+  bool notifyPeers(const uint8_t *data, size_t size);
 
   /**
    * @brief Create the NuS service in a new or existing GATT server

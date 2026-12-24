@@ -141,7 +141,7 @@
 | AT+BT_NAME? | `AT+BT_NAME?` | ไม่มี | อ่านชื่ออุปกรณ์ | `AT+BT_NAME?` | `ESP32APRS` |
 | AT+BT_NAME= | `AT+BT_NAME="<ชื่อ>"` | ชื่อ: สตริง | ตั้งชื่ออุปกรณ์ | `AT+BT_NAME="MyAPRS"` | `OK` |
 | AT+BT_PIN? | `AT+BT_PIN?` | ไม่มี | อ่าน PIN | `AT+BT_PIN?` | `1234` |
-| AT+BT_PIN= | `AT+BT_PIN=<ค่า>` | ค่า: PIN | ตั้ง PIN | `AT+BT_PIN=1234` | `OK` |
+| AT+BT_PIN= | `AT+BT_PIN=<ค่า>` | ค่า: PIN 6 หลัก, 0: ไม่ใช้ | ตั้ง PIN เมื่อตั้งแล้ว โทรศัพท์ต้อง pair ผ่าน BLE ก่อนจึงส่งและรับได้ มีผลหลัง restart | `AT+BT_PIN=123456` | `OK` |
 | AT+BT_POWER? | `AT+BT_POWER?` | ไม่มี | อ่านกำลังส่ง (ไม่มีผล) | `AT+BT_POWER?` | `0` |
 | AT+BT_POWER= | `AT+BT_POWER=<ค่า>` | ค่า: กำลังส่ง | ตั้งกำลังส่ง (ไม่มีผล) | `AT+BT_POWER=0` | `OK` |
 | AT+BT_UUID? | `AT+BT_UUID?` | ไม่มี | อ่าน UUID (ESP32-S3/C3) | `AT+BT_UUID?` | `00001801-...` |

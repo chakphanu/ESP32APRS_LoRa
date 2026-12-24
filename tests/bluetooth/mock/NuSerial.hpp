@@ -1,11 +1,28 @@
 #pragma once
 #include <Arduino.h>
 #include <vector>
+#include "NimBLEDevice.h"
+// The library sends and protects, see nus_service.cpp. Here only what the port asks of it.
+struct NordicUARTService
+{
+    static inline bool requireAuthentication = false;
+    static bool serves(uint16_t peer)
+    {
+        const auto &paired = NimBLEDevice::server->paired;
+        return !requireAuthentication || (peer < paired.size() && paired[peer]);
+    }
+};
 struct MockNus : MockSerial
 {
     bool peer = false;
     bool isConnected() const { return peer; }
-    void begin_uuid(const char *, const char *, const char *, unsigned long) {}
+    int starts = 0;
+    bool protectedService = false; // What the characteristics were made with.
+    void begin_uuid(const char *, const char *, const char *, unsigned long)
+    {
+        ++starts;
+        protectedService = NordicUARTService::requireAuthentication;
+    }
 
     std::vector<std::string> parts; // What each notification carried.
     unsigned room = ~0u;            // Notifications until the stack has no buffer left.

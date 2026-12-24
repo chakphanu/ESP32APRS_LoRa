@@ -20,6 +20,14 @@ only the networks of the settings, also none that is open but has the name of a 
 password. An open network that an older version joined is not joined again. To use an open
 network, enter its name as a station with an empty password.
 
+### A Bluetooth PIN now protects the BLE port
+
+With a PIN set, a phone that had not paired could still send, in KISS mode on the air and in the
+AT mode as commands, and receive. Now only a phone that has paired with the PIN can. Pair once
+when the phone asks for it; a phone that had paired with the PIN keeps working. If the phone was
+paired before the PIN was set, remove the device in the Bluetooth settings of the phone and pair
+again. Without a PIN nothing changes.
+
 ### The own WiFi network starts with its own password
 
 When WiFi started, the device could show the network of the last settings, or one without a

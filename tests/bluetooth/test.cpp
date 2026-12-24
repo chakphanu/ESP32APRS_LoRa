@@ -283,10 +283,55 @@ static void sentInParts(NimBLEServer &server)
 }
 #endif
 
+#ifndef CONFIG_IDF_TARGET_ESP32
+// A PIN asks a phone to pair, and sizes what is sent by the phones that have paired.
+static void pairing()
+{
+    config.bt_master = true;
+    config.bt_pin = 0;
+    bluetooth_init();
+    NimBLEServer &server = *NimBLEDevice::createServer();
+    assert(nus.starts == 1 && !nus.protectedService && !server.callbacks);
+
+    config.bt_pin = 123456;
+    bluetooth_init();
+    assert(nus.starts == 2 && nus.protectedService && server.callbacks);
+    NimBLEConnInfo phone{7};
+    server.callbacks->onConnect(&server, phone);
+    assert((NimBLEDevice::securityAsked == std::vector<uint16_t>{7}));
+
+    // A peer that has not paired does not shorten what the others get.
+    const std::string line = "N0CALL-7>APRS,WIDE1-1:" + std::string(60, 'x');
+    nus.peer = true;
+    server.mtus = {23, 247};
+    server.paired = {false, true};
+    config.at_cmd_bluetooth = true;
+    receive(3, "AT\n");
+    assert(limit == 244);
+    nus.parts.clear();
+    assert(mirror(1, true, line) == line + "\n" && nus.parts.size() == 2);
+    server.paired = {true, true};
+    receive(3, "AT\n");
+    assert(limit == 20);
+
+    server.mtus.clear();
+    server.paired.clear();
+    nus.peer = false;
+    nus.parts.clear();
+    nus.output.clear();
+    NordicUARTService::requireAuthentication = false;
+    NimBLEDevice::server = nullptr;
+    config.at_cmd_bluetooth = false;
+    config.bt_mode = 0;
+    serviceBluetooth();
+}
+#endif
+
 int main()
 {
     const std::string kiss("\xC0\0\0\xC0", 4);
 #ifndef CONFIG_IDF_TARGET_ESP32
+    pairing();
     // Nobody is connected: nothing is taken and nothing written.
     config.bt_master = true;
     receive(1, "N0CALL>APRS:x\n");

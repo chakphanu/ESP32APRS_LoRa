@@ -32,6 +32,15 @@
 //-----------------------------------------------------------------------------
 
 bool NordicUARTService::allowMultipleInstances = false;
+bool NordicUARTService::requireAuthentication = false;
+
+static uint32_t rxProperties()
+{
+   uint32_t properties = NIMBLE_PROPERTY::WRITE;
+   if (NordicUARTService::requireAuthentication)
+      properties |= NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN;
+   return properties;
+}
 
 void NordicUARTService::init(bool advertise)
 {
@@ -62,7 +71,7 @@ void NordicUARTService::init(bool advertise)
 
                // Create the receive characteristic
                NimBLECharacteristic *pRxCharacteristic =
-                   pNus->createCharacteristic(RX_CHARACTERISTIC_UUID, NIMBLE_PROPERTY::WRITE);
+                   pNus->createCharacteristic(RX_CHARACTERISTIC_UUID, rxProperties());
                if (pRxCharacteristic)
                {
                   pRxCharacteristic->setCallbacks(this); // uses onWrite
@@ -105,7 +114,7 @@ void NordicUARTService::init_uuid(const char *uuid, const char *uuid_tx, const c
 
                // Create the receive characteristic
                NimBLECharacteristic *pRxCharacteristic =
-                   pNus->createCharacteristic(uuid_rx, NIMBLE_PROPERTY::WRITE);
+                   pNus->createCharacteristic(uuid_rx, rxProperties());
                if (pRxCharacteristic)
                {
                   pRxCharacteristic->setCallbacks(this); // uses onWrite
@@ -246,12 +255,32 @@ void NordicUARTService::onSubscribe(
 // Data transmission
 //-----------------------------------------------------------------------------
 
+bool NordicUARTService::serves(uint16_t connHandle)
+{
+   if (!requireAuthentication)
+      return true;
+   const NimBLEConnInfo peer = NimBLEDevice::getServer()->getPeerInfoByHandle(connHandle);
+   return peer.isEncrypted() && peer.isAuthenticated();
+}
+
+bool NordicUARTService::notifyPeers(const uint8_t *data, size_t size)
+{
+   if (!requireAuthentication)
+      return pTxCharacteristic->notify(data, size);
+   // One by one: without a handle the stack sends to every connected peer, subscribed or not.
+   bool sent = true;
+   for (const uint16_t peer : NimBLEDevice::getServer()->getPeerDevices())
+      if (serves(peer))
+         sent = pTxCharacteristic->notify(data, size, peer);
+   return sent;
+}
+
 size_t NordicUARTService::write(const uint8_t *data, size_t size)
 {
    if (pTxCharacteristic)
    {
       // 0 when the stack has no buffer for the notification, so that the caller can wait.
-      return pTxCharacteristic->notify(data, size) ? size : 0;
+      return notifyPeers(data, size) ? size : 0;
    }
    else
       return 0;
@@ -262,7 +291,7 @@ size_t NordicUARTService::send(const char *str, bool includeNullTerminatingChar)
    if (pTxCharacteristic)
    {
       size_t size = includeNullTerminatingChar ? strlen(str) + 1 : strlen(str);
-      pTxCharacteristic->notify((uint8_t *)str, size);
+      notifyPeers((const uint8_t *)str, size);
       return size;
    }
    else
