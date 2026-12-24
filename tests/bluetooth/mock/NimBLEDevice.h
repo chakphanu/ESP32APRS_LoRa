@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <vector>
 #include <cstdint>
 #define BLE_ATT_ATTR_MAX_LEN 512
@@ -31,7 +32,11 @@ struct NimBLEServer
 };
 struct NimBLEAdvertising
 {
-    void setName(const char *) {}
+    // The name moves only when the scan response is on before it is set.
+    bool scanResponse = false;
+    std::string name;
+    void enableScanResponse(bool on) { scanResponse = on; }
+    void setName(const char *) { name = scanResponse ? "in the scan response" : "in the advertisement"; }
 };
 struct NimBLEDevice
 {

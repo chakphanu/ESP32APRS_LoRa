@@ -62,6 +62,9 @@ void startPort()
 {
     // Initialize BLE stack and Nordic UART service
     NimBLEDevice::init(config.bt_name);
+    // An advertisement has no room for the service UUID and a name of more than 8 bytes. Apps
+    // look for the UUID, so the name goes to the scan response.
+    NimBLEDevice::getAdvertising()->enableScanResponse(true);
     NimBLEDevice::getAdvertising()->setName(config.bt_name);
     // BLE Auth
     if (config.bt_pin > 0)
