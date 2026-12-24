@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "millis_timer.h"
 #include "network/tx_power.h"
@@ -57,6 +58,8 @@ struct Driver
     int power = defaultPower;
     bool staUp = false, apUp = false; // The STARTED bit of each interface.
     bool connected = false;
+    std::string joined; // The network of that connection.
+    std::string station; // Of the station settings of the driver.
     int drops = 0; // Disconnects of a station that was connected.
     // The name of the station interface, and the one of the last connection.
     std::string netifName, dhcpName;
@@ -65,8 +68,17 @@ struct Driver
 static std::string hostName;
 constexpr const char *defaultName = "esp32-default";
 
-// What an earlier start of the device left in the flash.
-constexpr const char *storedName = "ESP_DEFAULT", *storedPass = "";
+// What an earlier start of the device left in the flash. Older firmware stored there the
+// open network that it had joined by itself.
+constexpr const char *storedName = "ESP_DEFAULT", *storedPass = "", *storedStation = "cafe";
+
+// The networks around, the strongest first.
+struct Network
+{
+    const char *name;
+    bool open;
+};
+static std::vector<Network> around = {{"home", false}};
 
 static void onAir(const char *where);
 
@@ -78,6 +90,7 @@ bool wifiLowLevelInit(bool persistent)
         driver.ready = true;
         driver.name = storedName;
         driver.pass = storedPass;
+        driver.station = storedStation;
     }
     return true;
 }
@@ -91,7 +104,12 @@ struct wifi_config_t
         uint16_t beacon_interval;
         int authmode, pairwise_cipher;
     } ap;
+    struct
+    {
+        uint8_t ssid[32];
+    } sta;
 };
+constexpr int WIFI_IF_STA = 0;
 int esp_wifi_set_mode(wifi_mode_t mode)
 {
     assert(driver.ready && driver.mode == WIFI_MODE_NULL);
@@ -101,6 +119,12 @@ int esp_wifi_set_mode(wifi_mode_t mode)
 int esp_wifi_set_config(int interface, const wifi_config_t *settings)
 {
     const auto &ap = settings->ap;
+    if (interface == WIFI_IF_STA)
+    {
+        assert(driver.planned & WIFI_MODE_STA);
+        driver.station = reinterpret_cast<const char *>(settings->sta.ssid);
+        return ESP_OK;
+    }
     assert(interface == WIFI_IF_AP && (driver.planned & WIFI_MODE_AP));
     driver.name.assign(reinterpret_cast<const char *>(ap.ssid), ap.ssid_len);
     driver.pass = reinterpret_cast<const char *>(ap.password);
@@ -206,7 +230,15 @@ struct
         return true;
     }
     bool isConnected() const { return driver.connected; }
-    std::string SSID() const { return driver.connected ? "home" : ""; }
+    std::string SSID() const { return driver.connected ? driver.joined : ""; }
+    // Joins what the driver holds, as AT+WIFI_CONNECT asks it to.
+    void reconnect()
+    {
+        if (!(driver.mode & WIFI_MODE_STA) || driver.station.empty())
+            return;
+        driver.connected = true;
+        driver.joined = driver.station;
+    }
     wl_status_t status() const { return driver.connected ? WL_CONNECTED : WL_DISCONNECTED; }
     // The connection comes later, with an event.
     wl_status_t begin(const char *, const char *) { return WL_DISCONNECTED; }
@@ -228,19 +260,50 @@ void vTaskDelay(uint32_t ms) { now += ms; }
 
 static wl_status_t stationResult = WL_CONNECTED;
 static int runs = 0;
+// As WiFiMulti of Arduino 3.3.13 picks and joins: an open network without its password.
 struct
 {
+    struct Entry
+    {
+        std::string name, pass;
+    };
+    std::vector<Entry> list;
+    bool allowOpen = false;
+
+    void APlistClean()
+    {
+        onAir("wifiReloadAPList");
+        list.clear();
+    }
+    bool addAP(const char *name, const char *pass = "")
+    {
+        list.push_back({name, pass});
+        return true;
+    }
     // Blocks for seconds, so the network of the access point is in use meanwhile.
     wl_status_t run()
     {
         runs++;
         onAir("wifiMulti.run");
-        driver.connected = stationResult == WL_CONNECTED;
+        driver.connected = false;
+        for (const Network &network : around)
+        {
+            auto known = [&](const Entry &entry) { return entry.name == network.name; };
+            if (allowOpen && network.open && std::none_of(list.begin(), list.end(), known))
+                addAP(network.name);
+            const auto entry = std::find_if(list.begin(), list.end(), known);
+            if (entry == list.end() || (!network.open && entry->pass.empty()))
+                continue;
+            driver.station = network.name;
+            driver.connected = stationResult == WL_CONNECTED;
+            driver.joined = network.name;
+            break;
+        }
         driver.dhcpName = driver.netifName;
-        return stationResult;
+        return driver.connected ? WL_CONNECTED : WL_DISCONNECTED;
     }
     void setStrictMode(bool) {}
-    void setAllowOpenAP(bool) {}
+    void setAllowOpenAP(bool allow) { allowOpen = allow; }
 } wifiMulti;
 
 static int consoleLines = 0;
@@ -297,7 +360,6 @@ void delay(uint32_t ms)
     }
     onAir("delay");
 }
-void wifiReloadAPList() { onAir("wifiReloadAPList"); }
 
 #include "production.h"
 
@@ -410,6 +472,46 @@ static void hostNames()
         }
     }
     snprintf(config.host_name, sizeof(config.host_name), "aprs");
+}
+
+// The station joins the networks of the settings only, not an open one that is around or in
+// the flash of the driver.
+static void configuredNetworksOnly()
+{
+    stationResult = WL_CONNECTED;
+    for (uint8_t mode : {WIFI_STA_FIX, WIFI_AP_STA_FIX})
+    {
+        around = {{"cafe", true}};
+        boot(mode, "secret-password");
+        assert(!driver.connected);
+        // Every radio that starts forgets the station of the flash.
+        for (int rebuild = 0; rebuild < 2; rebuild++)
+        {
+            WiFi.reconnect(); // AT+WIFI_CONNECT
+            if (driver.connected)
+            {
+                fprintf(stderr, "mode %u: joined the open network '%s' of the flash or of the air\n",
+                        mode, driver.joined.c_str());
+                exit(1);
+            }
+            wifiConnection();
+            run(60000);
+            assert(!driver.connected);
+        }
+
+        around = {{"cafe", true}, {"home", false}};
+        run(60000);
+        assert(driver.connected && driver.joined == "home");
+        assert(wifiMulti.list.size() == 1);
+
+        // A station without a password is a choice of the user.
+        config.wifi_sta[0] = {true, "cafe", ""};
+        wifiApplyConfig();
+        run(60000);
+        assert(driver.connected && driver.joined == "cafe");
+        config.wifi_sta[0] = {true, "home", "key"};
+    }
+    around = {{"home", false}};
 }
 
 // The button switches the radio off, and on again after a while.
@@ -558,6 +660,7 @@ int main()
 
     buttonCycles();
     hostNames();
+    configuredNetworksOnly();
 
     driver = Driver();
     driver.apStarted = false;

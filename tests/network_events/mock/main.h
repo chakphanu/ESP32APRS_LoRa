@@ -9,9 +9,16 @@ inline void log_d(const char *, ...) {}
 uint32_t millis();
 extern volatile bool systemRebootPending;
 
+struct Station
+{
+    bool enable;
+    char wifi_ssid[32], wifi_pass[64];
+};
+
 inline struct Configuration
 {
     bool vpn = true, ppp_napt = true;
+    Station wifi_sta[5] = {};
 } config;
 
 struct IPAddress
@@ -59,6 +66,11 @@ struct arduino_event_info_t
     {
         int reason;
     } wifi_sta_disconnected;
+    struct
+    {
+        uint8_t ssid[32], ssid_len;
+        int authmode = 3; // WPA2-PSK
+    } wifi_sta_connected;
 };
 
 inline struct Access

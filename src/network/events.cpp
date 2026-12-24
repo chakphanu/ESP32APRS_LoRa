@@ -5,7 +5,9 @@
 #include "network/modem.h"
 #include <IPAddress.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
+#include <cstring>
 
 namespace fw::network {
 namespace {
@@ -32,6 +34,21 @@ bool stationDropped()
     const bool asked = station.dropped(now);
     portEXIT_CRITICAL(&mux);
     return asked;
+}
+
+// An open network is for a station of the settings without a password only. WiFiMulti
+// and the driver also join one that merely has the name of a protected station.
+bool unwantedOpenNetwork(const arduino_event_info_t &info)
+{
+    const auto &network = info.wifi_sta_connected;
+    if (network.authmode != WIFI_AUTH_OPEN)
+        return false;
+    for (const auto &entry : config.wifi_sta)
+        if (entry.enable && !entry.wifi_pass[0] && network.ssid_len &&
+            strnlen(entry.wifi_ssid, sizeof(entry.wifi_ssid)) == network.ssid_len &&
+            !memcmp(entry.wifi_ssid, network.ssid, network.ssid_len))
+            return false;
+    return true;
 }
 
 // Runs in the event task. WiFi.begin() here would race with the driver and
@@ -67,6 +84,12 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
         log_d("AP Stopped, mode=%d", (int)WiFi.getMode());
         break;
     case ARDUINO_EVENT_WIFI_STA_CONNECTED:
+        if (unwantedOpenNetwork(info))
+        {
+            log_d("Leaving an open network that the settings do not name");
+            esp_wifi_disconnect();
+            break;
+        }
         stationConnected();
         if (config.vpn)
         {

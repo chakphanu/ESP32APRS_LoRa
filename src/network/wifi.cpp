@@ -78,7 +78,7 @@ static void wifiReloadAPList()
 {
     wifiMulti.APlistClean();
     wifiMulti.setStrictMode(false);  // do not drop an AP that is not in the list
-    wifiMulti.setAllowOpenAP(true);  // allow open networks from the list
+    wifiMulti.setAllowOpenAP(false); // join no network that the settings do not name
     for (int i = 0; i < 5; i++)
     {
         if (config.wifi_sta[i].enable && config.wifi_sta[i].wifi_ssid[0] != 0)
@@ -161,6 +161,11 @@ static void prepareAccessPoint()
     // The driver takes these settings only in a mode with an access point.
     if (esp_wifi_set_mode(WIFI_MODE_APSTA) != ESP_OK || esp_wifi_set_config(WIFI_IF_AP, &own) != ESP_OK)
         log_w("The access point starts with the settings of the driver");
+    // Forget the station of the flash too: older firmware may have left there an open
+    // network that it joined by itself, and WiFi.reconnect() would join it again.
+    wifi_config_t none{};
+    if (esp_wifi_set_config(WIFI_IF_STA, &none) != ESP_OK)
+        log_w("The driver keeps the station of its flash");
 }
 
 // The one way to switch the interfaces. A new station interface takes the host
@@ -296,8 +301,6 @@ static void startWifi(uint8_t wifiMode)
     {
         manualWiFi = true;
         wifiConnection();
-        wifiMulti.setStrictMode(false); // Default is true.  Library will disconnect and forget currently connected AP if it's not in the AP list.
-        wifiMulti.setAllowOpenAP(true); // Default is false.  True adds open APs to the AP list.
     }
 
     if (wifiMode & WIFI_AP_FIX)

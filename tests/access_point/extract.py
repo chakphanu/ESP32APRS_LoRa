@@ -1,4 +1,5 @@
-"""Take the access point, the starts and rebuilds of the radio of taskNetwork and the Wi-Fi button."""
+"""Take the access point, the starts and rebuilds of the radio of taskNetwork, the list of
+stations and the Wi-Fi button."""
 
 from pathlib import Path
 import re
@@ -21,7 +22,7 @@ parts += [take(r"^static IPAddress %s\([^)]*\);$" % name, network)
 parts += [take(r"^static std::atomic<[^>]*> %s\{[^}]*\};$" % name, network)
           for name in ("wifiConfigChangedTime", "wifiConfigChanged")]
 parts += [take(r"^%s\([^)]*\)\n\{.*?^\}" % head, network)
-          for head in ("uint8_t wifiModeEffective", "static void wifiTrackCurrentAP", "void wifiConfigApplyRequest",
+          for head in ("uint8_t wifiModeEffective", "static void wifiReloadAPList", "static void wifiTrackCurrentAP", "void wifiConfigApplyRequest",
                        "static void startAccessPoint", "static wifi_mode_t driverMode", "static void prepareAccessPoint",
                        "static void radioMode",
                        "static void wifiApplyConfig", "static void wifiConnection", "static void startWifi",

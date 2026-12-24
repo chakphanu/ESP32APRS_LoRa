@@ -2,8 +2,11 @@
 #include "main.h"
 #include "ppp_control.h"
 
+#include <esp_wifi.h>
+
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <random>
 #include <thread>
 
@@ -28,10 +31,43 @@ void deferPppRestart(uint32_t delayMs)
 }
 #endif
 
-static void post(arduino_event_id_t event)
+static void post(arduino_event_id_t event, const arduino_event_info_t &info = {})
 {
     for (auto callback : Network.callbacks)
-        callback(event, {});
+        callback(event, info);
+}
+
+// The station stays on an open network only if the settings name it without a password.
+static void openNetworks()
+{
+    const std::string longest(31, 'n');
+    config.wifi_sta[0] = {true, "home", "key"};
+    config.wifi_sta[1] = {true, "library", ""};
+    config.wifi_sta[2] = {false, "cafe", ""};
+    config.wifi_sta[3] = {true, "", ""};
+    snprintf(config.wifi_sta[4].wifi_ssid, sizeof(config.wifi_sta[4].wifi_ssid), "%s", longest.c_str());
+    config.wifi_sta[4].enable = true;
+    fw::network::restartStationRetry();
+    takeRequests();
+
+    auto connect = [](const std::string &name, int authmode) {
+        arduino_event_info_t info{};
+        memcpy(info.wifi_sta_connected.ssid, name.data(), name.size());
+        info.wifi_sta_connected.ssid_len = name.size();
+        info.wifi_sta_connected.authmode = authmode;
+        stationsLeft = 0;
+        post(ARDUINO_EVENT_WIFI_STA_CONNECTED, info);
+        const bool kept = !stationsLeft;
+        assert(takeRequests().renewVpn == kept); // A network that is left is no uplink.
+        return kept;
+    };
+    // An open one of the name of a protected, a disabled or no station at all.
+    for (const char *name : {"home", "cafe", "neighbour", "librar", "library2", ""})
+        assert(!connect(name, WIFI_AUTH_OPEN));
+    assert(connect("library", WIFI_AUTH_OPEN) && connect(longest, WIFI_AUTH_OPEN));
+    assert(connect("home", WIFI_AUTH_WPA2_PSK) && connect("neighbour", WIFI_AUTH_WPA2_PSK));
+    for (auto &station : config.wifi_sta)
+        station = {};
 }
 
 // The rules as they were written inside the event handler and taskNetwork.
@@ -209,6 +245,7 @@ int main()
     rules();
     restarts();
     handler();
+    openNetworks();
     contention();
     puts("Network events passed");
 }

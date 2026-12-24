@@ -13,6 +13,13 @@ interrupted by data. The free memory is about 3 KB less.
 
 To build the firmware yourself you now need PlatformIO Core 6.2.0 or newer (`pio upgrade`).
 
+### No open WiFi network is joined by itself
+
+When none of its networks was in reach, the device joined any open network around. It now joins
+only the networks of the settings, also none that is open but has the name of a network with a
+password. An open network that an older version joined is not joined again. To use an open
+network, enter its name as a station with an empty password.
+
 ### The own WiFi network starts with its own password
 
 When WiFi started, the device could show the network of the last settings, or one without a
