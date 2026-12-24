@@ -13,6 +13,24 @@ interrupted by data. The free memory is about 3 KB less.
 
 To build the firmware yourself you now need PlatformIO Core 6.2.0 or newer (`pio upgrade`).
 
+### An app in KISS mode over Bluetooth can transmit
+
+A frame that an app sent in the KISS mode was taken for a received one: it came back to the app and
+went on air only when the digipeater repeated it. It is now sent like a packet of the TNC2 mode, by
+the switches RF1, RF2 and Internet of the IGate page. RF1 is off in the factory settings, so switch
+it on to transmit what an app sends. Such a frame is no longer digipeated or listed as received.
+
+### An external TNC in KISS mode does not get its own frames back
+
+A frame from the serial port in KISS mode was written back to the same port, where a TNC could
+transmit it again. It is still treated as received, as before.
+
+### Apps find the device by its Bluetooth service
+
+With a Bluetooth name of more than 8 characters, such as the factory name, the device did not
+advertise its service, and an app that looks for the service did not list it. The name is now sent
+in the scan response, so both are visible.
+
 ### No open WiFi network is joined by itself
 
 When none of its networks was in reach, the device joined any open network around. It now joins
@@ -22,7 +40,7 @@ network, enter its name as a station with an empty password.
 
 ### A Bluetooth PIN now protects the BLE port
 
-With a PIN set, a phone that had not paired could still send, in KISS mode on the air and in the
+With a PIN set, a phone that had not paired could still send, in TNC2 mode on the air and in the
 AT mode as commands, and receive. Now only a phone that has paired with the PIN can. Pair once
 when the phone asks for it; a phone that had paired with the PIN keeps working. If the phone was
 paired before the PIN was set, remove the device in the Bluetooth settings of the phone and pair

@@ -49,7 +49,8 @@ extern "C" char *ultoa(unsigned long, char *, int);
 extern "C" char *itoa(int value, char *out, int base) { return ltoa(value, out, base); }
 extern "C" char *utoa(unsigned int value, char *out, int base) { return ultoa(value, out, base); }
 
-static std::string frame, command, answer;
+static std::string command, answer;
+static unsigned received;
 static std::vector<std::string> sent;
 static uint8_t sentTo;
 static size_t limit, kissBytes = 2;
@@ -61,7 +62,8 @@ bool pkgTxPush(const char *info, size_t length, int, uint8_t channels, const Dig
     sentTo = channels;
     return true;
 }
-void KissParser::feed(uint8_t byte) { frame += static_cast<char>(byte); }
+void aprs_msg_callback(const AX25FrameView &) { ++received; }
+// The parser is the real one, the frame to the phone is not.
 size_t kiss_wrapper(uint8_t (&out)[KISS_MAX_PACKET_LEN], const AX25Body &)
 {
     for (size_t i = 0; i < kissBytes; ++i)
@@ -90,7 +92,8 @@ static void receive(int mode, const std::string &bytes)
 {
     config.bt_mode = mode;
     port.input = bytes;
-    port.output = frame = command = "";
+    port.output = command = "";
+    received = 0;
     sent.clear();
     limit = 0;
     pass();
@@ -206,6 +209,43 @@ static void tncLines()
 #endif
 }
 
+// A frame of an app goes on air like a line of the TNC2 mode, and not to what was received.
+static void kissFrames()
+{
+    auto frame = [](std::string info) {
+        // N0CALL-7>APRS,WIDE1-1
+        std::string wire("\xC0\x00\x82\xA0\xA4\xA6\x40\x40\x60\x9C\x60\x86\x82\x98\x98\x6E"
+                         "\xAE\x92\x88\x8A\x62\x40\x63\x03\xF0", 25);
+        for (const char c : info)
+            wire += c == '\xC0' ? std::string("\xDB\xDC") : c == '\xDB' ? std::string("\xDB\xDD") : std::string(1, c);
+        return wire + '\xC0';
+    };
+    const std::string head = "N0CALL-7>APRS,WIDE1-1:";
+
+    receive(2, frame(">hello"));
+    assert(sent == Lines{head + ">hello"} && sentTo == (RF_CHANNEL | INET_CHANNEL));
+    assert(!received && port.input.empty() && port.output.empty());
+    receive(2, frame(">first") + frame(">second"));
+    assert((sent == Lines{head + ">first", head + ">second"}));
+    receive(2, frame(">\xDB\xC0 bytes"));
+    assert(sent == Lines{head + ">\xDB\xC0 bytes"});
+
+    // In several writes, and nothing of one frame is left for the next.
+    const std::string whole = frame(">a longer text of the app");
+    receive(2, whole.substr(0, 20));
+    assert(sent.empty());
+    more(whole.substr(20));
+    assert(sent == Lines{head + ">a longer text of the app"});
+    receive(2, frame(">short"));
+    assert(sent == Lines{head + ">short"});
+
+    // No frame, no information, and a NUL that would cut the line for the queue.
+    receive(2, std::string("\xC0\x00\x00\xC0", 4) + std::string("\xC0\x01\x20\xC0", 4) + frame(""));
+    assert(sent.empty() && !received);
+    receive(2, frame(std::string(">text\0more", 10)));
+    assert(sent == Lines{head + ">text"});
+}
+
 static std::string mirror(int mode, bool hasTnc2 = true, const std::string &tnc2 = "N0CALL>APRS:x")
 {
     static uint8_t space[KISS_MAX_PACKET_LEN];
@@ -291,6 +331,7 @@ static void pairing()
     config.bt_pin = 0;
     bluetooth_init();
     NimBLEServer &server = *NimBLEDevice::createServer();
+    assert(NimBLEDevice::getAdvertising()->name == "in the scan response");
     assert(nus.starts == 1 && !nus.protectedService && !server.callbacks);
 
     config.bt_pin = 123456;
@@ -329,7 +370,6 @@ static void pairing()
 
 int main()
 {
-    const std::string kiss("\xC0\0\0\xC0", 4);
 #ifndef CONFIG_IDF_TARGET_ESP32
     pairing();
     // Nobody is connected: nothing is taken and nothing written.
@@ -340,8 +380,7 @@ int main()
 #endif
     config.bt_master = true;
     tncLines();
-    receive(2, kiss);
-    assert(frame == kiss && sent.empty() && port.input.empty());
+    kissFrames();
     // No mode reads in these, and bytes left in the port would hang the next write.
     for (int mode : {0, 4, 255})
     {
@@ -349,7 +388,7 @@ int main()
         assert(port.input.size() == 3000 - 1024); // Bounded in each pass.
         pass();
         pass();
-        assert(sent.empty() && frame.empty() && command.empty() && port.input.empty());
+        assert(sent.empty() && !received && command.empty() && port.input.empty());
     }
     receive(0, "N0CALL>APRS:x\n");
     receive(1, "");

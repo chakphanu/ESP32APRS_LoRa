@@ -1,5 +1,6 @@
 #include "commands/bt.h"
 
+#include "aprs/packet.h"
 #include "aprs/station.h"
 #include "aprs/tx.h"
 #include "at_command.h"
@@ -30,14 +31,26 @@ constexpr uint32_t lineSilenceMs = 1000;
 // A line to the phone was cut and still lacks its end. Only taskAPRS.
 bool lineCut = false;
 
-void sendLineToAir(const fw::tnc::LineAssembler &line)
+void sendLineToAir(const char *line, size_t size)
 {
     // The queue reads a C string, so the header must be whole up to the first NUL.
-    const size_t length = strnlen(line.data(), line.size());
+    const size_t length = strnlen(line, size);
     fw::aprs::Tnc2Payload payload;
     char call[10];
-    if (fw::tnc::tncPacket({line.data(), length}, payload, call))
-        pkgTxPush(line.data(), length, 1, fw::aprs::igateChannels());
+    if (fw::tnc::tncPacket({line, length}, payload, call))
+        pkgTxPush(line, length, 1, fw::aprs::igateChannels());
+}
+
+// What an app sends in KISS is for the air too, by the same rule as a line. Only taskAPRS.
+void sendFrameToAir(const AX25FrameView &frame)
+{
+    static AX25Body body;
+    static AX25Msg packet;
+    body.assign(frame);
+    ax25_unpack(packet, body);
+    String line;
+    if (packet2Raw(line, packet) > 0)
+        sendLineToAir(line.c_str(), line.length());
 }
 
 // Takes what has arrived, without waiting.
@@ -50,11 +63,11 @@ void readTncLines(fw::tnc::LineAssembler &line)
         if (c < 0)
         {
             if (line.idle(now))
-                sendLineToAir(line);
+                sendLineToAir(line.data(), line.size());
             break;
         }
         if (line.feed(static_cast<char>(c), now, false))
-            sendLineToAir(line);
+            sendLineToAir(line.data(), line.size());
     }
 }
 
@@ -98,7 +111,7 @@ void sendTncLine(const String &tnc2)
 void serviceBluetooth()
 {
     // Only taskAPRS. What they hold belongs to one connection and one mode.
-    static KissParser kiss;
+    static KissParser kiss(sendFrameToAir);
     static fw::tnc::LineAssembler line(lineSilenceMs, true);
     const bool open = config.bt_master && linked();
     if (!open || config.bt_mode != 1)

@@ -7,8 +7,6 @@
 #include "CRC-CCIT.h"
 #endif
 
-extern void aprs_msg_callback(const AX25FrameView &frame);
-
 size_t kiss_wrapper(uint8_t (&output)[KISS_MAX_PACKET_LEN], const AX25Body &body)
 {
     if (body.length > sizeof(body.data))
@@ -55,7 +53,7 @@ void KissParser::feed(uint8_t byte)
         const size_t bodyLength = bytes;
 #endif
         log_d("[KISS] Received packet! %u bytes", (unsigned)bodyLength);
-        ax25_decode_body(data, bodyLength, aprs_msg_callback);
+        ax25_decode_body(data, bodyLength, hook);
         return;
     }
     if (!inFrame || length == sizeof(data))

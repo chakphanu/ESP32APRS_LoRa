@@ -25,9 +25,13 @@ constexpr size_t KISS_MAX_PACKET_LEN = 3 + 2 * AX25_MAX_FRAME_LEN;
 #define CMD_SETHARDWARE 0x06
 #define CMD_RETURN 0xFF
 
+// Takes the frames that a TNC has received.
+void aprs_msg_callback(const AX25FrameView &frame);
+
 size_t kiss_wrapper(uint8_t (&output)[KISS_MAX_PACKET_LEN], const AX25Body &body);
 
-// One instance per input stream. A partial escape belongs to that stream.
+// One instance per input stream. A partial escape belongs to that stream. The hook takes
+// its frames: received by a TNC, or of an app that wants them sent.
 class KissParser
 {
     uint8_t data[AX25_MAX_FRAME_LEN]{};
@@ -35,8 +39,11 @@ class KissParser
     uint8_t command = CMD_UNKNOWN;
     bool inFrame = false;
     bool escaped = false;
+    ax25_callback_t hook;
 
 public:
+    explicit KissParser(ax25_callback_t taker = aprs_msg_callback) : hook(taker) {}
+
     uint16_t preambleMs = 350;
     uint16_t tailMs = 50;
     uint16_t slotTimeMs = 200;
