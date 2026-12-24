@@ -44,7 +44,7 @@ With a PIN set, a phone that had not paired could still send, in TNC2 mode on th
 AT mode as commands, and receive. Now only a phone that has paired with the PIN can. Pair once
 when the phone asks for it; a phone that had paired with the PIN keeps working. If the phone was
 paired before the PIN was set, remove the device in the Bluetooth settings of the phone and pair
-again. Without a PIN nothing changes.
+again. Some apps have to be connected again after the first pairing. Without a PIN nothing changes.
 
 ### The own WiFi network starts with its own password
 
