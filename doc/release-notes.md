@@ -4,6 +4,11 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### No crash when WiFi is switched off while data is waiting
+
+Data that had arrived over WiFi but was not read yet could crash the device when WiFi was switched
+off or connected anew. This concerned APRS-IS, MQTT, GNSS over TCP and downloads of the web pages.
+
 ### Lines lost on the USB port, and a newer PlatformIO
 
 The boards that were on Arduino 3.3.6 are now built with Arduino 3.3.13. On boards whose USB port is
