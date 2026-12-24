@@ -1,4 +1,4 @@
-6668 bytes    <aprs-lora-dongle>
+6670 bytes    <aprs-lora-dongle>
 txTimeSlot 2000
 syncTime true
 timeZone 7
@@ -259,7 +259,7 @@ pwrIOAct true    <not esp32-diy-lora-gps esp32-sh1106_8MB esp32c3-mini heltec-v3
 btSlave false    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 btMaster false    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 btMode 2    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
-btPower 3    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
+btTxPower 9    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 btPin 0    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 btName "ESP32APRS_LoRa"    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 btUUID "00000001-ba2a-46c9-ae49-01b0961f68bb"    <aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
@@ -308,7 +308,7 @@ msgEncrypt false
 msgAESKey "8EC8233E91D59B0164C24E771BA66307"
 msgRetry 3
 msgInterval 30
-6667 bytes    <aprs-lora-ht>
+6669 bytes    <aprs-lora-ht>
 WiFiAP_SSID "LoRa_HT"    <aprs-lora-ht>
 rfType 5    <aprs-lora-ht buoy esp32c3-mini>
 rfPA 15    <aprs-lora-ht>
@@ -409,11 +409,11 @@ uart1TX -1    <esp32-diy-lora-gps lora-tracker>
 uart1RX 12    <esp32-diy-lora-gps>
 pwrIO 21    <esp32-diy-lora-gps>
 pwrIOAct false    <esp32-diy-lora-gps esp32-sh1106_8MB esp32c3-mini heltec-v3-gps lora-tracker ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t1>
-6523 bytes    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+6525 bytes    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
 rfType 8    <esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB>
 6020 bytes    <esp32c3-mini>
 pwrIO 8    <esp32c3-mini>
-6670 bytes    <heltec-htit-tracker heltec-v3-gps>
+6672 bytes    <heltec-htit-tracker heltec-v3-gps>
 rfSCK 9    <heltec-htit-tracker heltec-v3-gps>
 rfMISO 11    <heltec-htit-tracker heltec-v3-gps>
 uart1BR 115200    <heltec-htit-tracker naws4-esp32s3>
@@ -512,7 +512,7 @@ mqttUser ""    <naws4-esp32s3>
 mqttPass ""    <naws4-esp32s3>
 cmdOnMqtt true    <naws4-esp32s3>
 msgRf2 false    <naws4-esp32s3>
-6671 bytes    <t-beam-s3-1w>
+6673 bytes    <t-beam-s3-1w>
 rfPA 19    <t-beam-s3-1w>
 rfMaxPwr 36    <t-beam-s3-1w>
 rfLNAExt 15    <t-beam-s3-1w>
@@ -530,7 +530,7 @@ i2cSCK 9    <t-beam-s3-1w t-beam-s3-bpf>
 uart1TX 6    <t-beam-s3-1w t-beam-s3-bpf>
 uart1RX 5    <t-beam-s3-1w t-beam-s3-bpf>
 pwrIO 40    <t-beam-s3-1w>
-6673 bytes    <t-beam-s3-bpf>
+6675 bytes    <t-beam-s3-bpf>
 rfFreq 144.410004    <t-beam-s3-bpf>
 rfBW 10.3999996    <t-beam-s3-bpf>
 rfSF 8    <t-beam-s3-bpf>
@@ -539,7 +539,7 @@ rfRST 18    <t-beam-s3-bpf>
 rfDIO1 21    <t-beam-s3-bpf>
 rfSCK 12    <t-beam-s3-bpf t-beam-s3-supreme>
 rfMISO 13    <t-beam-s3-bpf t-beam-s3-supreme>
-6664 bytes    <t-beam-s3-supreme>
+6666 bytes    <t-beam-s3-supreme>
 rfNSS 10    <t-beam-s3-supreme>
 i2c1SDA 42    <t-beam-s3-supreme>
 i2c1SCK 41    <t-beam-s3-supreme>

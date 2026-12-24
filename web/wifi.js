@@ -21,7 +21,7 @@ export default async function wifi(page) {
   for (const group of ["wifi", ...stations]) join.add(group, { warn: joinWarning });
   const { bluetooth } = await get("system");
   page.append(section(text.apTitle, "wifi_own", ["enable", "network", "wifi_password"], ownWarning), join.node);
-  if (bluetooth) page.append(section(text.bluetooth, "bluetooth", ["enable", "bt_name", "bt_pin", "bt_service", "bt_receive", "bt_send", "bt_mode"], () => help.afterRestart));
+  if (bluetooth) page.append(section(text.bluetooth, "bluetooth", ["enable", "bt_name", "bt_pin", "bt_power", "bt_service", "bt_receive", "bt_send", "bt_mode"], () => help.afterRestart));
   page.append(card(text.reach, h("p", null, fill(throughOwn ? help.reachOwn : help.reachJoined, { address: location.hostname })),
     h("p", { className: "dim" }, reachHelp)));
 }

@@ -166,7 +166,7 @@ export const labels = {
   vpn_address: "Local Address", netmask: "Netmask", gateway: "Gateway", public_key: "Public Server Key", private_key: "Private Client Key",
   user: "User", password: "Password", topic: "Topic", subscribe: "Subscription", mqtt_packets: "TNC", mqtt_weather: "Weather",
   wifi_power: "WiFi RF Power", network: "WiFi SSID", wifi_password: "WiFi PASSWORD",
-  bt_mode: "MODE", bt_name: "NAME", bt_pin: "PIN", bt_service: "UUID", bt_receive: "UUID RX", bt_send: "UUID TX",
+  bt_mode: "MODE", bt_name: "NAME", bt_pin: "PIN", bt_power: "RF Power", bt_service: "UUID", bt_receive: "UUID RX", bt_send: "UUID TX",
   baud_rate: "Baudrate", rx_pin: "RX GPIO", tx_pin: "TX GPIO", sda_pin: "SDA GPIO", scl_pin: "SCL GPIO", clock: "Frequency",
   uart: "PORT", modbus_address: "Address", de_pin: "DE", uart_or_usb: "PORT", protocol: "MODE", by_mqtt: "MQTT", by_bluetooth: "BLUETOOTH",
   gnss_port: "PORT", gnss_command: "AT Command", cs_pin: "NSS/CS GPIO", reset_pin: "RESET GPIO", irq_pin: "IRQ/DIO1 GPIO", busy_pin: "BUSY/DIO0 GPIO",

@@ -305,6 +305,7 @@ bluetooth.enable  flag
 bluetooth.bt_mode  0..3 /1
 bluetooth.bt_name  text 19 needed
 bluetooth.bt_pin  text 6
+bluetooth.bt_power  -12=-12 dBm -9=-9 dBm -6=-6 dBm -3=-3 dBm 0=0 dBm 3=3 dBm 6=6 dBm 9=9 dBm
 bluetooth.bt_service  text 36 needed
 bluetooth.bt_receive  text 36 needed
 bluetooth.bt_send  text 36 needed

@@ -1,6 +1,7 @@
 #include "core/chip.h"
 #include "core/features.h"
 #include "core/table.h"
+#include "commands/ble_power.h"
 #include "config.h"
 #include "network/tx_power.h"
 #include "settings/groups.h"
@@ -89,6 +90,7 @@ struct Bluetooth
 {
     bool enable;
     uint8_t protocol;
+    int8_t power;
     char name[sizeof(Configuration::bt_name)];
     char pin[11]; // any number that an AT command can store
     char service[sizeof(Configuration::bt_uuid)], receive[sizeof(Configuration::bt_uuid)], send[sizeof(Configuration::bt_uuid)];
@@ -99,6 +101,7 @@ constexpr Field allBluetoothFields[] = {
     {"bt_name", nullptr, Kind::Text, 0, 0, Needed, SETTINGS_MEMBER(Bluetooth, name)},
     {"bt_pin", nullptr, Kind::Secret, 6, 6, Digits, SETTINGS_MEMBER(Bluetooth, pin)},
     fw::table::from<Field>(!fw::chip::esp32),
+    {"bt_power", nullptr, Kind::Number, fw::ble::lowestPower, fw::ble::highestPower, Whole, SETTINGS_MEMBER(Bluetooth, power)},
     {"bt_service", nullptr, Kind::Text, 36, 0, Needed | Advanced, SETTINGS_MEMBER(Bluetooth, service)},
     {"bt_receive", nullptr, Kind::Text, 36, 0, Needed | Advanced, SETTINGS_MEMBER(Bluetooth, receive)},
     {"bt_send", nullptr, Kind::Text, 36, 0, Needed | Advanced, SETTINGS_MEMBER(Bluetooth, send)},
@@ -106,6 +109,14 @@ constexpr Field allBluetoothFields[] = {
 };
 constexpr auto bluetoothFields = fw::table::kept<allBluetoothFields>();
 static_assert(sizeof(Bluetooth) <= maxDraft);
+
+constexpr Option blePowers[] = {{-12, "-12 dBm"}, {-9, "-9 dBm"}, {-6, "-6 dBm"}, {-3, "-3 dBm"},
+                                {0, "0 dBm"}, {3, "3 dBm"}, {6, "6 dBm"}, {9, "9 dBm"}};
+void narrowBluetooth(unsigned index, const void *, Limits &limits)
+{
+    if (!std::strcmp(bluetoothFields[index].key, "bt_power"))
+        limits.options = {blePowers, sizeof(blePowers) / sizeof(blePowers[0])};
+}
 
 // 0 stands for no PIN.
 void pinText(uint32_t pin, char (&text)[11])
@@ -120,6 +131,7 @@ void readBluetooth(const void *live, void *draft, unsigned)
     auto &bt = *static_cast<Bluetooth *>(draft);
     bt.enable = c.bt_master;
     bt.protocol = c.bt_mode;
+    bt.power = fw::ble::txPower(c.bt_power);
     std::memcpy(bt.name, c.bt_name, sizeof(bt.name));
     pinText(c.bt_pin, bt.pin);
     if constexpr (!fw::chip::esp32)
@@ -135,6 +147,7 @@ void writeBluetooth(void *live, const void *draft, unsigned)
     const auto &bt = *static_cast<const Bluetooth *>(draft);
     c.bt_master = bt.enable;
     c.bt_mode = bt.protocol;
+    c.bt_power = bt.power;
     std::memcpy(c.bt_name, bt.name, sizeof(bt.name));
     c.bt_pin = std::strtoul(bt.pin, nullptr, 10);
     if constexpr (!fw::chip::esp32)
@@ -150,7 +163,7 @@ void writeBluetooth(void *live, const void *draft, unsigned)
 extern const Group wifiGroup{clientFields, 2, sizeof(Client), narrowClient, readClient, writeClient};
 extern const Group wifiStationGroup{stationFields, 3, sizeof(wifiSTA)};
 extern const Group wifiOwnGroup{ownFields, 3, sizeof(Own), nullptr, readOwn, writeOwn};
-extern const Group bluetoothGroup{bluetoothFields.data(), bluetoothFields.size(), sizeof(Bluetooth), nullptr,
+extern const Group bluetoothGroup{bluetoothFields.data(), bluetoothFields.size(), sizeof(Bluetooth), narrowBluetooth,
                                   readBluetooth, writeBluetooth};
 
 } // namespace fw::settings

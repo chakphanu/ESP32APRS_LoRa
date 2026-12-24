@@ -2,8 +2,27 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+#ifndef log_w
+#define log_w(...) ((void)0)
+#endif
 #define BLE_ATT_ATTR_MAX_LEN 512
 #define BLE_HS_IO_DISPLAY_ONLY 0
+#define BLE_HS_IO_NO_INPUT_OUTPUT 3
+#define BLE_GAP_EVENT_ENC_CHANGE 10
+#define BLE_SM_ERR_CONFIRM_MISMATCH 4
+#define BLE_HS_SM_US_ERR(x) (0x400 + (x))
+struct ble_gap_event
+{
+    uint8_t type;
+    struct
+    {
+        int status;
+    } enc_change;
+};
+inline uint32_t esp_random() { return 4000000007u; }
+struct NimBLEService
+{
+};
 struct NimBLEConnInfo
 {
     uint16_t handle;
@@ -15,11 +34,38 @@ struct NimBLEServerCallbacks
     virtual ~NimBLEServerCallbacks() = default;
     virtual void onConnect(NimBLEServer *, NimBLEConnInfo &) {}
 };
+// The table of the stack: every start reserves room for one service more than the last, until the
+// counters go back to zero. The entries have to go before their memory does.
+struct MockGatt
+{
+    unsigned reserved = 0;
+    bool entries = false;
+};
+inline MockGatt gatt;
 struct NimBLEServer
 {
     std::vector<uint16_t> mtus;
     std::vector<bool> paired; // With an authenticated link. Peers without an entry have none.
     NimBLEServerCallbacks *callbacks = nullptr;
+    bool advertiseAgain = true;
+    // A stopped service stays until a start without a connected peer.
+    bool present = false, removed = false;
+    void advertiseOnDisconnect(bool on) { advertiseAgain = on; }
+    bool start()
+    {
+        if (removed && mtus.empty())
+        {
+            present = removed = false;
+            ++gatt.reserved;
+            gatt.entries = true;
+        }
+        return true;
+    }
+    NimBLEService *getServiceByUUID(const char *)
+    {
+        static NimBLEService one;
+        return present ? &one : nullptr;
+    }
     void setCallbacks(NimBLEServerCallbacks *next, bool) { callbacks = next; }
     std::vector<uint16_t> getPeerDevices() const
     {
@@ -59,7 +105,39 @@ struct NimBLEDevice
         return &one;
     }
     static void init(const char *) {}
-    static void setSecurityAuth(bool, bool, bool) {}
-    static void setSecurityPasskey(uint32_t) {}
+    static inline bool secured = false, advertising = false;
+    static inline uint32_t passkey = 0;
+    static inline int power = 0, powerCalls = 0, bondsDeleted = 0;
+    static inline int (*gap)(ble_gap_event *, void *) = nullptr;
+    static void setSecurityAuth(bool bonding, bool mitm, bool sc) { secured = bonding && mitm && sc; }
+    static void setSecurityPasskey(uint32_t key) { passkey = key; }
     static void setSecurityIOCap(uint8_t) {}
+    static bool setCustomGapHandler(int (*handler)(ble_gap_event *, void *))
+    {
+        gap = handler;
+        return true;
+    }
+    static bool setPower(int8_t dbm)
+    {
+        power = dbm;
+        ++powerCalls;
+        return true;
+    }
+    static bool stopAdvertising()
+    {
+        advertising = false;
+        return true;
+    }
+    static bool deleteAllBonds()
+    {
+        ++bondsDeleted;
+        return true;
+    }
 };
+inline int ble_gatts_reset()
+{
+    if (NimBLEDevice::advertising || !NimBLEDevice::server->mtus.empty())
+        return 15; // BLE_HS_EBUSY
+    gatt.entries = false;
+    return 0;
+}

@@ -4,6 +4,7 @@
 #include "display/present.h"
 #include "config/second_radio.h"
 #include "board_defaults.h"
+#include "commands/ble_power.h"
 #include "config/factory_key.h"
 #include "config/factory_login.h"
 #include "factory_intervals.h"
@@ -45,7 +46,7 @@ void setBluetoothDefaults(Configuration &config)
     {
         // 0-None,1-TNC2RAW,2-KISS,3-AT. KISS, as the UUIDs below are those of KISS over BLE.
         config.bt_mode = 2;
-        config.bt_power = 3;
+        config.bt_power = fw::ble::highestPower;
         fw::settings::setText(config.bt_name, "ESP32APRS_LoRa");
         if constexpr (!fw::chip::esp32)
         {

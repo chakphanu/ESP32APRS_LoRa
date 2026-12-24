@@ -113,6 +113,7 @@ void serviceBluetooth()
     // Only taskAPRS. What they hold belongs to one connection and one mode.
     static KissParser kiss(sendFrameToAir);
     static fw::tnc::LineAssembler line(lineSilenceMs, true);
+    servicePort();
     const bool open = config.bt_master && linked();
     if (!open || config.bt_mode != 1)
         line.reset();

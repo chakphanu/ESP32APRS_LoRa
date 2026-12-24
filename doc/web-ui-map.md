@@ -521,6 +521,7 @@ The type decides on the unit, so Unit is there only for the type Other. The unit
 | Enable |  | `bluetooth.enable` |
 | NAME |  | `bluetooth.bt_name` |
 | PIN |  | `bluetooth.bt_pin` |
+| RF Power |  | `bluetooth.bt_power` |
 | UUID |  | `bluetooth.bt_service` |
 | UUID RX |  | `bluetooth.bt_receive` |
 | UUID TX |  | `bluetooth.bt_send` |

@@ -141,9 +141,9 @@
 | AT+BT_NAME? | `AT+BT_NAME?` | ไม่มี | อ่านชื่ออุปกรณ์ | `AT+BT_NAME?` | `ESP32APRS` |
 | AT+BT_NAME= | `AT+BT_NAME="<ชื่อ>"` | ชื่อ: สตริง | ตั้งชื่ออุปกรณ์ | `AT+BT_NAME="MyAPRS"` | `OK` |
 | AT+BT_PIN? | `AT+BT_PIN?` | ไม่มี | อ่าน PIN | `AT+BT_PIN?` | `1234` |
-| AT+BT_PIN= | `AT+BT_PIN=<ค่า>` | ค่า: PIN 6 หลัก, 0: ไม่ใช้ | ตั้ง PIN เมื่อตั้งแล้ว โทรศัพท์ต้อง pair ผ่าน BLE ก่อนจึงส่งและรับได้ มีผลหลัง restart | `AT+BT_PIN=123456` | `OK` |
-| AT+BT_POWER? | `AT+BT_POWER?` | ไม่มี | อ่านกำลังส่ง (ไม่มีผล) | `AT+BT_POWER?` | `0` |
-| AT+BT_POWER= | `AT+BT_POWER=<ค่า>` | ค่า: กำลังส่ง | ตั้งกำลังส่ง (ไม่มีผล) | `AT+BT_POWER=0` | `OK` |
+| AT+BT_PIN= | `AT+BT_PIN=<ค่า>` | ค่า: PIN 6 หลัก, 0: ไม่ใช้ | ตั้ง PIN เมื่อตั้งแล้ว โทรศัพท์ต้อง pair ผ่าน BLE ก่อนจึงส่งและรับได้ มีผลทันที โทรศัพท์ทุกเครื่องจะหลุดและต้อง pair ใหม่ ถ้าใส่ PIN ผิดครบ 5 ครั้ง เครื่องใหม่จะ pair ไม่ได้จนกว่าจะเปลี่ยน PIN หรือ restart | `AT+BT_PIN=123456` | `OK` |
+| AT+BT_POWER? | `AT+BT_POWER?` | ไม่มี | อ่านกำลังส่งของ BLE หน่วย dBm | `AT+BT_POWER?` | `9` |
+| AT+BT_POWER= | `AT+BT_POWER=<ค่า>` | -12, -9, -6, -3, 0, 3, 6 หรือ 9 dBm | ตั้งกำลังส่งของ BLE (ESP32-S3/C3/C6) มีผลทันที | `AT+BT_POWER=9` | `OK` |
 | AT+BT_UUID? | `AT+BT_UUID?` | ไม่มี | อ่าน UUID (ESP32-S3/C3) | `AT+BT_UUID?` | `00001801-...` |
 | AT+BT_UUID= | `AT+BT_UUID="<uuid>"` | uuid: สตริง | ตั้ง UUID | `AT+BT_UUID="00001801..."` | `OK` |
 | AT+BT_UUID_RX? | `AT+BT_UUID_RX?` | ไม่มี | อ่าน UUID RX | `AT+BT_UUID_RX?` | (UUID) |

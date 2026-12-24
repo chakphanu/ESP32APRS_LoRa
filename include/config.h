@@ -149,7 +149,7 @@ typedef struct Config_Struct
 	uint8_t bt_mode;
 	char bt_name[btNameSize];
 	uint32_t bt_pin;
-	uint8_t bt_power;
+	int8_t bt_power; // dBm
 	char bt_uuid[bleUuidSize];
 	char bt_uuid_rx[bleUuidSize];
 	char bt_uuid_tx[bleUuidSize];

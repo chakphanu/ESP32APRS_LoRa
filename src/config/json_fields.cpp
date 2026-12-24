@@ -3,6 +3,7 @@
 #include "core/table.h"
 #include "json_fields.h"
 
+#include "commands/ble_power.h"
 #include "config.h"
 #include "config/second_radio.h"
 #include "board/profile.h"
@@ -431,7 +432,8 @@ constexpr Entry allEntries[] = {
     SAVED("btSlave", bt_slave),
     SAVED("btMaster", bt_master),
     SAVED("btMode", bt_mode),
-    SAVED("btPower", bt_power),
+    // btPower of older files was a step that nothing used.
+    SAVED_OR("btTxPower", bt_power, fw::ble::highestPower),
     SAVED("btPin", bt_pin),
     SAVED("btName", bt_name),
     fw::table::from<Entry>(fw::feature::bluetooth && !fw::chip::esp32),

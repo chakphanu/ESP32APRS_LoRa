@@ -4,6 +4,16 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### Bluetooth: wrong PINs are limited, and a new PIN and the power hold at once
+
+- After 5 wrong PINs no new phone can pair until the PIN is changed or the device restarts. Before,
+  the PIN could be guessed without a limit. Phones that have paired still connect.
+- A new PIN is used at once, not after a restart. Every phone is disconnected. Remove the device
+  from the Bluetooth list of the phone and pair again.
+- The transmit power of Bluetooth can be set on the page WiFi and with `AT+BT_POWER`, in dBm from
+  -12 to 9. The old number had no effect and is not taken over. Without a change it stays at 9 dBm,
+  the power that was used until now.
+
 ### No crash when WiFi is switched off while data is waiting
 
 Data that had arrived over WiFi but was not read yet could crash the device when WiFi was switched

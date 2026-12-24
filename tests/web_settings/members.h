@@ -157,7 +157,7 @@ inline std::vector<Member> membersOf(Configuration &c)
     add("topic", c.mqtt_topic), add("subscribe", c.mqtt_subscribe), bit("mqtt_packets", c.mqtt_topic_flag, 1);
     bit("mqtt_weather", c.mqtt_topic_flag, 2);
     path = "bluetooth";
-    add("enable", c.bt_master), add("bt_mode", c.bt_mode), add("bt_name", c.bt_name), add("bt_pin", c.bt_pin);
+    add("enable", c.bt_master), add("bt_mode", c.bt_mode), add("bt_name", c.bt_name), add("bt_pin", c.bt_pin), add("bt_power", c.bt_power);
     add("bt_service", c.bt_uuid), add("bt_receive", c.bt_uuid_rx), add("bt_send", c.bt_uuid_tx);
     path = "gnss";
     add("enable", c.gnss_enable), add("gnss_port", c.gnss_channel), add("server", c.gnss_tcp_host), add("port", c.gnss_tcp_port);

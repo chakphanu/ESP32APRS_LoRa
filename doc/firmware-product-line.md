@@ -221,7 +221,7 @@ product ที่ไม่มี feature ไม่โหลด key ของ fea
 - load ไม่ตรวจช่วงค่าอื่นนอกจากแถวข้างบน ไฟล์ที่ upload จึงมีค่าที่หน้าเว็บไม่รับได้ (`checkSettings()` รายงานใน log
   เมื่อเปิด debug เท่านั้น)
 - แถว sensor: ช่วง address ของ I2C (0x08-0x77) และ channel 0-3 ตรวจตอนอ่านค่าเท่านั้น และไม่มีคำสั่ง AT
-- บาง key ถูกเก็บและตั้งด้วย AT ได้ แต่ไม่มี code ใดอ่าน เช่น `WiFiAPCH`, `syncTime`, `btPower`, `pppModel`, `pppFlow`
+- บาง key ถูกเก็บและตั้งด้วย AT ได้ แต่ไม่มี code ใดอ่าน เช่น `WiFiAPCH`, `syncTime`, `pppModel`, `pppFlow`
 
 ### หน้าเว็บรู้จัก product จากไหน
 

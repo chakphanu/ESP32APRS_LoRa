@@ -15,6 +15,7 @@ static MockSerial &port = SerialBT;
 #else
 #include <NimBLEDevice.h>
 #include <NuSerial.hpp>
+#include "config_persistence.h"
 static MockNus nus;
 MockNus &NuSerial = nus;
 static MockSerial &port = nus;
@@ -22,6 +23,11 @@ static MockSerial &port = nus;
 
 Configuration config{};
 bool settingsHeld = false;
+#ifndef CONFIG_IDF_TARGET_ESP32
+static bool settingsAvailable = true;
+fw::settings::Read::Read() : held(settingsAvailable) { settingsHeld = held; }
+fw::settings::Read::~Read() { settingsHeld = false; }
+#endif
 void (*onLineEnd)() = nullptr;
 void (*onReadByte)() = nullptr;
 void (*onWriteBytes)() = nullptr;
@@ -332,14 +338,71 @@ static void pairing()
     bluetooth_init();
     NimBLEServer &server = *NimBLEDevice::createServer();
     assert(NimBLEDevice::getAdvertising()->name == "in the scan response");
-    assert(nus.starts == 1 && !nus.protectedService && !server.callbacks);
-
-    config.bt_pin = 123456;
-    bluetooth_init();
-    assert(nus.starts == 2 && nus.protectedService && server.callbacks);
+    assert(nus.starts == 1 && !nus.protectedService && !NimBLEDevice::secured);
     NimBLEConnInfo phone{7};
     server.callbacks->onConnect(&server, phone);
+    assert(NimBLEDevice::securityAsked.empty());
+
+    // A PIN that is set while a phone is connected holds at once: the phone has to leave.
+    server.mtus = {23};
+    config.bt_pin = 123456;
+    serviceBluetooth();
+    assert(nus.disconnects == 1 && nus.starts == 1 && !NimBLEDevice::advertising && !server.advertiseAgain);
+    // Back to the old one meanwhile: the service must not stay closed.
+    config.bt_pin = 0;
+    server.mtus.clear();
+    settingsAvailable = false;
+    serviceBluetooth();
+    assert(nus.starts == 1); // Not during an edit.
+    settingsAvailable = true;
+    serviceBluetooth();
+    assert(nus.starts == 2 && !nus.protectedService && NimBLEDevice::advertising);
+    config.bt_pin = 123456;
+    serviceBluetooth();
+    assert(nus.starts == 3 && nus.protectedService && NimBLEDevice::secured && NimBLEDevice::passkey == 123456);
+    const int deleted = NimBLEDevice::bondsDeleted;
+    serviceBluetooth();
+    assert(nus.starts == 3 && NimBLEDevice::bondsDeleted == deleted);
+    server.callbacks->onConnect(&server, phone);
     assert((NimBLEDevice::securityAsked == std::vector<uint16_t>{7}));
+
+    // Only a wrong PIN counts, not a pairing that ends in another way.
+    const auto ends = [](int status) {
+        ble_gap_event event{BLE_GAP_EVENT_ENC_CHANGE, {status}};
+        NimBLEDevice::gap(&event, nullptr);
+    };
+    const int wrong = BLE_HS_SM_US_ERR(BLE_SM_ERR_CONFIRM_MISMATCH);
+    for (int i = 0; i < 20; ++i)
+        ends(i % 2 ? 0 : 13);
+    for (int i = 0; i < 4; ++i)
+        ends(wrong);
+    assert(NimBLEDevice::passkey == 123456);
+    ends(wrong);
+    assert(NimBLEDevice::passkey != 123456 && NimBLEDevice::passkey < 1000000);
+    // A new PIN opens the pairing again, and the phones of the old one have to pair again.
+    config.bt_pin = 654321;
+    serviceBluetooth();
+    assert(nus.starts == 4 && NimBLEDevice::passkey == 654321 && NimBLEDevice::bondsDeleted == deleted + 1);
+    ends(wrong);
+    assert(NimBLEDevice::passkey == 654321);
+
+    // The table of the stack does not grow with the changes.
+    for (int i = 0; i < 10; ++i)
+    {
+        config.bt_pin = i % 2 ? 654321 : 0;
+        serviceBluetooth();
+    }
+    assert(nus.starts == 14 && gatt.reserved <= 1);
+
+    // The power reaches the stack at once, and only when it changes.
+    const int calls = NimBLEDevice::powerCalls;
+    config.bt_power = -6;
+    serviceBluetooth();
+    serviceBluetooth();
+    assert(NimBLEDevice::power == -6 && NimBLEDevice::powerCalls == calls + 1);
+    config.bt_power = 100;
+    serviceBluetooth();
+    assert(NimBLEDevice::power == 9);
 
     // A peer that has not paired does not shorten what the others get.
     const std::string line = "N0CALL-7>APRS,WIDE1-1:" + std::string(60, 'x');
@@ -361,6 +424,8 @@ static void pairing()
     nus.parts.clear();
     nus.output.clear();
     NordicUARTService::requireAuthentication = false;
+    config.bt_pin = 0;
+    serviceBluetooth();
     NimBLEDevice::server = nullptr;
     config.at_cmd_bluetooth = false;
     config.bt_mode = 0;
