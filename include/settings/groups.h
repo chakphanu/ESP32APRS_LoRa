@@ -78,6 +78,7 @@ extern const Group modemGroup;
 // for the byte with what the device waits for, and for the bits of the log.
 extern const Group deviceGroup;
 extern const Group loginGroup;
+extern const Group webGroup;
 extern const Group clockGroup;
 extern const Group ownPathGroup;
 inline constexpr uint8_t ownPaths = 4;

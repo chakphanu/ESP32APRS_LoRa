@@ -120,8 +120,20 @@ answers.set("system", [200, '{"host":"x","version":"1","radio2":false,"radios":[
 button("Try again").click();
 for (let i = 0; i < 8; i++) await settle();
 assert.ok(!main.textContent.includes("could not") && main.textContent.includes("Receiving"), main.textContent);
-button("TH/EN").click();
-assert.deepEqual([localStorage.lang, loads, document.documentElement.lang], ["th", 1, "en"]);
+// The language is a setting of the device. Without the login it stays as it was.
+const languageMenu = [...document.body.all()].find((n) => n.tagName === "SELECT" && n.title === "Language"), alerts = [];
+globalThis.alert = (words) => alerts.push(words);
+const choose = async (code) => { languageMenu.value = code; languageMenu.dispatchEvent(new Event("change")); for (let i = 0; i < 6; i++) await settle(); };
+assert.deepEqual(languageMenu.options.map((o) => o.value), ["", "en", "th"]);
+assert.equal(languageMenu.value, "");
+answers.set("settings/web", [401, "{}"]);
+await choose("th");
+assert.deepEqual([localStorage.lang, languageMenu.value, loads, alerts.length, languageMenu.disabled], ["", "", 0, 1, false]);
+answers.set("settings/web", [200, '{"tag":"1","fields":[]}']);
+await choose("en"); // The language of the browser of this test, so nothing changes.
+assert.deepEqual([localStorage.lang, loads], ["en", 0]);
+await choose("th");
+assert.deepEqual([localStorage.lang, loads, document.documentElement.lang, alerts.length], ["th", 1, "en", 1]);
 // The tabs keep the old names and order. A page without a tab leaves that of its
 // parent active and links back to it.
 const nav = [...document.body.all()].find((n) => n.tagName === "NAV"), active = () => nav.children.filter((n) => n.ariaCurrent).map((n) => n.textContent);

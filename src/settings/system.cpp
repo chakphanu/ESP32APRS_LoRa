@@ -22,6 +22,12 @@ constexpr Field loginRows[] = {
 };
 constexpr auto login = place(loginRows);
 
+// Which languages there are is known to the pages alone, see web/help.js.
+constexpr Field webRows[] = {
+    {"language", nullptr, Kind::Text, 0, 0, 0, SETTINGS_MEMBER(Configuration, web_language)},
+};
+constexpr auto web = place(webRows);
+
 constexpr Field clockRows[] = {
     {"time_zone", "h", Kind::Number, -12, 14, 0, SETTINGS_MEMBER(Configuration, timeZone)},
     {"ntp_server", nullptr, Kind::Text, 0, 0, Needed | Host, SETTINGS_MEMBER(Configuration, ntp_host)},
@@ -125,6 +131,7 @@ constexpr auto display = place(displayRows);
 
 extern const Group deviceGroup = device.group();
 extern const Group loginGroup = login.group();
+extern const Group webGroup = web.group();
 extern const Group clockGroup = clock.group();
 extern const Group ownPathGroup{pathRows, 1, pathSize};
 extern const Group powerGroup = power.group(narrowPower);

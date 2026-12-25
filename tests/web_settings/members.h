@@ -195,6 +195,8 @@ inline std::vector<Member> membersOf(Configuration &c)
     add("host_name", c.host_name), add("restart_every", c.reset_timeout);
     path = "web_login";
     add("web_user", c.http_username), add("web_password", c.http_password);
+    path = "web";
+    add("language", c.web_language);
     path = "clock";
     add("time_zone", c.timeZone), add("ntp_server", c.ntp_host);
     for (unsigned i = 0; i < 4; ++i)

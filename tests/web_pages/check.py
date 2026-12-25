@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 web = Path("../../web")
-modules = {p.name: p.read_text(encoding="ascii") for p in web.glob("*.js") if p.name != "help.th.js"}
+modules = {p.name: p.read_text(encoding="ascii") for p in web.glob("*.js") if not re.fullmatch(r"help\.(?!en\.)[\w-]+\.js", p.name)}
 texts, helps = modules.pop("text.js"), modules.pop("help.en.js")
 code = "\n".join(modules.values())
 app = modules["app.js"]
@@ -42,7 +42,7 @@ assert all(len(code + words) < 256 - len('{"error":"","code":""}') for code, wor
 assert [name for name, source in device.items() if '\\"error\\"' in source] == ["login.cpp"]
 assert len(re.findall(r"\bProblem\{\"|\bsendProblem\(request, \d+, \{", "\n".join(device.values()))) <= len(named)
 
-# The Thai explanations have every key of the English ones and every code of the device, and
+# The explanations in another language have every key of the English ones and every code of the device, and
 # no other. The places for values and the numbers are the same.
 def explanations(source):
     found, table = {}, ""
@@ -55,15 +55,22 @@ def explanations(source):
             found |= {table + key: words for key, words in re.findall(r'(?:\b|")([\w-]+)"?: "((?:[^"\\]|\\.)*)"', line)}
     return found
 english = explanations(helps)
-thai = explanations((web / "help.th.js").read_text(encoding="utf-8"))
 wanted = {"problems." + code: words for code, words in problems.items()} | {"problems.login_wait": "{seconds}"} | english
 wanted["problems.update_failed"] = "{error}"
-assert set(thai) == set(wanted), "help.th.js misses %s, left over are %s" % (sorted(set(wanted) - set(thai)), sorted(set(thai) - set(wanted)))
-for key, words in thai.items():
-    assert re.search("[\u0e01-\u0e2e]", words), (key, "is not in Thai")
-    assert sorted(re.findall(r"\{\w+\}", words)) == sorted(re.findall(r"\{\w+\}", wanted[key])), (key, "has other places")
-    numbers = set(re.findall(r"\d+(?:\.\d+)?", wanted[key])) - set(re.findall(r"\d+(?:\.\d+)?", words))
-    assert not numbers, (key, "lost the numbers", numbers)
+# Each language of the list has its file, and each file is in the list. The device stores the code.
+languages = re.findall(r'(\w+): "', re.search(r"const languages = \{(.*?)\};", modules["help.js"])[1])
+assert languages[0] == "en" and set(languages) == {p.name.split(".")[1] for p in web.glob("help.*.js")}, languages
+assert all(len(code) < int(re.search(r"char web_language\[(\d+)\]", Path("../../include/config.h").read_text(encoding="utf-8"))[1]) for code in languages)
+letters = {"th": "[\u0e01-\u0e2e]"}
+for language in languages[1:]:
+    name = "help.%s.js" % language
+    own = explanations((web / name).read_text(encoding="utf-8"))
+    assert set(own) == set(wanted), "%s misses %s, left over are %s" % (name, sorted(set(wanted) - set(own)), sorted(set(own) - set(wanted)))
+    for key, words in own.items():
+        assert re.search(letters.get(language, "."), words), (name, key, "is not translated")
+        assert sorted(re.findall(r"\{\w+\}", words)) == sorted(re.findall(r"\{\w+\}", wanted[key])), (name, key, "has other places")
+        numbers = set(re.findall(r"\d+(?:\.\d+)?", wanted[key])) - set(re.findall(r"\d+(?:\.\d+)?", words))
+        assert not numbers, (name, key, "lost the numbers", numbers)
 
 # A sentence with places for values gets them.
 for key in re.findall(r'\b(\w+): "[^"]*\{\w+\}', plain):

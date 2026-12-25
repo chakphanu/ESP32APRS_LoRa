@@ -16,9 +16,15 @@ async function open(browser, chosen) {
 const english = { a: "one", b: "two", table: { c: "three", d: "four" }, more: { e: "five" } };
 const mixed = { a: "ONE", b: "two", table: { c: "three", d: "FOUR", f: "SIX" }, more: { e: "five" } };
 for (const [browser, chosen, language, words] of [["en-US", "", "en", english], ["th-TH", "", "th", mixed], ["th", "", "th", mixed],
-  ["th-TH", "en", "en", english], ["de", "th", "th", mixed]]) {
+  ["th-TH", "en", "en", english], ["de", "th", "th", mixed], ["TH", "", "th", mixed],
+  ["th-TH", "xx", "th", mixed], ["de", "constructor", "en", english]]) {
   const now = await open(browser, chosen);
   assert.deepEqual([now.language, now.help], [language, words], browser + " " + chosen);
+}
+{
+  const { languageFor, languages } = await open("th-TH", "en");
+  assert.deepEqual(["en", "th", "", undefined].map(languageFor), ["en", "th", "th", "th"], "the choice of the device before that of the browser");
+  assert.deepEqual(Object.keys(languages), ["en", "th"]);
 }
 // The file did not arrive: the page works in English.
 cpSync(folder, folder + "2", { recursive: true });

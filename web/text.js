@@ -1,7 +1,7 @@
 // The names on the pages: settings, headings, buttons, options, units and states. They are
 // English in every language, as in the old pages. The explanations are in help.en.js.
 export const text = {
-  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", language: "TH/EN", loading: "Loading...",
+  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", language: "Language", auto: "Auto", loading: "Loading...",
 
   // The names of the tabs.
   dashboard: "DashBoard", messages: "MSG", radio: "Radio", igate: "IGATE", digi: "DIGI", tracker: "TRACKER", wx: "WX", tlm: "TLM",
@@ -173,7 +173,7 @@ export const labels = {
   rx_switch_pin: "RX ANTENNA", tx_switch_pin: "TX ANTENNA", sclk_pin: "SCLK GPIO", miso_pin: "MISO GPIO", mosi_pin: "MOSI GPIO",
   apn: "APN", sim_pin: "PIN", modem_uart: "PORT", reset_high: "Active", reset_time: "RESET DELAY",
   modem_gnss: "GNSS", share: "NAPT",
-  host_name: "Host Name", restart_every: "Auto REBOOT", web_user: "Web USER", web_password: "Web PASSWORD", time_zone: "Time Zone", ntp_server: "NTP Host",
+  host_name: "Host Name", restart_every: "Auto REBOOT", web_user: "Web USER", web_password: "Web PASSWORD", language: "Language", time_zone: "Time Zone", ntp_server: "NTP Host",
   own_path: "PATH_1 to PATH_4", power_mode: "Power Mode", sleep_time: "Sleep Interval", standby_delay: "StandBy Delay", custom_wiring: "Custom wiring", power_pin: "PWR GPIO", power_high: "Output Active",
   wait_tracker: "Tracker", wait_igate: "IGate", wait_digi: "Digi", wait_weather: "Weather", wait_telemetry: "Telemetry", wait_wifi: "WiFi",
   log_tracker: "Tracker", log_igate: "IGate", log_digi: "DIGI", log_weather: "Weather", log_flash: "Save to flash",

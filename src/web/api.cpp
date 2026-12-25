@@ -37,6 +37,7 @@ namespace {
 struct Shown
 {
     char host[sizeof(config.host_name)];
+    char language[sizeof(config.web_language)];
     bool igate, digi, tracker, weather, gnss, insecure;
     uint8_t ports[SENSOR_NUMBER]; // the input of each sensor row
 };
@@ -48,6 +49,8 @@ bool copyShown(Shown &out)
         return false;
     std::memcpy(out.host, config.host_name, sizeof(out.host));
     out.host[sizeof(out.host) - 1] = '\0';
+    std::memcpy(out.language, config.web_language, sizeof(out.language));
+    out.language[sizeof(out.language) - 1] = '\0';
     out.igate = config.igate_en;
     out.digi = config.digi_en;
     out.tracker = config.trk_en;
@@ -70,6 +73,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
         return false;
     json.text("host", shown.host[0] ? shown.host : "ESP32APRS_LoRa");
     json.text("version", VERSION VERSION_BUILD);
+    json.text("language", shown.language);
     json.flag("vpn", feature::vpn);
     json.flag("mqtt", feature::mqtt);
     json.flag("bluetooth", feature::bluetooth);
@@ -267,7 +271,7 @@ struct Route
 };
 
 constexpr Route routes[] = {
-    {"/api/v1/system", 640, describeSystem},
+    {"/api/v1/system", 704, describeSystem},
     {"/api/v1/state", 384, describeState},
     {"/api/v1/gnss", 384, describeGnss},
     {"/api/v1/radio", 512, describeRadio},

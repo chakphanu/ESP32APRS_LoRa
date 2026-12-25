@@ -1,6 +1,6 @@
-import { h, get, poll, hasChanges } from "./core.js";
+import { h, api, get, poll, hasChanges } from "./core.js";
 import { text } from "./text.js";
-import { help, language } from "./help.js";
+import { help, language, languageFor, languages } from "./help.js";
 
 // The tabs, with the names and the order that users know from the old pages. Each is a
 // module of the same name.
@@ -24,11 +24,28 @@ function toggleTheme() {
   root.dataset.theme = localStorage.theme = (root.dataset.theme || dark) === "dark" ? "light" : "dark";
 }
 
-// The browser asks first if there are changes that are not saved.
-function changeLanguage() {
-  localStorage.lang = language === "th" ? "en" : "th";
+// The language is a setting of the device. True: the page has to be loaded again for it. The
+// browser asks first if there are changes that are not saved.
+function useLanguage(chosen) {
+  localStorage.lang = languageMenu.value = chosen;
+  if (languageFor(chosen) === language) return false;
   location.reload();
+  return true;
 }
+
+const languageMenu = h("select", { ariaLabel: text.language, title: text.language, onchange: async () => {
+  const chosen = languageMenu.value;
+  languageMenu.disabled = true;
+  try {
+    const { tag } = await get("settings/web"), { error } = await api("PATCH", "settings/web", { values: { language: chosen } }, tag);
+    if (error) throw new Error(error);
+    useLanguage(chosen);
+  } catch (e) {
+    languageMenu.value = localStorage.lang || "";
+    alert(e.message);
+  }
+  languageMenu.disabled = false;
+} }, h("option", { value: "" }, text.auto), Object.entries(languages).map(([value, name]) => h("option", { value }, name)));
 
 let last, shown;
 
@@ -63,6 +80,7 @@ async function show() {
 }
 
 function drawMenu(system) {
+  if (useLanguage(system.language || "")) return;
   document.title = system.host;
   // The name of a new device is that of the product.
   host.textContent = system.host === product ? "" : system.host;
@@ -78,7 +96,7 @@ root.lang = language;
 if (localStorage.theme) root.dataset.theme = localStorage.theme;
 document.body.append(
   h("header", null, h("h1", null, product, " ", host), h("p", null, h("button", { type: "button", onclick: toggleTheme }, text.theme),
-    h("button", { type: "button", onclick: changeLanguage }, text.language), h("a", { href: "/logout" }, text.logout))),
+    languageMenu, h("a", { href: "/logout" }, text.logout))),
   insecure, tabs, main, h("p", { className: "lost" }, help.offline), h("footer", null, product + " Web Configuration ", version));
 
 // The device may be busy for a moment, so ask until it answers.

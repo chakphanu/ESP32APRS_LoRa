@@ -349,6 +349,7 @@ typedef struct Config_Struct
 
 	char http_username[32];
 	char http_password[64];
+	char web_language[8]; // A code such as "th". Empty: that of the browser.
 
 	char path[4][72];
 

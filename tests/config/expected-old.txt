@@ -35,6 +35,7 @@
 2024-12-v0.4: wxSenAvg [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true] becomes [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,false]
 2024-12-v0.4: wxSenCH [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] becomes [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 2024-12-v0.4: tlmComment is new: ""
+2024-12-v0.4: webLang is new: ""
 2024-12-v0.4: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2024-12-v0.4: uart2En is new: false    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
 2024-12-v0.4: uart2BR is new: 0    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
@@ -119,6 +120,7 @@
 2025-08-v0.6: wxLAT 13.7555 becomes 13.7554998
 2025-08-v0.6: wxLON 100.493 becomes 100.492996
 2025-08-v0.6: tlmComment is new: ""
+2025-08-v0.6: webLang is new: ""
 2025-08-v0.6: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2025-08-v0.6: btTxPower is new: 9    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2025-08-v0.6: sensorUnits is new: 3
@@ -171,6 +173,7 @@
 2026-02-v0.7: wxLAT 13.7555 becomes 13.7554998
 2026-02-v0.7: wxLON 100.493 becomes 100.492996
 2026-02-v0.7: tlmComment is new: ""
+2026-02-v0.7: webLang is new: ""
 2026-02-v0.7: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2026-02-v0.7: btTxPower is new: 9    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-02-v0.7: sensorUnits is new: 3
@@ -208,6 +211,7 @@
 2026-12-19-v0.9: wxLAT 13.7555 becomes 13.7554998
 2026-12-19-v0.9: wxLON 100.493 becomes 100.492996
 2026-12-19-v0.9: tlmComment is new: ""
+2026-12-19-v0.9: webLang is new: ""
 2026-12-19-v0.9: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2026-12-19-v0.9: btTxPower is new: 9    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-19-v0.9: sensorUnits is new: 3
@@ -244,6 +248,7 @@
 2026-12-22-sensor-units: wxLAT 13.7555 becomes 13.7554998
 2026-12-22-sensor-units: wxLON 100.493 becomes 100.492996
 2026-12-22-sensor-units: tlmComment is new: ""
+2026-12-22-sensor-units: webLang is new: ""
 2026-12-22-sensor-units: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2026-12-22-sensor-units: btTxPower is new: 9    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 2026-12-22-sensor-units: sensorUnits 1 becomes 3

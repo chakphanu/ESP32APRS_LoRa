@@ -556,7 +556,7 @@ static void testLogin()
                               "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "telemetry",
                               "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
                               "gnss", "wiring", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
-                              "device", "web_login", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter", "none"})
+                              "device", "web_login", "web", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
         {
             assert(talk(request("GET " + api + group, headers)).status == 401);
@@ -586,7 +586,7 @@ static void testRead()
     for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
                               "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
                               "gnss", "wiring", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
-                              "device", "web_login", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter"})
+                              "device", "web_login", "web", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter"})
         assert(get(group).status == 200);
     for (const char *path : {"none", "radio/none", "radio/check/more", "", "radi", "radio2x"})
         assert(get(path).status == 404);

@@ -470,8 +470,9 @@ of the old pages lead to the new pages. The new place of every field is in the
 - Show text from the air only through text nodes. Keep every name on the web page (label, heading, button,
   option, status) in `web/text.js`, which is always English, and keep help texts, warnings and errors in
   `web/help.en.js` together with `web/help.th.js`. A new text must be in both files in the same change.
-  `tests/web_pages/check.py` reports missing or extra keys. `web/help.js` selects the language and uses the
-  English text in place of a missing Thai one. AT, serial and log are in English only
+  `tests/web_pages/check.py` reports missing or extra keys. `web/help.js` has the list of
+  languages, selects one by `web.language` of the settings and uses the English text in place of a missing one.
+  A new language needs a line there and its own `web/help.<code>.js`, nothing in the firmware. AT, serial and log are in English only
 - Reply to errors with `sendProblem()` of `web/api_reply.h`, which sends `error` in English together with
   `code`. One code has one message. Text from the client must never be put into `Problem`
 

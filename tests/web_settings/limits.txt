@@ -364,6 +364,7 @@ device.host_name  text 31 needed
 device.restart_every  0..65535 /1 min
 web_login.web_user  text 31 needed
 web_login.web_password  text 63 needed
+web.language  text 7
 clock.time_zone  -12..14 h
 clock.ntp_server  text 19 needed
 own_path.own_path  text 71

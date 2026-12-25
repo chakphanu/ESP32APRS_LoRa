@@ -18,7 +18,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | All | TX Channel, Location and similar groups of switches stand in one row | Shorter, and they belong together |
 | All | A line at the bottom says when the device does not answer | The values on the page may be old then |
 | All | LOG OUT opens the login window of the browser. Cancel it to stay logged out | Only this makes the browser forget the login |
-| All | TH/EN beside Theme: explanations, warnings and errors in Thai. The names stay English | The names are those of the manuals and of other users |
+| All | A menu for the language beside Theme: explanations, warnings and errors in Thai or English. The names stay English. The choice is stored in the device | The names are those of the manuals and of other users |
 | All | A question before a page with unsaved changes is left | One tab too early lost the entries |
 | MOD, WiFi | A line below Enable names what uses the port, bus or network although it is off | GNSS, the modem, the display and the start with power do not ask this switch |
 | MOD, System | A line below a pin says what else has it, or that the board has wired it | Two parts on one pin do not work, and nothing told so |
@@ -670,6 +670,7 @@ Only on boards whose wiring is known.
 |---|---|---|
 | Web USER |  | `web_login.web_user` |
 | Web PASSWORD |  | `web_login.web_password` |
+| - | Language | `web.language` |
 
 ### Power Save Mode
 

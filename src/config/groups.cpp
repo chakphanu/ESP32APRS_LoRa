@@ -70,6 +70,7 @@ constexpr LiveGroup allGroups[] = {
     from(true),
     {"device", deviceGroup, 0},
     {"web_login", loginGroup, 0},
+    {"web", webGroup, 0},
     {"clock", clockGroup, 0},
     {"own_path", ownPathGroup, AT(path), ownPaths, sizeof(Configuration::path[0])},
     {"power", powerGroup, 0},

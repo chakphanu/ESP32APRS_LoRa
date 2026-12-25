@@ -359,6 +359,7 @@ constexpr Entry allEntries[] = {
     // System
     SAVED("httpUser", http_username),
     SAVED("httpPass", http_password),
+    SAVED("webLang", web_language),
     SAVED("path", path),
     // GNSS
     SAVED("gnssEn", gnss_enable),

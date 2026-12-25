@@ -1,4 +1,4 @@
-6670 bytes    <aprs-lora-dongle>
+6683 bytes    <aprs-lora-dongle>
 txTimeSlot 2000
 syncTime true
 timeZone 7
@@ -190,6 +190,7 @@ vpnPubKey ""
 vpnPriKey ""
 httpUser "admin"
 httpPass "admin"
+webLang ""
 path ["TRACE2-2","WIDE1-1","WIDE1-1,WIDE2-1","RFONLY"]
 gnssEn true    <aprs-lora-dongle aprs-lora-ht buoy buoy-ht-ct62 buoy-lora-tracker esp32-diy-lora-gps heltec-htit-tracker lora-tracker t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 gnssCH 2    <aprs-lora-dongle aprs-lora-ht buoy buoy-ht-ct62 buoy-lora-tracker esp32-diy-lora-gps heltec-htit-tracker lora-tracker t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
@@ -308,7 +309,7 @@ msgEncrypt false
 msgAESKey "8EC8233E91D59B0164C24E771BA66307"
 msgRetry 3
 msgInterval 30
-6669 bytes    <aprs-lora-ht>
+6682 bytes    <aprs-lora-ht>
 WiFiAP_SSID "LoRa_HT"    <aprs-lora-ht>
 rfType 5    <aprs-lora-ht buoy esp32c3-mini>
 rfPA 15    <aprs-lora-ht>
@@ -325,7 +326,7 @@ uart0RX -1    <aprs-lora-ht>
 uart1TX 43    <aprs-lora-ht>
 uart1RX 44    <aprs-lora-ht>
 pwrIO 41    <aprs-lora-ht>
-6047 bytes    <buoy>
+6060 bytes    <buoy>
 WiFiAP_SSID "CBBT00"    <buoy buoy-ht-ct62 buoy-lora-tracker>
 WiFiSTA [true,"APRSTH","aprsthnetwork",true,"BUOY","aprsthnetwork",false,"","",false,"","",false,"",""]    <buoy buoy-ht-ct62 buoy-lora-tracker>
 rfPwr 22    <buoy buoy-ht-ct62 buoy-lora-tracker>
@@ -361,7 +362,7 @@ logFile 1    <buoy buoy-ht-ct62 buoy-lora-tracker>
 Sensor [true,2,1,10,60,0,1,0,6,"Temperature","°C ",true,22,0,10,60,0,1,0,27,"BAT","V ",false,0,2,10,600,0,1,0,4,"PM2.5","µg/m³ ",false,0,2,10,600,0,1,0,5,"PM10.0","µg/m³ ",false,0,2,10,600,0,1,0,1,"CO2","ppm ",false,0,2,10,600,0,1,0,2,"CH2O","µg/m³ ",false,0,2,10,600,0,1,0,3,"TVOC","µg/m³ ",false,0,2,10,600,0,1,0,8,"Pressure","hPa ",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm ",false,0,2,10,600,0,1,0,9,"Wind Speed","km/h "]    <buoy buoy-ht-ct62 buoy-lora-tracker>
 cmdOnBluetooth false    <not aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
 cmdOnUart 0    <not aprs-lora-dongle aprs-lora-ht heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-t-beam-v1_2>
-6341 bytes    <buoy-ht-ct62>
+6354 bytes    <buoy-ht-ct62>
 rfType 4    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit heltec-htit-tracker heltec-v3-gps ht-ct62 lora-tracker t-beam-s3-1w t-beam-s3-supreme>
 dspEn false    <buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit ht-ct62 lora-tracker naws4-esp32s3>
 rfRST 5    <buoy-ht-ct62 buoy-lora-tracker bv5dj-board esp32-c6-devkit ht-ct62 lora-tracker t-beam-s3-supreme>
@@ -375,14 +376,14 @@ i2cSDA -1    <buoy-ht-ct62 bv5dj-board esp32-c6-devkit heltec-htit-tracker ht-ct
 i2cSCK -1    <buoy-ht-ct62 bv5dj-board esp32-c6-devkit heltec-htit-tracker ht-ct62>
 uart0TX 1    <not aprs-lora-dongle aprs-lora-ht buoy esp32c3-mini naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf>
 uart0RX 3    <not aprs-lora-dongle aprs-lora-ht buoy esp32c3-mini naws4-esp32s3 t-beam-s3-1w t-beam-s3-bpf>
-6336 bytes    <buoy-lora-tracker>
+6349 bytes    <buoy-lora-tracker>
 digiMycall "02345"    <buoy-lora-tracker lora-tracker>
 trkINV 10    <buoy-lora-tracker lora-tracker>
 wxMycall "02345"    <buoy-lora-tracker lora-tracker>
 tlmMycall "02345"    <buoy-lora-tracker lora-tracker>
 i2cSCK 20    <buoy-lora-tracker lora-tracker>
 msgMycall "02345"    <buoy-lora-tracker lora-tracker>
-6137 bytes    <bv5dj-board>
+6150 bytes    <bv5dj-board>
 rfEnable false    <bv5dj-board esp32c3-mini>
 gnssEn false    <not aprs-lora-dongle aprs-lora-ht buoy buoy-ht-ct62 buoy-lora-tracker esp32-diy-lora-gps heltec-htit-tracker lora-tracker t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme>
 gnssCH 0    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini heltec-v3-gps ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2 ttgo-t1>
@@ -394,8 +395,8 @@ uart1En false    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-c
 uart1TX 19    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21>
 uart1RX 18    <bv5dj-board esp32-c6-devkit esp32-sh1106_8MB esp32c3-mini ht-ct62 ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21>
 pwrIO -1    <not aprs-lora-dongle aprs-lora-ht buoy buoy-ht-ct62 buoy-lora-tracker esp32-diy-lora-gps esp32c3-mini heltec-htit-tracker heltec-v3-gps lora-tracker t-beam-s3-1w>
-6019 bytes    <esp32-c6-devkit>
-6136 bytes    <esp32-diy-lora-gps ttgo-t-beam-v1_2>
+6032 bytes    <esp32-c6-devkit>
+6149 bytes    <esp32-diy-lora-gps ttgo-t-beam-v1_2>
 rfRST 14    <esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_8MB>
 rfDIO0 26    <esp32-diy-lora-gps esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 rfDIO1 33    <esp32-diy-lora-gps ttgo-lora32-v1_6 ttgo-lora32-v21>
@@ -409,11 +410,11 @@ uart1TX -1    <esp32-diy-lora-gps lora-tracker>
 uart1RX 12    <esp32-diy-lora-gps>
 pwrIO 21    <esp32-diy-lora-gps>
 pwrIOAct false    <esp32-diy-lora-gps esp32-sh1106_8MB esp32c3-mini heltec-v3-gps lora-tracker ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t1>
-6525 bytes    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
+6538 bytes    <esp32-sh1106_8MB ttgo-lora32-v1_8MB>
 rfType 8    <esp32-sh1106_8MB ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB>
-6020 bytes    <esp32c3-mini>
+6033 bytes    <esp32c3-mini>
 pwrIO 8    <esp32c3-mini>
-6672 bytes    <heltec-htit-tracker heltec-v3-gps>
+6685 bytes    <heltec-htit-tracker heltec-v3-gps>
 rfSCK 9    <heltec-htit-tracker heltec-v3-gps>
 rfMISO 11    <heltec-htit-tracker heltec-v3-gps>
 uart1BR 115200    <heltec-htit-tracker naws4-esp32s3>
@@ -425,8 +426,8 @@ i2cSCK 18    <heltec-v3-gps t-beam-s3-supreme>
 uart1TX 20    <heltec-v3-gps>
 pwrIO 36    <heltec-v3-gps>
 cmdOnUart 2    <heltec-v3-gps ttgo-t-beam-v1_2>
-6313 bytes    <ht-ct62>
-6326 bytes    <lora-tracker>
+6326 bytes    <ht-ct62>
+6339 bytes    <lora-tracker>
 WiFiAP_SSID "LoRaTracker"    <lora-tracker>
 igateMycall "02345"    <lora-tracker>
 trkMycall "02345"    <lora-tracker>
@@ -435,7 +436,7 @@ trkTlmPARM ["BAT","SAT","","",""]    <lora-tracker>
 trkTlmUNIT ["V","","","",""]    <lora-tracker>
 trkTlmEQNS [0,0.00999999978,0,0,1,0,0,1,0,0,1,0,0,1,0]    <lora-tracker>
 Sensor [true,2,0,10,600,0,0.00767999981,0,27,"Battery","V ",true,18,0,10,600,0,1,0,25,"Satellite"," ",false,0,2,10,600,0,1,0,4,"PM2.5","µg/m³ ",false,0,2,10,600,0,1,0,5,"PM10.0","µg/m³ ",false,0,2,10,600,0,1,0,1,"CO2","ppm ",false,0,2,10,600,0,1,0,2,"CH2O","µg/m³ ",false,0,2,10,600,0,1,0,3,"TVOC","µg/m³ ",false,0,2,10,600,0,1,0,8,"Pressure","hPa ",false,0,2,10,600,0,0.200000003,0,11,"Rain","mm ",false,0,2,10,600,0,1,0,9,"Wind Speed","km/h "]    <lora-tracker>
-7277 bytes    <naws4-esp32s3>
+7290 bytes    <naws4-esp32s3>
 rfOffset 2500    <naws4-esp32s3>
 rfPwr 20    <naws4-esp32s3>
 rfRxBoost false    <naws4-esp32s3>
@@ -512,7 +513,7 @@ mqttUser ""    <naws4-esp32s3>
 mqttPass ""    <naws4-esp32s3>
 cmdOnMqtt true    <naws4-esp32s3>
 msgRf2 false    <naws4-esp32s3>
-6673 bytes    <t-beam-s3-1w>
+6686 bytes    <t-beam-s3-1w>
 rfPA 19    <t-beam-s3-1w>
 rfMaxPwr 36    <t-beam-s3-1w>
 rfLNAExt 15    <t-beam-s3-1w>
@@ -530,7 +531,7 @@ i2cSCK 9    <t-beam-s3-1w t-beam-s3-bpf>
 uart1TX 6    <t-beam-s3-1w t-beam-s3-bpf>
 uart1RX 5    <t-beam-s3-1w t-beam-s3-bpf>
 pwrIO 40    <t-beam-s3-1w>
-6675 bytes    <t-beam-s3-bpf>
+6688 bytes    <t-beam-s3-bpf>
 rfFreq 144.410004    <t-beam-s3-bpf>
 rfBW 10.3999996    <t-beam-s3-bpf>
 rfSF 8    <t-beam-s3-bpf>
@@ -539,14 +540,14 @@ rfRST 18    <t-beam-s3-bpf>
 rfDIO1 21    <t-beam-s3-bpf>
 rfSCK 12    <t-beam-s3-bpf t-beam-s3-supreme>
 rfMISO 13    <t-beam-s3-bpf t-beam-s3-supreme>
-6666 bytes    <t-beam-s3-supreme>
+6679 bytes    <t-beam-s3-supreme>
 rfNSS 10    <t-beam-s3-supreme>
 i2c1SDA 42    <t-beam-s3-supreme>
 i2c1SCK 41    <t-beam-s3-supreme>
 uart1TX 8    <t-beam-s3-supreme>
 uart1RX 9    <t-beam-s3-supreme>
-6138 bytes    <ttgo-lora32-v1>
-6139 bytes    <ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t1>
+6151 bytes    <ttgo-lora32-v1>
+6152 bytes    <ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t1>
 rfRST 23    <ttgo-lora32-v1_6 ttgo-lora32-v21 ttgo-t-beam-v1_2>
 rfDIO2 32    <ttgo-lora32-v1_6 ttgo-lora32-v21>
 i2cSCK 22    <ttgo-lora32-v1_6 ttgo-lora32-v21>
