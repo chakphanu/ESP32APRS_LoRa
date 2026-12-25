@@ -12,6 +12,7 @@
 #include "webservice.h"
 #include "api.h"
 #include "api_about.h"
+#include "api_log.h"
 #include "api_commands.h"
 #include "api_device.h"
 #include "api_files.h"
@@ -186,6 +187,8 @@ void webService()
 	fw::web::registerMessagesApi(async_server);
 	fw::web::registerDeviceApi(async_server);
 	fw::web::registerAboutApi(async_server);
+	if constexpr (fw::feature::syslog)
+		fw::web::registerLogApi(async_server);
 	fw::web::registerJobs(async_server);
 	fw::web::registerOnlineUpdate(async_server);
 	fw::web::registerFilesApi(async_server);

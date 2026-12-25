@@ -20,6 +20,7 @@
   --dim: #55616e;
   --link: #1f5fa8;
   --bad: #b3261e;
+  --warn: #8a6100;
 }
 /* An older browser keeps the light colors. */
 @supports (color: light-dark(red, red)) {
@@ -38,6 +39,7 @@
     --dim: light-dark(#55616e, #a3afbb);
     --link: light-dark(#1f5fa8, #82bdf7);
     --bad: light-dark(#b3261e, #ff8f85);
+    --warn: light-dark(#8a6100, #e3b341);
   }
 }
 :root[data-theme="light"] { color-scheme: light; }
@@ -226,6 +228,19 @@ dialog pre { margin: .75rem 0 0; padding: .5rem; background: var(--zebra); }
 .bars .good i { background: var(--good); }
 .terminal { height: 16rem; margin: 0; overflow: auto; }
 code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: break-all; white-space: pre-wrap; }
+/* The page Logging: a row for each line, the text below the time on a narrow display. */
+.logbar select { width: auto; }
+.logbar input:not([type=checkbox]) { flex: 1 1 8rem; width: auto; min-width: 0; }
+.debuglog { height: 65vh; overflow: auto; font: .8rem/1.5 ui-monospace, Consolas, monospace; }
+.debuglog div { display: flex; flex-wrap: wrap; column-gap: .6rem; padding: .1rem 0; border-top: 1px solid var(--line); }
+.debuglog time { color: var(--dim); }
+.debuglog b { min-width: 4.5em; }
+.debuglog i { min-width: 0; color: var(--dim); font-style: normal; overflow-wrap: anywhere; }
+.debuglog span { flex: 1 1 18rem; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.debuglog .level-0 { color: var(--bad); }
+.debuglog .level-1 { color: var(--warn); }
+.debuglog .level-3 { color: var(--dim); }
+.debuglog .note { justify-content: center; color: var(--dim); font-style: italic; }
 .error { color: var(--bad) !important; }
 .lost { display: none; position: fixed; inset: auto 0 0; margin: 0; padding: .5rem 1rem; background: var(--off); color: #fff; text-align: center; }
 .offline .lost { display: block; }

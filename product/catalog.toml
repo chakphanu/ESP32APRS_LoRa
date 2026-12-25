@@ -91,13 +91,20 @@ defines = ["MQTT", "MQTT_MAX_PACKET_SIZE=512"]
 sources = ["src/network/mqtt.cpp", "src/settings/mqtt.cpp"]
 libs = ["knolleary/PubSubClient@^2.8"]
 
-# The log over UDP. Every log_printf() of the core and of the firmware passes through it.
+# The log over UDP and on the page Logging. Every log_printf() of the core and of the firmware
+# passes through it.
 [part.syslog]
 kind = "feature"
 requires = ["uplink"]
 defines = ["SYSLOG"]
 wraps = ["log_printf"]
-sources = ["src/network/syslog.cpp", "src/network/syslog_format.cpp", "src/settings/syslog.cpp"]
+sources = [
+    "src/app/log_lines.cpp",
+    "src/network/syslog.cpp",
+    "src/network/syslog_format.cpp",
+    "src/settings/syslog.cpp",
+    "src/web/api_log.cpp",
+]
 
 [part.bluetooth]
 kind = "feature"

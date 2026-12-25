@@ -87,7 +87,7 @@ ONLY_WITH = {
     ("BLUETOOTH",): "commands/bt",
     ("LOG_FILE",): "storage/log storage/log_format storage/log_ring storage/log_store commands/log_commands web/log_page",
     ("MQTT",): "network/mqtt settings/mqtt",
-    ("SYSLOG",): "network/syslog network/syslog_format settings/syslog",
+    ("SYSLOG",): "app/log_lines network/syslog network/syslog_format settings/syslog web/api_log",
     ("PPPOS",): "network/ppp network/ppp_link network/ppp_events",
     ("SDCARD",): "storage/sd storage/card_volume",
     ("RF2",): "lib/LibAPRS_LoRa/radio_rf2.cpp",

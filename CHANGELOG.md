@@ -88,6 +88,7 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 - NAWS4 can send its log to a syslog server by UDP, set on the page System; off by default. The log also tells whether
   the VPN server answers.
+- NAWS4 has a new tab Logging that shows the debug log of the device as it is written, also with syslog off.
 - New web pages with the old tabs and names, a dark theme, a layout for phones, and explanations in English or Thai.
   They use a JSON API under `/api/v1`. [web-ui-map.md](docs/web-ui-map.md) says where each old field is now.
 - Signed AT commands over APRS, with the modes Off, Require signed and Insecure, and the script `tools/signed_at.py`.
@@ -128,6 +129,7 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 - **Filter DX** has an effect now: a station farther away than this opens no popup.
 - **Cause of the last restart:** on the page About and in the log, such as a user request, an update or a crash.
 - **Restart at low memory:** below 40,000 bytes of free RAM on the ESP32 and ESP32-S3, not 60,000.
+- **Rain history:** its 11.5 KB of RAM are taken only with a rain sensor.
 - **Heap and stack:** the page About shows the lowest free RAM, the largest free block and the stack of each task.
 - **Memory on the web pages:** RAM, PSRAM and the file system show used/free/total, not some free and some used.
 - **Build:** PlatformIO Core 6.2.0 and Python 3.11 or newer are needed. The larger boards use the fixed release

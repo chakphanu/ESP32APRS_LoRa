@@ -1,8 +1,9 @@
-// The log over the network: the buffer, the format, and the sender with a server on loopback.
+// The log over the network: the history, the format, and the sender with a server on loopback.
+#include "app/log_lines.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "log_buffer.h"
 #include "network/syslog.h"
-#include "syslog_buffer.h"
 #include "syslog_format.h"
 
 #include <Arduino.h>
@@ -25,6 +26,7 @@
 #include <vector>
 
 using fw::network::syslogService;
+using namespace fw::logging;
 using namespace fw::syslog;
 
 // ---- the device that the sender sees --------------------------------------------------
@@ -136,141 +138,309 @@ void logged(char letter, const char *text)
 
 void changed() { ++settingsGeneration; }
 
-// ---- the buffer -----------------------------------------------------------------------
+// ---- the history ----------------------------------------------------------------------
 
-void put(LineBuffer &buffer, const char *text, uint32_t atMs)
+using History = std::unique_ptr<LineBuffer>;
+
+void put(LineBuffer &buffer, const std::string &text, uint32_t atMs = 0, uint8_t severity = debugSeverity)
 {
     const auto claim = buffer.claim(atMs);
     if (!claim.line)
         return;
-    claim.line->length = snprintf(claim.line->text, sizeof(claim.line->text), "%s", text);
-    buffer.publish(claim);
+    const int length = snprintf(claim.line->text, sizeof(claim.line->text), "%s", text.c_str());
+    buffer.publish(claim, LineBuffer::contentOf(claim.line->text, length), severity);
 }
 
-std::string take(LineBuffer &buffer, uint32_t atMs, uint32_t &lost)
+// A reader with a cursor of its own: the text of the next line, and how many it has missed.
+struct Reader
 {
-    const auto next = buffer.peek(atMs);
-    lost = next.lost;
-    if (!next.line)
-        return {};
-    const std::string text(next.line->text, next.line->length);
-    buffer.pop();
-    return text;
-}
+    const LineBuffer &buffer;
+    uint32_t cursor = 0, missed = 0;
+    Line line{};
 
-void testOrderAndFull()
+    std::string take(uint32_t atMs = 0)
+    {
+        missed = 0;
+        if (!buffer.next(cursor, atMs, line))
+            return {};
+        assert(line.number > cursor);
+        missed = line.number - cursor - 1;
+        cursor = line.number;
+        return std::string(line.text, line.length);
+    }
+};
+
+void testOrderAndReaders()
 {
-    const auto owned = std::make_unique<LineBuffer>();
-    LineBuffer &buffer = *owned;
-    uint32_t lost = 0;
-    assert(buffer.limit() == 7 && take(buffer, 0, lost).empty() && !lost);
-    // Several rounds, so that the indexes go around.
+    const History buffer = std::make_unique<LineBuffer>();
+    Reader one{*buffer}, two{*buffer};
+    assert(buffer->newest() == 0 && one.take().empty());
+    // Several rounds, so that the indexes go around. Reading takes nothing away.
     for (int round = 0; round < 3; ++round)
     {
-        for (int i = 0; i < 10; ++i)
-            put(buffer, std::to_string(i).c_str(), 0);
-        for (int i = 0; i < 10; ++i)
-            assert(take(buffer, 0, lost) == std::to_string(i) && !lost);
+        for (int i = 0; i < 8; ++i)
+            put(*buffer, std::to_string(round * 8 + i), 100 + i);
+        for (int i = 0; i < 8; ++i)
+        {
+            assert(one.take() == std::to_string(round * 8 + i) && !one.missed);
+            assert(one.line.number == unsigned(round * 8 + i + 1) && one.line.atMs == 100u + i && one.line.severity == 7);
+        }
+        assert(one.take().empty());
     }
+    assert(buffer->newest() == 24);
+    for (int i = 0; i < 24; ++i)
+        assert(two.take() == std::to_string(i) && !two.missed);
+    assert(two.take().empty() && !two.missed);
+}
 
-    // Full: the old lines stay, the new ones are counted and told in their place.
+// Until the owner ends it, or for 120 s, the first lines stay.
+void testStartPhase(bool byTime)
+{
+    const History buffer = std::make_unique<LineBuffer>();
+    Reader reader{*buffer};
     for (unsigned i = 0; i < LineBuffer::slots + 3; ++i)
-        put(buffer, std::to_string(i).c_str(), 0);
-    assert(take(buffer, 0, lost) == "0" && !lost);
-    put(buffer, "after", 0);
-    for (unsigned i = 1; i < LineBuffer::slots; ++i)
-        assert(take(buffer, 0, lost) == std::to_string(i) && !lost);
-    assert(take(buffer, 0, lost) == "after" && lost == 3);
-    assert(take(buffer, 0, lost).empty() && !lost);
-
-    // Without a line after them they are told when the buffer is empty.
-    for (unsigned i = 0; i < LineBuffer::slots + 2; ++i)
-        put(buffer, "x", 0);
+        put(*buffer, std::to_string(i), LineBuffer::startMs - 1);
     for (unsigned i = 0; i < LineBuffer::slots; ++i)
-        assert(take(buffer, 0, lost) == "x" && !lost);
-    assert(take(buffer, 0, lost).empty() && lost == 2);
-    assert(take(buffer, 0, lost).empty() && !lost);
+        assert(reader.take() == std::to_string(i) && !reader.missed);
+    // The dropped lines have numbers, which the next line shows.
+    assert(reader.take().empty() && buffer->newest() == LineBuffer::slots + 3);
+    if (!byTime)
+        buffer->endStart();
+    const uint32_t at = byTime ? LineBuffer::startMs : 1;
+    put(*buffer, "after", at);
+    assert(reader.take() == "after" && reader.missed == 3);
+    // It stays over, also when millis() is low again.
+    put(*buffer, "later", 1);
+    assert(reader.take() == "later" && !reader.missed);
+    Reader late{*buffer};
+    assert(late.take() == "2" && late.missed == 2);
+}
+
+void testOverwrite()
+{
+    const History buffer = std::make_unique<LineBuffer>();
+    buffer->endStart();
+    Reader reader{*buffer};
+    put(*buffer, "0");
+    assert(reader.take() == "0");
+    for (unsigned i = 1; i <= LineBuffer::slots + 5; ++i)
+        put(*buffer, std::to_string(i));
+    assert(reader.take() == "6" && reader.missed == 5);
+    for (unsigned i = 7; i <= LineBuffer::slots + 5; ++i)
+        assert(reader.take() == std::to_string(i) && !reader.missed);
+    assert(reader.take().empty());
+    // A cursor ahead of all lines gets nothing.
+    reader.cursor = UINT32_MAX;
+    assert(reader.take().empty());
 }
 
 // The task of a claim was deleted: given up after 5 s, also across the wrap of millis().
 void testStuck(uint32_t start)
 {
-    const auto owned = std::make_unique<LineBuffer>();
-    LineBuffer &buffer = *owned;
-    uint32_t lost = 0;
-    const auto stuck = buffer.claim(start);
-    put(buffer, "behind", start + 1);
-    assert(take(buffer, start, lost).empty() && !lost);
-    // The reader may have the time from before the claim.
-    assert(take(buffer, start - 1, lost).empty() && !lost);
-    assert(take(buffer, start + 4999, lost).empty() && !lost);
-    assert(take(buffer, start + 5000, lost) == "behind" && lost == 1);
+    const History buffer = std::make_unique<LineBuffer>();
+    buffer->endStart();
+    Reader reader{*buffer};
+    const auto stuck = buffer->claim(start);
+    put(*buffer, "behind", start + 1);
+    // A reader waits for it, and may have the time from before the claim.
+    assert(reader.take(start).empty() && reader.take(start - 1).empty() && reader.take(start + 4999).empty());
+    assert(reader.take(start + 5000) == "behind" && reader.missed == 1);
 
+    // While it is the oldest, a new line is dropped, and after 5 s it takes the slot.
+    for (unsigned i = 2; i < LineBuffer::slots; ++i)
+        put(*buffer, "x", start);
+    assert(!buffer->claim(start + 4999).line);
+    const auto again = buffer->claim(start + 5000);
+    assert(again.line == stuck.line && again.number == LineBuffer::slots + 2);
     // A late publish does not touch the line that has the place now.
-    for (unsigned i = 1; i < LineBuffer::slots - 1; ++i)
-        put(buffer, "x", start);
-    for (unsigned i = 1; i < LineBuffer::slots - 1; ++i)
-        assert(take(buffer, start, lost) == "x");
-    const auto again = buffer.claim(start);
-    assert(again.line == stuck.line);
-    buffer.publish(stuck);
-    assert(take(buffer, start, lost).empty() && !lost);
-    buffer.publish(again);
-    assert(buffer.peek(start).line == again.line);
+    buffer->publish(stuck, LineBuffer::contentOf("x", 1), errorSeverity);
+    for (unsigned i = 2; i < LineBuffer::slots; ++i)
+        assert(reader.take(start) == "x" && !reader.missed);
+    assert(reader.take(start + 5000).empty());
+    strcpy(again.line->text, "again");
+    buffer->publish(again, LineBuffer::contentOf(again.line->text, 5), debugSeverity);
+    assert(reader.take(start + 5000) == "again" && reader.missed == 1);
 }
 
+// Errors, warnings and information stay when debug lines push them out.
+void testImportant()
+{
+    const History buffer = std::make_unique<LineBuffer>();
+    buffer->endStart();
+    put(*buffer, "error", 1, errorSeverity);
+    put(*buffer, "debug", 2);
+    put(*buffer, std::string(200, 'w'), 3, warningSeverity);
+    put(*buffer, "info", 4, infoSeverity);
+    Reader reader{*buffer};
+    // Still in the history: once, and whole.
+    assert(reader.take() == "error" && reader.take() == "debug" && reader.take() == std::string(200, 'w'));
+    assert(reader.take() == "info" && reader.take().empty());
+    for (unsigned i = 0; i < LineBuffer::slots; ++i)
+        put(*buffer, "x", 5);
+    Reader late{*buffer};
+    assert(late.take() == "error" && !late.missed && late.line.atMs == 1 && late.line.severity == errorSeverity);
+    assert(late.take() == std::string(LineBuffer::importantSize, 'w') && late.missed == 1 && late.line.atMs == 3);
+    assert(late.take() == "info" && !late.missed && late.line.number == 4);
+    for (unsigned i = 0; i < LineBuffer::slots; ++i)
+        assert(late.take() == "x" && !late.missed);
+    assert(late.take().empty());
+
+    // The newest 8 of them.
+    for (int i = 0; i < 10; ++i)
+        put(*buffer, std::to_string(i), 6, errorSeverity);
+    for (unsigned i = 0; i < LineBuffer::slots; ++i)
+        put(*buffer, "y", 7);
+    Reader last{*buffer};
+    for (int i = 2; i < 10; ++i)
+        assert(last.take() == std::to_string(i));
+    assert(last.take() == "y");
+}
+
+void fill(LineBuffer &buffer)
+{
+    for (unsigned i = 0; i < LineBuffer::slots; ++i)
+        put(buffer, "fill", 99);
+}
+
+// A repeat of an error, a warning or an information takes the place of its older copy.
+void testRepeats()
+{
+    const History buffer = std::make_unique<LineBuffer>();
+    buffer->endStart();
+    const std::string one = "[E][a.cpp:1] f(): one", two = "[E][a.cpp:2] f(): two";
+    // Only what is behind the millis counts, also when the number gets longer.
+    put(*buffer, "[    10]" + one, 10, errorSeverity);
+    put(*buffer, "[    11]" + two, 11, errorSeverity);
+    put(*buffer, "[999999]" + one, 12, errorSeverity);
+    put(*buffer, "[999999]" + two, 13, errorSeverity);
+    put(*buffer, "[1000000]" + one, 14, errorSeverity);
+    // The history itself has every line.
+    Reader all{*buffer};
+    for (unsigned times : {1, 1, 2, 2, 3})
+        assert(!all.take().empty() && !all.missed && all.line.times == times);
+    fill(*buffer);
+    Reader late{*buffer};
+    assert(late.take() == "[999999]" + two && late.missed == 3 && late.line.times == 2 && late.line.atMs == 13);
+    assert(late.take() == "[1000000]" + one && !late.missed && late.line.times == 3 && late.line.atMs == 14);
+    assert(late.take() == "fill" && late.line.times == 1);
+
+    // Another severity is another line, and debug lines are never taken together.
+    put(*buffer, "[    20]" + one, 20, warningSeverity);
+    assert((all.cursor = buffer->newest() - 1, all.take() == "[    20]" + one && all.line.times == 1));
+    put(*buffer, "[    21]twice", 21);
+    put(*buffer, "[    22]twice", 22);
+    assert(all.take() == "[    21]twice" && all.line.times == 1 && all.take() == "[    22]twice" && all.line.times == 1);
+}
+
+// Long lines that differ only where the important ones are cut stay apart.
+void testRepeatsCut()
+{
+    const History buffer = std::make_unique<LineBuffer>();
+    buffer->endStart();
+    const std::string head = "[     1]" + std::string(150, 'a');
+    put(*buffer, head + "x", 0, errorSeverity);
+    put(*buffer, head + "y", 0, errorSeverity);
+    put(*buffer, head + "xx", 0, errorSeverity);
+    // Also longer than a slot.
+    put(*buffer, "[     1]" + std::string(300, 'b'), 0, errorSeverity);
+    put(*buffer, "[     1]" + std::string(301, 'b'), 0, errorSeverity);
+    fill(*buffer);
+    Reader late{*buffer};
+    for (int i = 0; i < 5; ++i)
+        assert(late.take().size() == LineBuffer::importantSize && !late.missed && late.line.times == 1);
+    assert(late.take() == "fill");
+}
+
+// The slot for a new line is that of the oldest one, not the next one by position.
+void testRepeatsSlot()
+{
+    const History buffer = std::make_unique<LineBuffer>();
+    buffer->endStart();
+    for (unsigned i = 0; i < LineBuffer::importantSlots; ++i)
+        put(*buffer, std::to_string(i), 0, infoSeverity);
+    put(*buffer, "0", 0, infoSeverity);
+    put(*buffer, "new", 0, infoSeverity);
+    fill(*buffer);
+    Reader late{*buffer};
+    for (unsigned i = 2; i < LineBuffer::importantSlots; ++i)
+        assert(late.take() == std::to_string(i));
+    assert(late.take() == "0" && late.line.times == 2 && late.take() == "new" && late.take() == "fill");
+
+    // The count stays at its highest value.
+    for (int i = 0; i < 70000; ++i)
+        put(*buffer, "often", 0, errorSeverity);
+    late.cursor = buffer->newest() - 1;
+    assert(late.take() == "often" && late.line.times == UINT16_MAX);
+
+    // The later of two repeats is published first: it keeps its place.
+    const auto first = buffer->claim(0), second = buffer->claim(0);
+    for (const auto &claim : {second, first})
+    {
+        strcpy(claim.line->text, "pair");
+        buffer->publish(claim, LineBuffer::contentOf("pair", 4), errorSeverity);
+    }
+    fill(*buffer);
+    late.cursor = first.number - 1;
+    assert(late.take() == "pair" && late.line.number == second.number && late.line.times == 2);
+}
+
+// Two writers and two readers. Every line that a reader gets is whole and the numbers rise.
 void testThreads()
 {
-    const auto owned = std::make_unique<LineBuffer>();
-    LineBuffer &buffer = *owned;
+    const History buffer = std::make_unique<LineBuffer>();
     std::mutex lock;
+    buffer->endStart();
     constexpr int each = 4000;
     std::atomic<int> running{2};
-    const auto produce = [&](char name) {
+    const auto produce = [&] {
         for (int i = 0; i < each; ++i)
         {
             lock.lock();
-            const auto claim = buffer.claim(0);
+            const auto claim = buffer->claim(0);
             lock.unlock();
             if (!claim.line)
-            {
-                std::this_thread::yield();
                 continue;
-            }
-            claim.line->length = snprintf(claim.line->text, sizeof(claim.line->text), "%c %d %d", name, i, i);
-            buffer.publish(claim);
+            const int length = snprintf(claim.line->text, sizeof(claim.line->text), "%u %u", unsigned(claim.number),
+                                        unsigned(claim.number));
+            lock.lock();
+            buffer->publish(claim, LineBuffer::contentOf(claim.line->text, length),
+                            claim.number % 5 ? debugSeverity : errorSeverity);
+            lock.unlock();
+            std::this_thread::yield();
         }
         --running;
     };
-    std::thread one(produce, 'a'), two(produce, 'b');
-    int lines = 0, lostLines = 0, last[2] = {-1, -1};
-    for (;;)
-    {
-        const bool done = !running;
-        lock.lock();
-        const auto next = buffer.peek(0);
-        lock.unlock();
-        lostLines += next.lost;
-        if (!next.line)
+    const auto consume = [&] {
+        uint32_t cursor = 0, lines = 0, missed = 0;
+        Line line;
+        for (;;)
         {
-            if (done && !next.lost)
-                break;
-            std::this_thread::yield();
-            continue;
+            const bool done = !running;
+            lock.lock();
+            const bool found = buffer->next(cursor, 0, line);
+            lock.unlock();
+            if (!found)
+            {
+                if (done)
+                    break;
+                std::this_thread::yield();
+                continue;
+            }
+            unsigned first, second;
+            assert(line.number > cursor && sscanf(line.text, "%u %u", &first, &second) == 2);
+            assert(first == line.number && second == line.number);
+            missed += line.number - cursor - 1;
+            cursor = line.number;
+            ++lines;
         }
-        char name;
-        int first, second;
-        assert(sscanf(next.line->text, "%c %d %d", &name, &first, &second) == 3 && first == second);
-        assert(first > last[name - 'a']);
-        last[name - 'a'] = first;
-        ++lines;
-        lock.lock();
-        buffer.pop();
-        lock.unlock();
-    }
+        assert(lines && lines + missed == cursor && cursor <= 2 * each);
+    };
+    std::thread one(produce), two(produce), reads(consume), also(consume);
     one.join();
     two.join();
-    assert(lines + lostLines == 2 * each);
+    reads.join();
+    also.join();
+    assert(buffer->newest() == 2 * each);
 }
 
 // ---- the format -----------------------------------------------------------------------
@@ -338,11 +508,15 @@ void testSender()
     syslogService(true);
     std::vector<std::string> got = received();
     assert(openSockets == 1 && lookups == 1 && got.size() == 2);
+    // The lines of the history stay for other readers.
+    Line line;
+    assert(next(0, line) && line.number == 1 && line.severity == infoSeverity && next(1, line) && line.number == 2);
+    assert(newest() == 3);
     // 2000 ms old, at 08:00:00.250.
     assert(got[0] == "<134>1 2027-01-15T07:59:58.250Z test-station ESP32APRS - - - [     5][I][boot.cpp:9] setup(): start 1");
     assert(got[1].rfind("<131>1 2027-01-15T07:59:58.250Z ", 0) == 0 && ends(got[1], "run(): while an edit runs"));
 
-    // The level also counts at the capture. The settings are read only when they have changed.
+    // Lines above the level are passed over. The settings are read only when they have changed.
     const int readsBefore = reads;
     logged('D', "too detailed");
     logged('I', "information");
@@ -371,7 +545,7 @@ void testSender()
     got = received();
     assert(got.size() == 1 && ends(got[0], ": kept"));
 
-    // Without an uplink the lines stay and the socket goes. A full buffer is told after them.
+    // Without an uplink the newest lines stay and the socket goes. The older ones are told.
     syslogService(false);
     assert(openSockets == 0);
     for (unsigned i = 0; i < LineBuffer::slots + 5; ++i)
@@ -380,8 +554,18 @@ void testSender()
         syslogService(true);
     got = received();
     assert(openSockets == 1 && lookups == 1 && got.size() == LineBuffer::slots + 1);
-    assert(ends(got[0], ": 0") && ends(got[LineBuffer::slots - 1], ": " + std::to_string(LineBuffer::slots - 1)));
-    assert(got.back().rfind("<132>1 ", 0) == 0 && ends(got.back(), "- - - [syslog] 5 lines lost"));
+    assert(got[0].rfind("<132>1 ", 0) == 0 && ends(got[0], "- - - [syslog] 5 lines lost"));
+    assert(ends(got[1], ": 5") && ends(got.back(), ": " + std::to_string(LineBuffer::slots + 4)));
+
+    // An error that debug lines push out arrives all the same.
+    syslogService(false);
+    logged('E', "kept from the flood");
+    for (unsigned i = 0; i < LineBuffer::slots + 6; ++i)
+        logged('D', "flood");
+    for (unsigned i = 0; i < 3; ++i)
+        syslogService(true);
+    got = received();
+    assert(got.size() == 2 && ends(got[0], ": kept from the flood") && ends(got[1], "- - - [syslog] 6 lines lost"));
 
     // A long line is cut to the size of a slot.
     logged('E', std::string(600, 'a').c_str());
@@ -403,14 +587,18 @@ void testSender()
     got = received();
     assert(got.size() == 1 && got[0].rfind("<131>1 - test-station ", 0) == 0);
 
-    // Off: nothing is captured, and what waits is dropped.
+    // Off: what waits is dropped, and nothing waits for later.
     logged('E', "waits");
     config.en_syslog = false;
     changed();
     syslogService(true);
     assert(openSockets == 0);
     logged('E', "while off");
-    assert(serial.find("while off") != std::string::npos);
+    syslogService(true);
+    assert(serial.find("while off") != std::string::npos && received().empty());
+    // The history has it for the page.
+    Line off;
+    assert(next(newest() - 1, off) && std::string(off.text, off.length).find("while off") != std::string::npos);
     config.en_syslog = true;
     changed();
     syslogService(true);
@@ -451,15 +639,41 @@ void testSender()
     close(server);
 }
 
+// A start with syslog off ends the start phase: the newest lines stay.
+void testOffAtStart()
+{
+    for (unsigned i = 0; i < LineBuffer::slots + 3; ++i)
+        logged('D', "boot");
+    Line line;
+    assert(next(LineBuffer::slots - 1, line) && !next(LineBuffer::slots, line));
+    syslogService(true);
+    logged('D', "running");
+    assert(next(LineBuffer::slots + 3, line) && line.number == LineBuffer::slots + 4);
+    assert(openSockets == 0 && lookups == 0);
+}
+
 } // namespace
 
-int main()
+// With an argument: the start of a device with syslog off, which needs its own process.
+int main(int argc, char **)
 {
-    testOrderAndFull();
+    if (argc > 1)
+    {
+        testOffAtStart();
+        return 0;
+    }
+    testOrderAndReaders();
+    testStartPhase(false);
+    testStartPhase(true);
+    testOverwrite();
     testStuck(1000);
     testStuck(0xfffffff0u);
+    testImportant();
+    testRepeats();
+    testRepeatsCut();
+    testRepeatsSlot();
     testThreads();
     testFormat();
     testSender();
-    puts("Syslog buffer, format and sender passed");
+    puts("Log history, syslog format and sender passed");
 }

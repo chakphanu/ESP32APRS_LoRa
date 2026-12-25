@@ -17,6 +17,7 @@ back what is stored. A field that the device refuses is marked and explained.
 |---|---|---|
 | All | TX Channel, Location and similar groups of switches stand in one row | Shorter, and they belong together |
 | All | A line at the bottom says when the device does not answer | The values on the page may be old then |
+| Logging | A new tab of NAWS4 between System and File shows the debug log as it is written, with a filter and a download | It was on the serial port only |
 | All | LOG OUT opens the login window of the browser. Cancel it to stay logged out | Only this makes the browser forget the login |
 | All | A menu for the language beside Theme: explanations, warnings and errors in Thai or English. The names stay English. The choice is stored in the device | The names are those of the manuals and of other users |
 | All | A question before a page with unsaved changes is left | One tab too early lost the entries |

@@ -5,10 +5,13 @@ import { help, language, languageFor, languages } from "./help.js";
 // The tabs, with the names and the order that users know from the old pages. Each is a
 // module of the same name.
 const pages = ["dashboard", "radio", "igate", "digi", "tracker", "wx", "tlm", "sensor",
-  "vpn", "mqtt", "messages", "wifi", "mod", "system", "files", "about"];
+  "vpn", "mqtt", "messages", "wifi", "mod", "system", "logging", "files", "about"];
 // Pages without a tab of their own, and the tab from which they open.
 const inside = { packets: "dashboard", gnss: "dashboard", commands: "system" };
 const start = "dashboard";
+// A tab has the flag of its name in "system", or the one named here. Without the flag
+// of this list the build does not have the page.
+const needs = { logging: "syslog" };
 
 const product = "ESP32APRS_LoRa";
 const root = document.documentElement;
@@ -85,7 +88,7 @@ function drawMenu(system) {
   // The name of a new device is that of the product.
   host.textContent = system.host === product ? "" : system.host;
   version.textContent = "V" + system.version;
-  tabs.replaceChildren(...pages.filter((name) => system[name] !== false).map((name) => h("a", { id: "tab-" + name, href: "#/" + name }, text[name])));
+  tabs.replaceChildren(...pages.filter((name) => (needs[name] ? system[needs[name]] : system[name] !== false)).map((name) => h("a", { id: "tab-" + name, href: "#/" + name }, text[name])));
   addEventListener("hashchange", move);
   addEventListener("beforeunload", (event) => { if (hasChanges()) event.preventDefault(); });
   poll(insecure, "state", 10, (now) => { insecure.hidden = !now.commands_insecure; });

@@ -1,52 +1,23 @@
-// Sends the log lines to the server of the user. Every task puts its lines in the buffer,
-// taskNetwork alone owns the socket. Nothing here logs, or a line would feed itself.
+// Sends the lines of app/log_lines.h to the server of the user. taskNetwork alone owns the
+// socket. Nothing here logs, or a line would feed itself.
 #include "network/syslog.h"
 
+#include "app/log_lines.h"
 #include "config.h"
 #include "config_persistence.h"
-#include "syslog_buffer.h"
 #include "syslog_format.h"
 
 #include <Arduino.h>
-#include <algorithm>
-#include <cstdarg>
 #include <cstdio>
 #include <cstring>
-#include <freertos/FreeRTOS.h>
 #include <lwip/netdb.h>
 #include <lwip/sockets.h>
 #include <sys/time.h>
 
-extern "C" int log_printfv(const char *format, va_list arg); // esp32-hal-uart.c
-
 namespace {
 
-using fw::syslog::LineBuffer;
-
-LineBuffer lines;
-portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-char message[320]; // One datagram, of taskNetwork alone.
-
-void capture(const char *format, va_list arg)
-{
-    const uint8_t limit = lines.limit();
-    if (!limit || xPortInIsrContext())
-        return;
-    const uint8_t severity = fw::syslog::severityOf(format);
-    if (severity > limit)
-        return;
-    const uint32_t now = millis();
-    portENTER_CRITICAL(&mux);
-    const LineBuffer::Claim claim = lines.claim(now);
-    portEXIT_CRITICAL(&mux);
-    if (!claim.line)
-        return;
-    // Into the buffer at once: no second buffer on the stack of the caller.
-    const int length = vsnprintf(claim.line->text, sizeof(claim.line->text), format, arg);
-    claim.line->length = length < 0 ? 0 : std::min<size_t>(length, sizeof(claim.line->text) - 1);
-    claim.line->severity = severity;
-    lines.publish(claim);
-}
+fw::logging::Line line; // A copy, of taskNetwork alone.
+char message[320];      // One datagram, the same.
 
 class Sender
 {
@@ -55,6 +26,7 @@ public:
 
 private:
     static constexpr unsigned perPass = 4;
+    static constexpr unsigned readPerPass = 64; // Also of the lines above the level.
     static constexpr uint32_t retryMs = 60000;
     static constexpr time_t clockSet = 1700000000; // Below this the clock was never set.
 
@@ -70,14 +42,13 @@ private:
     void load();
     bool open();
     void close();
-    void discard();
     void sendLines();
     bool send(uint8_t severity, uint32_t atMs, const char *text, size_t length);
-    void remove();
 
     Settings settings{};
     sockaddr_in address{};
     uint32_t generation = 0, failedMs = 0, lost = 0;
+    uint32_t cursor = 0; // The number of the last line that is done.
     int sock = -1;
     bool loaded = false, resolved = false, failed = false;
 };
@@ -107,7 +78,6 @@ void Sender::load()
     }
     settings = next;
     loaded = true;
-    lines.capture(settings.enable ? fw::syslog::limitOf(settings.level) : 0);
 }
 
 bool Sender::open()
@@ -145,29 +115,6 @@ void Sender::close()
     sock = -1;
 }
 
-void Sender::remove()
-{
-    portENTER_CRITICAL(&mux);
-    lines.pop();
-    portEXIT_CRITICAL(&mux);
-}
-
-// Empties the buffer while the log is off.
-void Sender::discard()
-{
-    for (;;)
-    {
-        portENTER_CRITICAL(&mux);
-        const LineBuffer::Next next = lines.peek(millis());
-        if (next.line)
-            lines.pop();
-        portEXIT_CRITICAL(&mux);
-        if (!next.line && !next.lost)
-            break;
-    }
-    lost = 0;
-}
-
 // False: the network did not take it.
 bool Sender::send(uint8_t severity, uint32_t atMs, const char *text, size_t length)
 {
@@ -183,32 +130,34 @@ bool Sender::send(uint8_t severity, uint32_t atMs, const char *text, size_t leng
 
 void Sender::sendLines()
 {
-    for (unsigned sent = 0; sent < perPass;)
+    for (unsigned sent = 0, read = 0; sent < perPass && read < readPerPass; ++read)
     {
-        portENTER_CRITICAL(&mux);
-        const LineBuffer::Next next = lines.peek(millis());
-        portEXIT_CRITICAL(&mux);
-        lost += next.lost;
-        if (lost)
+        const bool found = fw::logging::next(cursor, line);
+        if (found)
+        {
+            lost += line.number - cursor - 1;
+            cursor = line.number - 1;
+        }
+        const bool wanted = found && line.severity <= fw::syslog::limitOf(settings.level);
+        if (lost && (wanted || !found))
         {
             char text[40];
             const int length = snprintf(text, sizeof(text), "[syslog] %lu lines lost", static_cast<unsigned long>(lost));
-            if (!send(fw::syslog::warningSeverity, millis(), text, length))
+            if (!send(fw::logging::warningSeverity, millis(), text, length))
                 return;
             lost = 0;
             ++sent;
-            continue;
+            continue; // The line comes again.
         }
-        if (!next.line)
-            return;
-        // Lines from before the settings were known may be above the level.
-        if (next.line->severity <= fw::syslog::limitOf(settings.level))
+        if (!found)
+            return fw::logging::endStart(); // Caught up.
+        if (wanted)
         {
-            if (!send(next.line->severity, next.line->atMs, next.line->text, next.line->length))
+            if (!send(line.severity, line.atMs, line.text, line.length))
                 return; // It stays for the next pass.
             ++sent;
         }
-        remove();
+        cursor = line.number;
     }
 }
 
@@ -219,7 +168,10 @@ void Sender::service(bool linkUp)
         return;
     if (!settings.enable)
     {
-        discard();
+        // Nothing waits: once it is on, only the lines from then on go out.
+        fw::logging::endStart();
+        cursor = fw::logging::newest();
+        lost = 0;
         return;
     }
     if (!linkUp)
@@ -235,19 +187,6 @@ void Sender::service(bool linkUp)
 Sender sender;
 
 } // namespace
-
-// The linker gives this every call of log_printf() (--wrap). The serial line is that of the core.
-extern "C" int __wrap_log_printf(const char *format, ...)
-{
-    va_list arg, copy;
-    va_start(arg, format);
-    va_copy(copy, arg);
-    const int length = log_printfv(format, arg);
-    capture(format, copy);
-    va_end(copy);
-    va_end(arg);
-    return length;
-}
 
 namespace fw::network {
 

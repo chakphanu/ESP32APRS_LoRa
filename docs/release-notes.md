@@ -11,9 +11,12 @@ What changes for users, and what to check after an update. Newest first.
 - The page System has a card Syslog. It is off by default. With it on, every line of the log goes to the serial port as
   before and also by UDP to your server, as RFC 5424 with the facility local0 and the time in UTC. Level chooses the
   least important lines that are sent. Only the firmware of NAWS4 has this.
-- The lines are not encrypted, so keep the server in your own network. UDP can lose lines. Without an uplink, or before
-  the settings are read at the start, 24 lines wait; a line that finds no room is dropped, and `[syslog] N lines lost`
-  says how many. A line longer than 223 characters is cut.
+- The lines are not encrypted, so keep the server in your own network. UDP can lose lines. A line longer than 223
+  characters is cut.
+- The device keeps the last 24 lines. After a start it keeps the first 24 instead, until all of them are sent or
+  Syslog is known to be off, at most for 120 seconds. Later, for example without an uplink, new lines push out the
+  oldest ones; the last 8 errors, warnings and information lines stay longer, cut at 127 characters.
+  `[syslog] N lines lost` says how many lines, of any level, are gone.
 - To see the lines on a Linux PC, set Server Address to that of the PC and Server Port to 5514, allow UDP 5514 in its
   firewall, and run:
 
@@ -27,10 +30,22 @@ while True:
 
   To keep them, `rsyslog` can take them with `module(load="imudp")` and `input(type="imudp" port="5514")`.
 
+### NAWS4: the page Logging shows the log of the device
+
+- A new tab, Logging, shows every line of the debug log while it is written, also when Syslog is off. It needs the
+  login. Only the firmware of NAWS4 has it.
+- The device keeps only the last seconds of the log, so the browser collects the lines, up to 5000, while the page is
+  open. Errors, warnings and information lines stay longer in the device. All is lost at a restart.
+- A repeated error, warning or information line stands once, at its last time, with how often it came (x3).
+- The page filters by level and by a word, pauses, clears and downloads what it has as a text file. A row tells when
+  lines were missed or the device restarted.
+- The log can hold the names of networks and the position. An open page counts as use, so the device does not go to
+  standby. The page needs about 1.4 KB of RAM.
+
 ### VPN: the log tells whether the server answers
 
-The log says when the VPN server answers, when the connection is lost, and once a minute that there is no answer, with
-the name and the port of the server. It never writes a key.
+The log says when the VPN server answers, when the connection is lost, and that there is no answer, with the name and
+the port of the server. This one comes after a minute, then less often, down to every ten minutes. It never writes a key.
 
 ### NAWS4 with a radio on GPIO 3
 
@@ -211,6 +226,11 @@ update to this version. In `/api/v1/device/about` it is `start_cause`.
 
 The ESP32 and ESP32-S3 restart by themselves when less than 40,000 bytes of RAM are free at three looks, 10 s apart.
 Before, the limit was 60,000. For the ESP32-C3 and C6 it is still 80,000.
+
+### The memory of the rain history
+
+The weather report takes the 11,520 bytes for the rain of the last 24 hours only when a sensor is set for Rain. Before,
+every station with a weather report gave this memory away.
 
 ### Heap and stack on the page About
 

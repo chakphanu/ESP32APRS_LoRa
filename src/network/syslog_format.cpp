@@ -20,26 +20,9 @@ bool printable(char c) { return c > ' ' && c < 0x7f; }
 
 } // namespace
 
-uint8_t severityOf(const char *line)
-{
-    for (unsigned i = 0; i < 32 && line[i]; ++i)
-    {
-        if (line[i] != ']' || line[i + 1] != '[' || !line[i + 2] || line[i + 3] != ']')
-            continue;
-        switch (line[i + 2])
-        {
-        case 'E': return errorSeverity;
-        case 'W': return warningSeverity;
-        case 'I': return infoSeverity;
-        case 'D':
-        case 'V': return debugSeverity;
-        }
-    }
-    return infoSeverity;
-}
-
 uint8_t limitOf(uint8_t level)
 {
+    using namespace fw::logging;
     constexpr uint8_t limits[] = {errorSeverity, warningSeverity, infoSeverity, debugSeverity};
     return limits[level < sizeof(limits) ? level : sizeof(limits) - 1];
 }

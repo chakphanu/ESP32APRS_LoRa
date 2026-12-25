@@ -47,7 +47,7 @@ export function api(method, path, body, tag) {
         response = await fetch("/api/v1/" + path, {
           method, headers: tag ? { "If-Match": '"' + tag + '"' } : {}, body: body && JSON.stringify(body),
           // The user may have to log in first.
-          signal: AbortSignal.timeout(/^(settings|commands|device|messages|files)/.test(path) ? 120000 : 10000),
+          signal: AbortSignal.timeout(/^(settings|commands|device|messages|files|log)/.test(path) ? 120000 : 10000),
         });
       } catch (e) {
         throw Object.assign(new Error(help.notReached), { lost: true });
@@ -100,16 +100,17 @@ export function shortTime(seconds, zone) {
 
 // Ask again while the page is shown and visible. The next request starts after
 // the answer to the last one, so a slow device never gets a backlog. The path may
-// be a function.
+// be a function. A draw() that returns "again" has not got all, and is not made to wait.
 export function poll(page, path, seconds, draw) {
   const step = async () => {
     if (!page.isConnected) return;
+    let wait = seconds;
     if (!document.hidden)
       try {
         const data = await get(path.call ? path() : path);
-        if (page.isConnected) draw(data);
+        if (page.isConnected && draw(data) === "again") wait = 0;
       } catch (e) { /* The next answer may be better. */ }
-    setTimeout(step, seconds * 1000);
+    setTimeout(step, wait * 1000);
   };
   setTimeout(step);
 }

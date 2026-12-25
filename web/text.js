@@ -5,7 +5,7 @@ export const text = {
 
   // The names of the tabs.
   dashboard: "DashBoard", messages: "MSG", radio: "Radio", igate: "IGATE", digi: "DIGI", tracker: "TRACKER", wx: "WX", tlm: "TLM",
-  sensor: "SENSOR", vpn: "VPN", mqtt: "MQTT", wifi: "WiFi", mod: "MOD", system: "System", files: "File", about: "About",
+  sensor: "SENSOR", vpn: "VPN", mqtt: "MQTT", wifi: "WiFi", mod: "MOD", system: "System", logging: "Logging", files: "File", about: "About",
   packets: "Packets", gnss: "GNSS",
 
   connected: "Connected", notConnected: "Not connected", disconnected: "Not connected, trying again", pause: "Pause", resume: "Resume", clear: "Clear",
@@ -71,7 +71,7 @@ export const text = {
   digiTitle: "[DIGI] Digital Repeater Mode", digiFilter: "Filter repeater", trackerTitle: "[TRACKER] Tracker Position Mode",
   option: "Option",
   smartPart: "Smart beacon configuration", tlmTitle: "System Telemetry", sensorTitle: "Sensor Config", sampling: "Sample",
-  vpnTitle: "Wireguard Configuration", mqttTitle: "MQTT Configuration", syslogTitle: "Syslog",
+  vpnTitle: "Wireguard Configuration", mqttTitle: "MQTT Configuration", syslogTitle: "Syslog", logTitle: "Debug Log", search: "Search",
   topicFlag: "Topic Flag",
   apTitle: "WiFi Access Point", staTitle: "WiFi Multi Station", station: "WiFi Station #", byMessage: "Commands by an APRS message:",
   systemTitle: "System Setting", dateTime: "LOCAL DATE/TIME",
