@@ -458,7 +458,7 @@ void testFormat()
     assert(severityOf("[  12][E][a.cpp:1] f(): x") == 3 && severityOf("[%6u][W][%s:%u] %s(): ") == 4);
     assert(severityOf("[%6u][I][%s:%u]") == 6 && severityOf("[%6u][D][%s:%u]") == 7 && severityOf("[%6u][V][%s:%u]") == 7);
     for (const char *other : {"", "%s", "plain text", "[x][Q] y", "]", "][", "][E", "a ][ b"})
-        assert(severityOf(other) == 6);
+        assert(severityOf(other) == 0);
     assert(limitOf(0) == 3 && limitOf(1) == 4 && limitOf(2) == 6 && limitOf(3) == 7 && limitOf(9) == 7);
 
     assert(message(3, 1800000000123, "igate", "fn(): text\r\n") ==
@@ -482,6 +482,11 @@ void testSender()
     // The serial line and the result are those of the core.
     const int length = __wrap_log_printf("[%6u][I][boot.cpp:%d] setup(): %s %d\r\n", 5u, 9, "start", 1);
     assert(serial == "[     5][I][boot.cpp:9] setup(): start 1\r\n" && length == int(serial.size()));
+
+    // So has a piece without a level, such as those of the report of the chip.
+    serial.clear();
+    __wrap_log_printf("  Model             : ");
+    assert(serial == "  Model             : " && newest() == 1);
 
     // An interrupt has the serial line only.
     inIsr = true;

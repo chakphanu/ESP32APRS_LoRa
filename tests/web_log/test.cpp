@@ -154,12 +154,15 @@ static void testAfter()
     assert(fw::logging::newest() == 3);
 }
 
+// Only a line with a level is kept, so each has the shortest one in front.
+static const std::string level = "[][I]";
+
 static std::string last(const char *text, size_t length)
 {
-    __wrap_log_printf("%.*s", int(length), text);
+    __wrap_log_printf("[][I]%.*s", int(length), text);
     const std::vector<Row> got = rows(get("?after=" + std::to_string(fw::logging::newest() - 1)));
-    assert(got.size() == 1);
-    return got[0].text;
+    assert(got.size() == 1 && got[0].text.compare(0, level.size(), level) == 0);
+    return got[0].text.substr(level.size());
 }
 static std::string last(const std::string &text) { return last(text.data(), text.size()); }
 
@@ -182,11 +185,11 @@ static void testEscaping()
 static void testMore()
 {
     const unsigned long before = fw::logging::newest();
-    const std::string bytes(223, '\x01');
+    const std::string bytes(223 - level.size(), '\x01');
     for (int i = 0; i < 24; ++i)
-        __wrap_log_printf("%s", bytes.c_str());
-    std::string whole;
-    for (int i = 0; i < 223; ++i)
+        __wrap_log_printf("[][I]%s", bytes.c_str());
+    std::string whole = level;
+    for (size_t i = 0; i < bytes.size(); ++i)
         whole += "\\u0001";
     unsigned long after = before;
     unsigned count = 0, requests = 0;
@@ -199,11 +202,11 @@ static void testMore()
             ++count;
         }
     }
-    assert(count == 24 && requests == 12);
+    assert(count == 24 && requests == 8);
 
     // Many short ones fill the answer as well.
     for (int i = 0; i < 24; ++i)
-        __wrap_log_printf("%0200d", i);
+        __wrap_log_printf("[][I]%0195d", i);
     bool more = false;
     const std::vector<Row> first = rows(get("?after=" + std::to_string(after)), more);
     assert(more && first.size() > 10 && first.size() < 24 && first.back().text.size() == 200);

@@ -24,7 +24,11 @@ void capture(const char *format, va_list arg)
 {
     if (xPortInIsrContext())
         return;
+    // The core prints its report of the chip in pieces without a level. They would take
+    // the place of the first lines of the firmware.
     const uint8_t severity = severityOf(format);
+    if (!severity)
+        return;
     const uint32_t now = millis();
     portENTER_CRITICAL(&mux);
     const LineBuffer::Claim claim = lines.claim(now);
@@ -56,7 +60,7 @@ uint8_t severityOf(const char *line)
         case 'V': return debugSeverity;
         }
     }
-    return infoSeverity;
+    return 0;
 }
 
 bool next(uint32_t after, Line &out)

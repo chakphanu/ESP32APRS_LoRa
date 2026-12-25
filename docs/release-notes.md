@@ -12,7 +12,7 @@ What changes for users, and what to check after an update. Newest first.
   before and also by UDP to your server, as RFC 5424 with the facility local0 and the time in UTC. Level chooses the
   least important lines that are sent. Only the firmware of NAWS4 has this.
 - The lines are not encrypted, so keep the server in your own network. UDP can lose lines. A line longer than 223
-  characters is cut.
+  characters is cut. The report of the chip, which the core prints at the start, is on the serial port only.
 - The device keeps the last 24 lines. After a start it keeps the first 24 instead, until all of them are sent or
   Syslog is known to be off, at most for 120 seconds. Later, for example without an uplink, new lines push out the
   oldest ones; the last 8 errors, warnings and information lines stay longer, cut at 127 characters.

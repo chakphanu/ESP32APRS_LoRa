@@ -21,6 +21,7 @@ struct Line
 };
 
 // Of a line of the log macros, or of their format: "[  12][E][file:1] fn(): text".
+// 0 without a level.
 uint8_t severityOf(const char *line);
 
 // A copy of the first line after the number `after`. False: none is ready yet. The
