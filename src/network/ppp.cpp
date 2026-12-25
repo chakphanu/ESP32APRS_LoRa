@@ -326,11 +326,6 @@ bool PPPOS_Start(int16_t expectedController)
         log_d("Operator: %s", pppStatus.oper);
         log_d("CSQ raw: %d, RSSI: %d dBm", csq, pppStatus.rssi);
         PPP.started(); // Start the PPP connection
-        //   if(PPP.sms("0984958488","Test SMS from ESP32")){
-        //       log_d("SMS sent successfully!");
-        //   } else {
-        //       log_d("Failed to send SMS.");
-        //   }
         int ber = PPP.BER();
         if (ber > 0)
         {
