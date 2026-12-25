@@ -8,9 +8,6 @@ Released versions are on the [releases page](https://github.com/nakhonthai/ESP32
 
 Compared with `main` at `db96df86` (2026-12-20). The version number is still 0.9e.
 
-This work was put into one commit. The documents name commits of its development, such as `aa6ad92`; those are not in
-this repository.
-
 ### Breaking changes
 
 These parts are not backward compatible with `main`.
@@ -186,7 +183,5 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 - Bluetooth does not work on the classic ESP32 (`ttgo-lora32-v1_8MB`, `esp32-sh1106_8MB`).
 - A phone that connects over Bluetooth and never pairs keeps other phones out while it is connected.
 - A stronger open WiFi network with the name of yours can make the first connection fail.
-- `firmware.factory.bin` of `ttgo-lora32-v1_8MB`, `esp32-sh1106_8MB` and `NAWS4-ESP32S3` names a flash that is too
-  small. Upload with PlatformIO instead.
 - The firmware takes about 21 to 24 KB more static RAM and about 5 % less flash (T-Beam S3 1W and T-Beam V1.2,
-  compared with `aa6ad92`).
+  compared with the code before the split).

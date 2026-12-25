@@ -124,9 +124,6 @@ With more than one board on USB add `--upload-port /dev/ttyACM0` (Windows: `COM5
 | `.pio/build/firmware/<name>_V<version>.bin` | The application, for example `TBEAM_S3_1W_V09e.bin`. For an update on the web page of a device that already runs this firmware. |
 | `.pio/build/<environment>/firmware.factory.bin` | Bootloader, partition table and application in one file, to write at address `0x0` of an empty board. Only the environments with Arduino 3.3.13 make it. |
 
-Do not use `firmware.factory.bin` of `ttgo-lora32-v1_8MB`, `esp32-sh1106_8MB` or `NAWS4-ESP32S3`: it names a smaller
-flash than its partitions need. Use `pio run -e <environment> -t upload` for them, which asks the chip for its size.
-
 The web pages are part of the application. There is no file system image to upload.
 
 ### Building environments of both Arduino versions
