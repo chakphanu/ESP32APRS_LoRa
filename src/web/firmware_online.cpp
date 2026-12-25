@@ -99,6 +99,22 @@ void startUpdate(AsyncWebServerRequest *request)
 
 constexpr uint32_t releaseLimit = 15000;
 
+// 0.10 comes after 0.9, and 0.9b after 0.9a. A part that is not there counts as 0.
+bool isNewer(const char *version, const char *build)
+{
+    const char *own = VERSION;
+    while (*version || *own)
+    {
+        char *end, *ownEnd;
+        const unsigned long part = std::strtoul(version, &end, 10), ownPart = std::strtoul(own, &ownEnd, 10);
+        if (part != ownPart)
+            return part > ownPart;
+        version = *end == '.' ? end + 1 : "";
+        own = *ownEnd == '.' ? ownEnd + 1 : "";
+    }
+    return std::strcmp(build, VERSION_BUILD) > 0;
+}
+
 Problem readRelease(void *, char *result, size_t capacity)
 {
     HttpGet http(releaseLimit, releaseLimit);
@@ -118,7 +134,7 @@ Problem readRelease(void *, char *result, size_t capacity)
     json.text("version", version);
     json.text("build", build);
     json.text("date", release["date"] | "");
-    json.flag("newer", std::strcmp(version, VERSION) || std::strcmp(build, VERSION_BUILD));
+    json.flag("newer", isNewer(version, build));
     return *version && json.finish() ? Problem{} : noVersion;
 }
 

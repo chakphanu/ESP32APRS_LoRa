@@ -178,6 +178,7 @@ keeps the pages, so they open faster, and they no longer ask for the login to lo
   `/check_version` are gone; scripts use `POST /api/v1/files` and `/api/v1/device/update`,
   and read the result of a format or an update from `/api/v1/device/job`.
 - A server that is slow or silent no longer restarts the device when it looks for a new version.
+  The page About offers a version only when it is newer. Before, it called every other one new, an older one too.
   A download that broke off is never installed.
 - After five wrong passwords a client has to wait before the next try, first 2 seconds and at last
   a minute (status 429). Pages that are logged in go on.

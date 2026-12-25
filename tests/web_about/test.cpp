@@ -146,6 +146,14 @@ static void testRelease()
     assert(WiFiClient::host == "fw.nakhonthai.net" && WiFiClient::port == 80 && has(WiFiClient::request, "GET /LoRa/version.json HTTP/1.1\r\nHost: fw.nakhonthai.net\r\n"));
     // A text of the server stays a text.
     assert(release("{\"version\":\"1\\\",\\\"x\\\":\\\"\",\"build\":\"a\"}") == end + "\"result\":{\"version\":\"1\\\",\\\"x\\\":\\\"\",\"build\":\"a\",\"date\":\"\",\"newer\":true}}");
+    // Newer than 0.9e, not only another one: an older image would leave settings that it cannot read.
+    const auto newer = [&](const std::string &version, const std::string &build) {
+        const std::string answer = release("{\"version\":\"" + version + "\",\"build\":\"" + build + "\"}");
+        assert(has(answer, "\"newer\":"));
+        return has(answer, "\"newer\":true");
+    };
+    assert(newer("0.9", "f") && newer("0.10", "a") && newer("1.0", "a") && newer("1", "") && newer("0.9.1", "a"));
+    assert(!newer("0.9", "e") && !newer("0.9", "a") && !newer("0.9", "") && !newer("0.8", "z") && !newer("0", "z") && !newer("0.9.0", "e"));
     for (const std::string &bad : {std::string("no"), std::string("{}"), "{\"version\":\"" + std::string(300, 'x') + "\"}", "{\"version\":\"" + std::string(5000, 'x') + "\"}"})
         assert(release(bad) == failed + "sent no version\",\"code\":\"no_version\"}");
     // The next one has nothing of the last one.
