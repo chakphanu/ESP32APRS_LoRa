@@ -6,6 +6,7 @@
 #include <vector>
 
 inline void log_d(const char *, ...) {}
+inline void log_i(const char *, ...) {}
 uint32_t millis();
 extern volatile bool systemRebootPending;
 

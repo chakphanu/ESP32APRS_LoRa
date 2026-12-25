@@ -1,6 +1,7 @@
 #include "events.h"
 #include "main.h"
 #include "bus/uart.h"
+#include "name_servers.h"
 #include "ppp_events.h"
 #include "network/modem.h"
 #include <IPAddress.h>
@@ -98,7 +99,13 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
         }
         log_d("WiFi Connected");
         break;
+    case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+        learnNameServers(Route::Station);
+        useNameServers(Route::Station);
+        break;
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
+        if (modemUp())
+            useNameServers(Route::Modem);
         log_d("WiFi Disconnected, reason=%d", info.wifi_sta_disconnected.reason);
         if (stationDropped())
         {
@@ -118,6 +125,8 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
             }
             break;
         case ModemEvent::ShareStart: // The access point shares the modem link.
+            learnNameServers(Route::Modem);
+            useNameServers(WiFi.isConnected() ? Route::Station : Route::Modem);
             WiFi.AP.enableNAPT(config.ppp_napt);
             break;
         case ModemEvent::ShareStop:

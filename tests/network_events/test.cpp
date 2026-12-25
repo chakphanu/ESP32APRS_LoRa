@@ -3,6 +3,10 @@
 #include "ppp_control.h"
 
 #include <esp_wifi.h>
+#ifdef PPPOS
+#include <lwip/dns.h>
+#include <lwip/tcpip.h>
+#endif
 
 #include <cassert>
 #include <cstdio>
@@ -213,6 +217,69 @@ static void handler()
 #endif
 }
 
+#ifdef PPPOS
+bool coreLocked = false;
+static ip_addr_t asked[3];
+const ip_addr_t *dns_getserver(uint8_t i) { assert(coreLocked && i < 3); return &asked[i]; }
+void dns_setserver(uint8_t i, const ip_addr_t *server) { assert(coreLocked && i < 3); asked[i] = *server; }
+
+// A link brings its servers, as DHCP and PPP write them: a second one only if there is one.
+static void brings(uint32_t first, uint32_t second)
+{
+    asked[0] = {first, true};
+    if (second)
+        asked[1] = {second, true};
+}
+static bool uses(uint32_t first, uint32_t second)
+{
+    assert(!coreLocked);
+    return asked[0].addr == first && asked[1].addr == second && asked[2].addr == 99;
+}
+
+// Names are looked up at the servers of the link that carries the traffic.
+static void nameServers()
+{
+    asked[2] = {99, true}; // The server of last resort is not ours.
+    auto stationUp = [](uint32_t first, uint32_t second) {
+        brings(first, second);
+        WiFi.up = true;
+        post(ARDUINO_EVENT_WIFI_STA_GOT_IP);
+    };
+    auto stationDown = [] {
+        WiFi.up = false;
+        post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    };
+    auto modem = [](uint32_t first, uint32_t second) {
+        brings(first, second);
+        modemOnline = true;
+        post(ARDUINO_EVENT_PPP_GOT_IP);
+    };
+    modemOnline = false;
+    stationUp(1, 0);
+    assert(uses(1, 0));
+    modem(11, 12); // Comes up last, but the station carries the traffic.
+    assert(uses(1, 0));
+    stationDown();
+    assert(uses(11, 12));
+    modem(13, 14); // Another network, while it is the only link.
+    assert(uses(13, 14));
+    stationUp(2, 0); // The second server of the list is still that of the modem.
+    assert(uses(2, 0));
+    modem(13, 14);
+    assert(uses(2, 0));
+    stationUp(3, 4);
+    assert(uses(3, 4));
+    asked[0].v4 = asked[1].v4 = false; // Only IPv6: what is known stays.
+    post(ARDUINO_EVENT_WIFI_STA_GOT_IP);
+    assert(uses(3, 4));
+    modemOnline = false;
+    stationDown(); // No link at all: nothing to change.
+    assert(uses(3, 4));
+}
+#else
+static void nameServers() {}
+#endif
+
 // No request is lost or doubled between the two tasks.
 static void contention()
 {
@@ -246,6 +313,7 @@ int main()
     restarts();
     handler();
     openNetworks();
+    nameServers();
     contention();
     puts("Network events passed");
 }

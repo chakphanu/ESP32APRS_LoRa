@@ -240,7 +240,7 @@ may_ask = ("include/board/", "src/board/", "src/drivers/",
            # Adapters of what a target may not have.
            "lib/LibAPRS_LoRa/radio_internal.h", "src/display/boot.cpp", "src/display/driver.h",
            "src/display/oled.cpp", "src/display/runtime.cpp", "src/network/mqtt_link.h",
-           "src/network/ppp_control.h", "src/network/ppp_events.cpp", "src/network/ppp_events.h",
+           "src/network/name_servers.h", "src/network/ppp_control.h", "src/network/ppp_events.cpp", "src/network/ppp_events.h",
            "src/sensors/binding.cpp", "src/sensors/fan.cpp", "src/sensors/i2c/axp2101.cpp",
            # PSRAM that the core has not added to the heap at its start.
            "src/app/packet_storage.cpp")

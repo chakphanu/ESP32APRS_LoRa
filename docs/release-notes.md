@@ -252,6 +252,16 @@ before, the driver refused that and the chip kept its own value, which is 5 V to
 the log for normal work of this chip (`setRegisterBit`, `Mistake ! LDO0 maximum output voltage`). They are gone or at
 level Debug.
 
+### Names of servers with WiFi and a modem
+
+The system has one list of name servers for all links, and the link that comes up last writes it. With WiFi and the
+modem up, names were asked at the servers of the mobile network, but over WiFi, where they do not answer. Each lookup
+stopped the network task for some 14 seconds and failed: for the VPN, APRS-IS, MQTT and syslog, if their server is set
+by name. Each link keeps its own name servers now, and those of the link that carries the traffic are used.
+
+If the address of the VPN server is not found, the log says so (`VPN: no address found for ...`), and the device asks
+again after 1 minute, then after twice the wait, up to 10 minutes. Before, it tried only once a day.
+
 ### The memory on the web pages
 
 RAM, PSRAM and the file system show used/free/total now, and the pages say so. Before, RAM and PSRAM showed

@@ -154,6 +154,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
   silent update server, an empty Bluetooth write, a line with a very long SSID, and APRS sentences that end too early.
 - **Lost packets:** slots of the send queue were free again only after 60 seconds; frames were lost during a channel
   check, a radio setup or a chip that did not answer; good AX.25 and AIS frames were cut at a false end.
+- **WiFi and modem together:** names of servers were looked up at the name servers of the modem, which do not answer
+  over WiFi. Each lookup failed after some 14 seconds, and the VPN got no address of its server.
 - **NAWS4:** the supply of the gyro and of the RS485 module stayed on while the device rested, and each start logged
   errors for normal work of the power chip.
 - **APRS:** many errors against APRS101 in Mic-E, compressed positions, weather, objects, telemetry and messages, among

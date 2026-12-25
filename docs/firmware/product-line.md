@@ -234,6 +234,8 @@ link, IP, route and reachability are separate, and the access point is not an up
 - The health pass can order a modem start at most once per 600 seconds. The 30-second cooldown, the retry when
   settings are busy, and the 60-second postponement after LOST_IP or DISCONNECTED still belong to the same
   owner.
+- lwIP has one list of name servers, and the link that comes up last writes it. `src/network/name_servers.h` keeps
+  the servers of each link, and the event task gives lwIP those of the link that carries the traffic.
 - When the station drops, VPN reconnects only if the modem is still usable (it asks the uplink state, not a
   build flag).
 

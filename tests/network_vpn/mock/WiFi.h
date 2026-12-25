@@ -6,7 +6,9 @@ struct IPAddress
 };
 struct WiFiMock
 {
-    bool isConnected() const { return true; }
-    bool hostByName(const char *, IPAddress &) const { return true; }
+    bool up = true, known = true;
+    int lookups = 0;
+    bool isConnected() const { return up; }
+    bool hostByName(const char *, IPAddress &) { ++lookups; return known; }
 };
 extern WiFiMock WiFi;

@@ -215,6 +215,8 @@ link, IP, route และ reachability แยกกัน และ access point
   ผล ping เป็นหลักฐานของ route เท่านั้น
 - health pass สั่ง start modem ใหม่ได้ไม่เกินหนึ่งครั้งต่อ 600 วินาที cooldown 30 วินาที, retry เมื่อ settings
   ไม่ว่าง และการเลื่อน 60 วินาทีหลัง LOST_IP หรือ DISCONNECTED ยังเป็นของ owner เดิม
+- lwIP มีรายการ name server ชุดเดียว และ link ที่ต่อติดหลังสุดเป็นผู้เขียน `src/network/name_servers.h` เก็บ server ของแต่ละ
+  link แยกกัน แล้ว event task ให้ lwIP ใช้ชุดของ link ที่ข้อมูลออกจริง
 - เมื่อ station หลุด VPN ต่อใหม่เฉพาะเมื่อ modem ใช้งานได้อยู่ (ถามสถานะ uplink ไม่ใช่ build flag)
 
 ## Settings: เก็บ, ตรวจ และนำไปใช้

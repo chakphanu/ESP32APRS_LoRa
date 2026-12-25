@@ -31,7 +31,12 @@ constexpr uint32_t firstWarnMs = 60000, longestWarnMs = 600000;
 uint32_t warnEveryMs = firstWarnMs; // Doubles with each warning.
 bool answered = false;
 
-void setUp()
+// The tunnel waits for an uplink and the address of its server.
+bool setUpWaits = false;
+MillisTimer setUpTimer;
+uint32_t setUpAgainMs = firstWarnMs; // Doubles with each failure.
+
+void setUp(const IPAddress &hostIp)
 {
     struct wireguardif_init_data wg;
     struct wireguardif_peer peer;
@@ -43,12 +48,7 @@ void setUp()
     ipaddr_aton(config.wg_local_address,&ipaddr);
     ipaddr_aton(config.wg_netmask_address,&netmask);
     ipaddr_aton(config.wg_gw_address,&gateway);
-    IPAddress hostIp;
-    if (WiFi.hostByName(config.wg_peer_address, hostIp)) {
-        ipaddr_aton(hostIp.toString().c_str(), &peer_address);
-    }else{
-        ipaddr_aton(config.wg_peer_address,&peer_address);
-    }
+    ipaddr_aton(hostIp.toString().c_str(), &peer_address);
     // Setup the WireGuard device structure
     wg.private_key = config.wg_private_key;
     wg.listen_port = config.wg_port+1;
@@ -103,6 +103,25 @@ void setUp()
     answered = false;
 }
 
+uint32_t twice(uint32_t waitMs) { return waitMs < longestWarnMs / 2 ? waitMs * 2 : longestWarnMs; }
+
+void trySetUp()
+{
+    IPAddress server;
+    const bool uplink = WiFi.isConnected() || fw::network::modemUp();
+    setUpWaits = !uplink || !WiFi.hostByName(config.wg_peer_address, server);
+    if (!setUpWaits)
+    {
+        setUp(server);
+        connected = true;
+        return;
+    }
+    if (uplink)
+        log_w("VPN: no address found for %s", config.wg_peer_address);
+    setUpTimer.restart(millis(), setUpAgainMs);
+    setUpAgainMs = twice(setUpAgainMs);
+}
+
 // Tells in the log whether the server answers, looked at every 5 s.
 void watchServer()
 {
@@ -124,7 +143,7 @@ void watchServer()
     else if (!answers && now - warnedMs >= warnEveryMs)
     {
         warnedMs = now;
-        warnEveryMs = warnEveryMs < longestWarnMs / 2 ? warnEveryMs * 2 : longestWarnMs;
+        warnEveryMs = twice(warnEveryMs);
         // The same text each time: the page Logging shows a repeated line once.
         log_w("VPN: no answer from %s:%u", peerName, unsigned(peerPort));
     }
@@ -157,10 +176,8 @@ void vpnClockSet()
     if (wireguard_active())
         return;
     log_d("Setup Wireguard VPN!");
-    if (!WiFi.isConnected() && !modemUp())
-        return;
-    setUp();
-    connected = true;
+    setUpAgainMs = firstWarnMs;
+    trySetUp();
 }
 
 void vpnRenewAt(uint32_t atMs)
@@ -174,6 +191,8 @@ void vpnRenewAt(uint32_t atMs)
 void vpnService()
 {
     watchServer();
+    if (setUpWaits && config.vpn && !wireguard_active() && setUpTimer.due(millis()))
+        trySetUp();
     if (!renewTimer.due(millis()) || connected || !config.vpn)
         return;
     renewTimer.restart(millis(), 10000);

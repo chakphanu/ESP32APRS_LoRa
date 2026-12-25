@@ -98,7 +98,38 @@ int main()
     assert(changes == 0);
     netifFails = false;
 
+    // Without an address of the server there is no tunnel, and it is asked for again: after
+    // a minute, then after twice the wait, up to ten minutes.
+    WiFi.known = false;
+    WiFi.lookups = 0;
+    said.clear();
     vpnClockSet();
+    pass(59000);
+    assert(WiFi.lookups == 1 && netifs == 1 && !wireguard_active());
+    assert(said.size() == 1 && said[0] == "W VPN: no address found for 192.0.2.1");
+    pass(1000);
+    assert(WiFi.lookups == 2);
+    pass(119000);
+    assert(WiFi.lookups == 2);
+    pass(1000);
+    assert(WiFi.lookups == 3);
+    for (int i = 0; i < 24 * 60; ++i)
+        pass(60000);
+    assert(WiFi.lookups >= 145 && WiFi.lookups <= 148 && netifs == 1 && peers == 0);
+    // Without an uplink nothing is asked, and nothing is said. Nor when the VPN is off.
+    WiFi.up = false;
+    WiFi.lookups = 0;
+    said.clear();
+    pass(600000);
+    pass(600000);
+    WiFi.up = true;
+    config.vpn = false;
+    pass(600000);
+    assert(!WiFi.lookups && said.empty());
+    config.vpn = true;
+
+    WiFi.known = true;
+    pass(600000);
     assert(!coreLocked && wireguard_active() && netifs == 2 && peers == 1 && connects == 1);
     // The interface alone is no connection, and an old answer of the server is none either.
     assert(!wireguard_connected() && !coreLocked);
@@ -108,7 +139,7 @@ int main()
     assert(!wireguard_connected());
 
     vpnClockSet(); // The clock is set once a day, the tunnel stays.
-    assert(netifs == 2 && peers == 1);
+    assert(netifs == 2 && peers == 1 && WiFi.lookups == 1);
 
     vpnRenewAt(now + 500);
     now += 600;
