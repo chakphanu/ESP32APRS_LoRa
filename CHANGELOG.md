@@ -11,16 +11,81 @@ Compared with `main` at `db96df86` (2026-12-20). The version number is still 0.9
 This work was put into one commit. The documents name commits of its development, such as `aa6ad92`; those are not in
 this repository.
 
-### Before you update
+### Breaking changes
 
-- **Save a copy of the settings.** They are converted once at the first start, and an older version does not convert
-  them back. Load the copy if you go back.
-- **AT commands by APRS message are off** after the update, whatever the old switch was.
-- **Every phone has to pair again once** if the Bluetooth PIN is used.
-- **Log rows stay in RAM** and are gone after a restart. Check "Save to flash" on the page System for the old files.
-- **The display goes dark** after the time in the settings, also on a busy channel.
-- **Scripts:** AT commands refuse impossible values, and some old web addresses are gone. See "Removed".
-- **Programs that read weather, MQTT or log data:** some units and values are different. See "Changed".
+These parts are not backward compatible with `main`.
+
+**Going back to an older version**
+
+- The settings are converted once at the first start, and an older version does not convert them back. Its INA219
+  readings are then 1000 times too large, those of an ADS1115 8000 or 16000 times, and counters by their sample time.
+  It also drops the factors of the telemetry channels. **Save a copy of the settings before the update** and load that
+  copy when you go back.
+
+**Behavior after the update, without a change of yours**
+
+| What | Before | Now | What to do |
+|---|---|---|---|
+| AT commands by APRS message | on for every station | off, whatever the switch was | Choose a mode on the page Signed commands |
+| Phones paired with a Bluetooth PIN | stay paired | have to pair again once | Remove the device on the phone, then pair |
+| Bluetooth PIN | did not protect the port | only paired phones can send and receive | Pair each phone |
+| Bluetooth power | the setting had no effect | in dBm, starts at 9, the old number is not taken over | Set it again if you want less |
+| Log rows | files in flash | RAM only, gone after a restart | Check "Save to flash" on the page System |
+| Display | stayed lit on a busy channel | dark after the time in the settings | Set a longer time |
+| Filter DX | had no effect | hides popups of stations farther away | Check the value, 0 shows all |
+| Open WiFi networks | joined by itself | only the networks of the settings | Add the network with an empty password |
+| APRS-IS messages to RF | all that pass the filter | only to stations heard on RF in the last 30 minutes | Nothing, or see the release notes |
+| Intervals below the limit of the web pages | used | raised to the limit | Check a beacon faster than 10 seconds |
+| Radio in the power modes A and B | off on some boards | stays on and takes more current | Disable the radio, or use Mode C |
+| T-Beam BPF, power of the radio chip | up to 20 dBm | 12 dBm at most | Nothing |
+
+**AT commands**
+
+- A value that is not possible answers `ERR` and changes nothing. Before, it was cut, rounded or set to 0. This also
+  refuses a number in hexadecimal or with a unit (`AT+RF_SYNC=0x12`), a space before a number, a call sign with its
+  SSID, and an empty name where one is needed.
+- The order counts: a switch is refused before what it needs, such as `AT+EN_MQTT=1` before `AT+MQTT_HOST`.
+- A `"` on one side only belongs to the value. Before, every `"` was cut out.
+- `AT+AT_CMD_MSG=`, `AT+WX_TLM_INTERVAL` and `AT+IGATE_MONICALL` are gone.
+- `AT+WIFI?` names the mode in use, with `STA` and `AP` the right way round.
+- `AT+BT_POWER` is in dBm: -12, -9, -6, -3, 0, 3, 6 or 9.
+- `AT+AT_CMD_BLUETOOTH=0` is obeyed now.
+- Passwords, PINs and private keys answer `***` except on the serial port.
+- Pins that the maker of a board has wired are refused until `AT+CUSTOM_WIRING=1`.
+
+**Web addresses and scripts**
+
+- The old pages take no forms any more. A GET of an old page such as `/radio` leads to the new one, and a script that
+  sent a form uses `/api/v1/settings/...`.
+- Gone without a new page: `/default`, `/delete`, `/format`, `/ota_url`, `/check_version`, `/sidebarInfo`, `/sysinfo`,
+  `/aprsinfo`, `/symbol`, `/eventHeard` and `/eventMsg`. Use `/api/v1/files`, `/api/v1/device/...`,
+  `/api/v1/dashboard`, `/api/v1/stations` and `/api/v1/messages`.
+- `/upload` and `/update` need the login and answer in JSON. A refused firmware file gives status 500.
+- A login has to use one `Authorization` header in the form of browsers and curl. After five wrong passwords the answer
+  is 429, and a busy device answers 503 with `Retry-After`: try again later.
+- On the WebSocket `/ws`, `snr` and `freqErr` are `null` for a packet that is not LoRa.
+
+**Data that other programs read**
+
+- Sensors: an INA219 gives A and W instead of mA and mW, and counters give pulses per second.
+- APRS field `I` and the MQTT value `Current` stay in mA. They were 1000 times too small for a row that gave A.
+- Values are rounded instead of cut, so a number can be one step higher. Old readings are left out.
+- The TVOC of the CCS811 is about 4.5 times larger, because it is in ug/m3 now.
+- A log file can have more than one header line, and its header names the unit of the sensor.
+- The telemetry counters RF2INET and DROP count other things. See "Changed".
+- Lines of the Bluetooth mode TNC2 end with LF, and a packet to send needs a valid TNC2 header. So does a line of an
+  external TNC.
+
+**Building the firmware**
+
+- PlatformIO Core 6.2.0 and Python 3.11 are the oldest that work.
+- An environment of your own needs `custom_board`, `custom_features` and `custom_sensors` instead of flags such as
+  `-DHT_CT62`, `-DOLED` or `-DPPPOS`. The build stops and names the new option. See the
+  [README](README.md#products-and-boards).
+- Patches of `src/main.cpp`, `src/webservice.cpp` and most other old files do not apply any more.
+
+**Still compatible:** settings files of older versions load, the partitions and the names of the firmware files are the
+same, so an update over the web page works, and bookmarks of the old pages lead to the new ones.
 
 ### Added
 
