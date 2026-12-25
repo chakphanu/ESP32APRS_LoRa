@@ -180,6 +180,12 @@ RAM, PSRAM and the file system show used/free/total now, and the pages say so. B
 free/total beside a file system with used/total, without a word about it. All of them count 1024 bytes as one KByte; RAM used 1000. The total of the RAM is
 the heap, what is left of the RAM of the chip after the caches, the code and the fixed data. In `/api/v1/dashboard` the value `ram` is still the free part.
 
+### The VPN light on the dashboard
+
+The light VPN was green as soon as the tunnel was set up, even if its server did not exist. It is green now only
+if the server has answered in the last 210 seconds. Until then it shows "VPN (connecting)" in amber. In
+`/api/v1/state` this is `vpn_waits`, and `vpn` means connected.
+
 ### New web pages
 
 The pages have the same tabs, names and order as before, in softer colors, with a dark theme and

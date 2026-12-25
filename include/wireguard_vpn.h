@@ -5,6 +5,7 @@
 // The WireGuard tunnel. A build without the feature has no part of it: every call stands
 // under fw::feature::vpn.
 bool wireguard_active(); // The tunnel interface exists.
+bool wireguard_connected(); // The server has answered lately. For tasks, not under a lock of the settings.
 
 // For taskNetwork only.
 namespace fw::network {

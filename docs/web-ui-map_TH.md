@@ -780,7 +780,7 @@ label กับ `web/text.js`
 | Old label | Now | Setting |
 |---|---|---|
 | APRS-IS | แสดง "RX only" ด้วย หาก server ไม่รับ packet ของ callsign นี้ | - |
-| VPN |  | - |
+| VPN | VPN (connecting) จนกว่า server จะตอบ | - |
 | PPPoS |  | - |
 | MQTT |  | - |
 

@@ -151,10 +151,13 @@ export default async function dashboard(page) {
   poll(page, "state", 5, (now) => {
     modes.set(now.igate, now.digi, now.wx, now.tracker);
     links.set(...network.map(([, key]) => now[key]));
-    if (now.aprs_is_rx) {
-      links.lamps[0].className = "pill part";
-      links.lamps[0].textContent = "APRS-IS (RX only)";
-    }
+    const part = (key, words) => {
+      const lamp = links.lamps[network.findIndex(([, name]) => name === key)];
+      lamp.className = "pill part";
+      lamp.textContent = words;
+    };
+    if (now.aprs_is_rx) part("aprs_is", "APRS-IS (RX only)");
+    if (now.vpn_waits) part("vpn", "VPN (connecting)");
   });
   poll(page, "statistics", 3, (now) => {
     counters.set(now.radio_rx, now.packet_rx, now.packet_tx, now.rf2inet, now.inet2rf, now.digi, now.drop + "/" + now.error);

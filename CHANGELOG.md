@@ -164,7 +164,7 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
   their TNC, and long lines cut over BLE.
 - **WiFi and VPN:** the access point starts with its own name and password, the transmit power holds, and the station is
   rebuilt only when its gateway is silent. The VPN starts the random numbers that its keys need, and a wrong private key
-  no longer restarts the device.
+  no longer restarts the device. The light VPN is green only while the server answers.
 - **Online update:** the page About calls a version new only when it is newer, not when it is another one.
 - **Builds:** `esp32_c6_devkit` and `BV5DJ-board` build now. They never did before.
 

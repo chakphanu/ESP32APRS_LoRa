@@ -114,5 +114,11 @@ page.replaceChildren();
 await (await import(process.env.WEB + "/dashboard.js")).default(page);
 await wait();
 assert.equal(all("DD")[2].textContent, "--");
+// A tunnel whose server does not answer is no connection.
+Object.assign(state, { aprs_is: true, aprs_is_rx: false, vpn: false, vpn_waits: true });
+page.replaceChildren();
+await (await import(process.env.WEB + "/dashboard.js")).default(page);
+await wait();
+assert.deepEqual(card("Network").lamps.map((n) => n.className + n.textContent), ["pill onAPRS-IS", "pill partVPN (connecting)"]);
 console.log("Dashboard page passed");
 process.exit(0);

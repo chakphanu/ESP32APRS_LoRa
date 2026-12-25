@@ -1,5 +1,6 @@
 #pragma once
 #include "lwip/tcpip.h"
+#include <ctime>
 #define WIREGUARDIF_INVALID_INDEX (0xFF)
 struct wireguardif_init_data
 {
@@ -19,3 +20,4 @@ void wireguardif_peer_init(wireguardif_peer *);
 err_t wireguardif_add_peer(netif *, wireguardif_peer *, uint8_t *index);
 err_t wireguardif_connect(netif *, uint8_t index);
 err_t wireguardif_changedevice(netif *);
+time_t wireguardif_latest_handshake(netif *, uint8_t index);

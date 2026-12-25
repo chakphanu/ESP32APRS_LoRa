@@ -5,6 +5,7 @@
 #include "network/modem.h"
 #include <Arduino.h>
 #include <WiFi.h>
+#include <ctime>
 #include <lwip/tcpip.h>
 
 extern "C" {
@@ -90,6 +91,18 @@ void setUp()
 } // namespace
 
 bool wireguard_active() { return wg_netif != NULL; }
+
+bool wireguard_connected()
+{
+    // WireGuard makes new keys every 180 s and asks for them again every 5 s.
+    constexpr time_t longest = 210;
+    if (wg_netif == NULL)
+        return false;
+    LOCK_TCPIP_CORE();
+    const time_t last = wireguardif_latest_handshake(wg_netif, wireguard_peer_index_local);
+    UNLOCK_TCPIP_CORE();
+    return last != 0 && time(nullptr) - last <= longest;
+}
 
 namespace fw::network {
 

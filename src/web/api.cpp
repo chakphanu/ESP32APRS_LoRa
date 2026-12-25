@@ -121,7 +121,11 @@ bool describeState(JsonObject &json, const Shown &shown)
     static const char *const names[] = {"off", "bad_call", "connecting", "no_server", "no_answer", "lost", "read_only", "verified"};
     json.text("aprs_is_state", names[static_cast<unsigned>(aprsIsState())]);
     if constexpr (feature::vpn)
-        json.flag("vpn", wireguard_active());
+    {
+        const bool up = wireguard_connected();
+        json.flag("vpn", up);
+        json.flag("vpn_waits", !up && wireguard_active());
+    }
     if constexpr (feature::pppos)
         json.flag("ppp", network::modemUp());
     if constexpr (feature::mqtt)

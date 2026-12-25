@@ -780,7 +780,7 @@ of the network under WiFi, which is a secret, only after login.
 | Old label | Now | Setting |
 |---|---|---|
 | APRS-IS | Also "RX only" if the server takes no packets of this call sign | - |
-| VPN |  | - |
+| VPN | VPN (connecting) until its server answers | - |
 | PPPoS |  | - |
 | MQTT |  | - |
 
