@@ -121,7 +121,7 @@ With more than one board on USB add `--upload-port /dev/ttyACM0` (Windows: `COM5
 
 | File | Use |
 |---|---|
-| `.pio/build/firmware/<name>_V<version>.bin` | The application, for example `TBEAM_S3_1W_V09e.bin`. For an update on the web page of a device that already runs this firmware. |
+| `.pio/build/firmware/<name>_V<version>.bin` | The application, for example `TBEAM_S3_1W_V10a.bin`. For an update on the web page of a device that already runs this firmware. |
 | `.pio/build/<environment>/firmware.factory.bin` | Bootloader, partition table and application in one file, to write at address `0x0` of an empty board. Only the environments with Arduino 3.3.13 make it. |
 
 The web pages are part of the application. There is no file system image to upload.
