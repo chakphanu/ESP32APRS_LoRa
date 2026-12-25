@@ -2,8 +2,8 @@
 
 เป้าหมายคือเพิ่ม hardware, เลือก optional driver ของ product หรือเพิ่ม provider หลัง contract เดิม
 ได้โดยไม่แก้ application logic ที่ไม่เกี่ยว เอกสารนี้เป็นกติกาของการจัดวางนั้น รายละเอียดของ domain
-อยู่ใน [โครงสร้างเฟิร์มแวร์](firmware-architecture.md)
-ขั้นตอนเพิ่ม board, product, sensor และ network provider อยู่ใน [การเพิ่มของใหม่](firmware-extending.md)
+อยู่ใน [โครงสร้างเฟิร์มแวร์](architecture.md)
+ขั้นตอนเพิ่ม board, product, sensor และ network provider อยู่ใน [การเพิ่มของใหม่](extending.md)
 
 ## เจ้าของข้อมูล
 
@@ -21,6 +21,23 @@
 | Runtime settings: ค่าที่ผู้ใช้ตั้งและบันทึก | `Configuration`, `src/config/`, `src/settings/` ไม่ขึ้นกับ catalog |
 | Telemetry และค่าที่อ่านข้าม task | owner ของ domain เผยแพร่ snapshot; APRS telemetry อยู่กับ `aprs/telemetry_owner.cpp` |
 | Lifecycle: boot, sleep, wake, restart, task | `src/app/` และลำดับการเรียกใน `src/main.cpp` |
+
+```mermaid
+flowchart LR
+    INI["platformio.ini<br/>custom_board, custom_features,<br/>custom_sensors"] --> RES
+    CAT["product/catalog.toml<br/>requires, sources, libs, defines"] --> RES
+    PROF["board profile<br/>pins, FW_HAS_..."] --> RES
+    RES["tools/product.py<br/>one plan for each env"] --> PARTS["tools/build_parts.py"]
+    PARTS --> DEF["CPPDEFINES"]
+    PARTS --> SRC["sources that build"]
+    PARTS --> LIB["lib_deps, lib_ignore"]
+    PARTS --> GEN["generated headers<br/>product_parts.h, sensor_families.h,<br/>sensor_drivers.h"]
+    DEF --> FW["firmware"]
+    SRC --> FW
+    LIB --> FW
+    GEN --> FW
+    USER["settings of the user"] -.->|at run time| FW
+```
 
 แยกสี่เรื่องนี้เสมอ: compile ไว้, มี hardware จริง, ผู้ใช้เปิดใช้ และสถานะขณะทำงาน
 การ compile ไม่ได้แปลว่ามีอุปกรณ์ และ sensor ภายนอกเสียบได้ทุกบอร์ด product ที่ส่งมอบจึงใช้
@@ -157,8 +174,8 @@ env `NAWS4-ESP32S3` ครอบคลุม PPP, BME280, ไม่มีจอ 
 ## Resource ของ hardware
 
 "ขอ" คือ setting หรือ claim ที่ยังไม่ได้อะไร "จอง" คือ owner ยืนยันแล้วและผู้อื่นถูกปฏิเสธ
-ค่าในกลุ่มที่ปิดอยู่ไม่จองอะไร รายละเอียดของ I2C อยู่ใน[สถาปัตยกรรม bus และ sensor](firmware-bus-sensor.md#ใครถืออะไร)
-ส่วน lock ของวิทยุอยู่ใน[โครงสร้างเฟิร์มแวร์](firmware-architecture.md#lock-และข้อมูลข้าม-task)
+ค่าในกลุ่มที่ปิดอยู่ไม่จองอะไร รายละเอียดของ I2C อยู่ใน[สถาปัตยกรรม bus และ sensor](bus-sensor.md#ใครถืออะไร)
+ส่วน lock ของวิทยุอยู่ใน[โครงสร้างเฟิร์มแวร์](architecture.md#lock-และข้อมูลข้าม-task)
 
 | Resource | Owner | ใครขอได้ | อายุของการจอง และการคืน |
 |---|---|---|---|
@@ -273,7 +290,7 @@ product มีจอ PMU และนาฬิกาอย่างละไม�
 - private adapter ที่ library หรือ symbol ไม่มีบาง target เช่น `display/driver.h`, `commands/bt_port.h`
 - build glue และ guard ทั้งไฟล์ที่ host test ต้องใช้
 
-ลำดับเลือกยังตาม[กติกา `#if`](firmware-architecture.md#เงื่อนไขของ-build-ใน-if) application policy,
+ลำดับเลือกยังตาม[กติกา `#if`](architecture.md#เงื่อนไขของ-build-ใน-if) application policy,
 ตาราง settings และ packet logic ไม่ใช้ `#if` ของ feature ห้ามเปลี่ยน `#if` เป็น stub ว่างหรือ
 switch กลางแบบกลไก `tests/domain_layout` ยอมให้มีเงื่อนไขของ feature และบอร์ดเฉพาะชั้นที่ปรับให้เข้ากับ
 hardware และ library ตามรายการ `may_ask` ของมัน รายการที่ไม่มีใครใช้แล้วต้องลบ

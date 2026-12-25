@@ -1,12 +1,26 @@
 # เพิ่มของใหม่: board, product, sensor และ network provider
 
-เอกสารนี้บอกว่าต้องแตะไฟล์ใด เหตุผลของการจัดวางอยู่ใน [Product line](firmware-product-line.md)
+เอกสารนี้บอกว่าต้องแตะไฟล์ใด เหตุผลของการจัดวางอยู่ใน [Product line](product-line.md)
 รันคำสั่งทั้งหมดจาก root ของ repo ก่อนรัน host suite ครั้งแรกให้ `pio run -e t_beam_s3_1w` หนึ่งครั้ง
 เพราะหลาย suite ใช้ library จาก `.pio/libdeps/t_beam_s3_1w` แต่ละ suite รันด้วย `sh tests/<name>/run.sh`
 
 สิ่งที่ห้ามเปลี่ยนในทุกกรณี: เลข `PORT_*` และ `SENSOR_*` (ถูกบันทึกในเครื่องผู้ใช้), JSON key ของ settings
 และ Web API, ชื่อไฟล์ board profile กับค่า `.file` ของบอร์ดเดิม (ใช้หา firmware บน server) และชื่อ part
 ใน `custom_features` / `custom_sensors` (อยู่ใน ini ของผู้ใช้)
+
+```mermaid
+flowchart TD
+    Q{"What is new?"}
+    Q -->|a board with known chips| B["1. profile in include/board/profiles/<br/>and an env"]
+    Q -->|another choice of parts| P["2. an env with custom_*"]
+    Q -->|a sensor| S["3. PORT_*, header and .cpp of the family,<br/>part in the catalog"]
+    Q -->|a network provider| N["4. adapter behind the contract,<br/>part in the catalog"]
+    B --> E["python3 tools/product.py explain ENV"]
+    P --> E
+    S --> E
+    N --> E
+    E --> H["host suites of the domain"] --> R["pio run -e ENV"]
+```
 
 ## 1. บอร์ดใหม่ที่ใช้ driver เดิม
 

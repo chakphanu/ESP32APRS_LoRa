@@ -7,7 +7,7 @@
 คำอื่นอ่านเป็น Off สวิตช์ `cmdOnMsgSigned` ของรุ่นก่อนที่เปิดไว้กลายเป็น Require signed ส่วน `cmdOnMsg` ของรุ่นเก่ากว่านั้นไม่ถูกอ่าน
 การอัปเดต firmware จึงพาเข้าโหมด Insecure ไม่ได้
 
-วิธีใช้ทีละขั้นอยู่ใน [signed-at-howto.md](signed-at-howto.md)
+วิธีใช้ทีละขั้นอยู่ใน [signed-at-howto.md](../signed-at-howto.md)
 
 ลายเซ็นยืนยันว่าใครเป็นผู้สั่ง แต่ไม่ได้ซ่อนเนื้อหา ทุกสถานีอ่านคำสั่งและคำตอบได้
 จึงห้ามส่งรหัสผ่านหรือ key ผ่านช่องทางนี้
@@ -29,6 +29,22 @@
 | ทดสอบคำสั่งและตารางค่าจริงด้วยกัน | `tests/signed_at_values/run.sh` |
 | ทดสอบ API และหน้าเว็บ | `tests/web_commands/run.sh`, `tests/web_pages/commands.test.mjs` |
 | ทดสอบคำเตือน | `tests/display_warning/run.sh`, `tests/i2c_display/run.sh`, `tests/web_pages/core.test.mjs` |
+
+```mermaid
+sequenceDiagram
+    participant O as Owner (signed_at.py or web page)
+    participant A as RF / APRS-IS
+    participant B as signed_batch
+    participant S as signed_session
+    participant F as flash (NVS)
+    O->>A: parts of the signed batch as APRS messages
+    A->>B: parts, in any order
+    B-->>O: asks for missing parts
+    B->>B: checks the signature with the stored public key
+    B->>F: stores the next index before anything runs
+    B->>S: commands of the batch
+    S-->>O: one reply for the batch
+```
 
 แกนทั้งหมดไม่มี I/O และนาฬิกาของตัวเอง ผู้เรียกส่งเวลาเข้ามา
 
@@ -295,6 +311,24 @@ ESP32APRS signed AT 3
 | `OnTrial` | ใช้ค่าใหม่จาก RAM และตอบผลด้วยค่าใหม่ | ได้ข้อความยืนยันที่ถูกต้อง หรือครบ 10 นาที |
 | `Saving` | เขียน flash แล้วเลิกห้ามบันทึก ถ้าไม่สำเร็จลองใหม่ทุก 30 วินาที | สำเร็จ หรือครบ 10 นาทีเดิม |
 | `Restarting` | รอให้คำตอบออก แล้วเริ่มใหม่ด้วยค่าจาก flash | |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Announced: batch with a trial
+    Idle --> Restarting: batch with a restart
+    Announced --> Applying: reply sent or 60 s
+    Announced --> Idle: not possible, settings unchanged
+    Applying --> OnTrial: all radios use the new values
+    Applying --> Restarting: refused or 60 s
+    OnTrial --> Saving: confirmed
+    OnTrial --> Restarting: no confirmation in 10 min
+    Saving --> Idle: saved
+    Saving --> Restarting: not saved in time
+    Restarting --> [*]: starts with the values in flash
+```
+
+เจ้าของจบการทดลองที่ไม่ลงลายเซ็นได้จากทุกสถานะ แล้วกลับไป `Idle` โดยไม่เริ่มใหม่ (`OwnerActs`)
 
 - ถ้าค่าใหม่ทำให้ taskAPRS ค้าง ตัวจับเวลาของ `esp_timer` เริ่มเครื่องใหม่เอง 3 นาทีหลังรับชุด หรือ 11 นาทีหลังเปลี่ยนค่า
   ตัวจับเวลาหยุดเมื่อยืนยันสำเร็จหรือเลิกทดลอง ไม่ตัดการเขียน config และให้ taskAPRS ทำงานก่อนหลังตื่นจาก light sleep

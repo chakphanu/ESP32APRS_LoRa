@@ -43,6 +43,16 @@ NVS (`log`) เก็บ hash ของชื่อไฟล์กับ header 
 | `web/log_page.cpp` | AsyncTCP | ตารางในหน้า Storage และ `/logram` |
 | `commands/log_commands.cpp` | ผู้เรียก AT | `AT+LOGSTAT?` และ `AT+LOGREAD=` |
 
+```mermaid
+flowchart LR
+    REP["tracker, IGate, Digi, weather<br/>reports of taskAPRS"] --> FMT["log_format.cpp<br/>header and row"]
+    FMT --> STORE[("LogStore in RAM<br/>PSRAM 64 KiB or 8 KiB")]
+    FMT -->|only with LOG_FLASH| FILE[("monthly file<br/>in LittleFS")]
+    STORE -->|one line for each lock| WEB["Storage page, /logram"]
+    STORE -->|one line for each lock| AT["AT+LOGREAD, AT+LOGSTAT"]
+    FILE --> DL["Storage page"]
+```
+
 - แถวแรกจอง PSRAM 64 KiB ถ้าไม่มีใช้ internal RAM 8 KiB และถือไว้จน reboot
   เครื่องที่ไม่เปิด log ไม่จอง จองไม่สำเร็จจะทิ้งแถว นับใน `NOMEM` และลองใหม่ทุก 10 นาที
   งานส่ง APRS ทำต่อตามปกติ
@@ -60,7 +70,7 @@ NVS (`log`) เก็บ hash ของชื่อไฟล์กับ header 
   และบอกจำนวนแถวที่ขาด
 - `AT+LOGREAD` ตอบเฉพาะบรรทัดที่ครบ และบอกจำนวนแถวที่ส่งกับที่พบในบรรทัดแรก แต่ละช่องทางส่งเพียง
   ความยาวที่รับได้ให้ `handleATCommand()` กฎการตัดแถวมีที่เดียวใน `log_commands.cpp`
-  ดู[ตารางคำสั่ง](atCommand_TH.md#คำสั่ง-log)
+  ดู[ตารางคำสั่ง](../atCommand_TH.md#คำสั่ง-log)
 
 ## ผลตรวจ
 

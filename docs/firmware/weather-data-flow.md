@@ -1,6 +1,6 @@
 # การส่งข้อมูล Sensor และ GNSS → Weather → APRS, MQTT และ log
 
-เอกสารนี้อธิบายการทำงานจริง ขอบเขตไฟล์ของ weather ดูที่[ขอบเขตของ weather](firmware-weather.md)
+เอกสารนี้อธิบายการทำงานจริง ขอบเขตไฟล์ของ weather ดูที่[ขอบเขตของ weather](weather.md)
 
 ## ภาพรวม
 
@@ -15,7 +15,7 @@
 - taskAPRS เป็นเจ้าของรอบ WX, ประวัติฝนกับ gust และ `ReportFrame`
   (`include/weather/report.h`, `src/weather/adapter.cpp`)
 
-~~~mermaid
+```mermaid
 flowchart LR
     subgraph S["taskSensor"]
         C["SensorCore + rows"] -->|publish| L[("Latest SensorSnapshot")]
@@ -36,7 +36,7 @@ flowchart LR
     end
     L -->|copy| O["Web / display / telemetry / role logs"]
     P -->|copy| U["UI / tracker / IGate / Digi / BUOY"]
-~~~
+```
 
 ## ยกตัวอย่างหนึ่งรอบ
 

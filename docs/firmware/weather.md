@@ -1,6 +1,20 @@
 # ขอบเขตของ weather
 
-ดูการส่งข้อมูลข้าม task ที่[การส่งข้อมูล Sensor และ GNSS](sensor-weather-design.md)
+ดูการส่งข้อมูลข้าม task ที่[การส่งข้อมูล Sensor และ GNSS](weather-data-flow.md)
+
+```mermaid
+flowchart LR
+    PLAN["ReportPlan<br/>settings of this cycle"] --> FRAME["ReportFrame"]
+    SENS[("SensorSnapshot")] --> FRAME
+    POS[("PositionData")] --> FRAME
+    FRAME -->|advance once per cycle| HIST["History<br/>rain, gust"]
+    HIST --> SUM["Summary"]
+    FRAME --> PROJ["project()<br/>changes no state"]
+    SUM --> PROJ
+    PROJ --> APRS["aprs.cpp: APRS report"]
+    PROJ --> JSON["json.cpp: MQTT"]
+    FRAME --> LOG["logWeather"]
+```
 
 ## ส่วนที่แยก
 
@@ -40,5 +54,5 @@ core รับ `SensorSnapshot` ที่คัดลอกแล้ว ปร�
   field `I` ของ APRS, `Current` ของ MQTT และหน้า weather เป็น mA โดย `project` แปลงที่เดียว
   หน้า sensor, จอ และ log แสดงสองชนิดนี้ด้วยทศนิยมสามตำแหน่งตาม `readingDigits`
   ไฟล์ settings ที่ key `sensorUnits` ต่ำกว่ารุ่นนี้หรือไม่มี ถูกแปลงตอนโหลดโดย `config/normalize.cpp` แล้วบันทึกหนึ่งครั้ง
-  หลังเริ่มระบบ รายการที่ผู้ใช้ต้องตรวจอยู่ใน [release notes](release-notes.md)
+  หลังเริ่มระบบ รายการที่ผู้ใช้ต้องตรวจอยู่ใน [release notes](../release-notes.md)
 - ตรวจ formatter โดยไม่มี Arduino และทดสอบ adapter กับ caller จริง

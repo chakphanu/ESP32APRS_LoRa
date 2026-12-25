@@ -15,6 +15,26 @@ LoRa_IN มี VBUS อีกทางผ่าน D15 จึงต้องแ�
 
 ## สัญญาการทำงาน
 
+```mermaid
+sequenceDiagram
+    participant P as Power FSM in loop()
+    participant R as radio library
+    participant H as rails and CPU
+    P->>R: APRS_rest(Hold or Asleep)
+    alt OnAir, Receiving or Busy
+        R-->>P: refused, no radio rests
+        Note over P: RadioBusy, asks again after 1 s
+    else granted
+        R-->>P: RestClaim for all radios
+        Note over P,H: Mode A leaves a radio in use alone. Mode B holds it, with its supply on
+        P->>H: cuts the supply of the unused parts, sleeps
+        H-->>P: wake: timer, button, PMU or a received frame
+        P->>H: restores the rails, waits 100 ms if they were cut
+        P->>R: APRS_resume()
+        R->>R: reads the pin level, then the frame that woke the device
+    end
+```
+
 - Power FSM ถือสถานะของเครื่องเพียงแห่งเดียวและเป็นผู้ถาม library วิทยุเป็นผู้ตอบภายใต้ lock ของตัวเอง
   `APRS_rest(level)` ถามและพักในครั้งเดียว ไม่รอ lock หรือเฟรม พักทุกวิทยุหรือไม่พักเลย
   ไม่มี task, mutex หรือคิวใหม่สำหรับการพัก
@@ -96,7 +116,7 @@ LoRa_IN มี VBUS อีกทางผ่าน D15 จึงต้องแ�
 ## Code และการทดสอบ
 
 กฎจัดลำดับ RX, TX, timeout และ reconfigure อยู่ใน `RadioMachine` แบบ Sans-I/O
-ดู[กฎของวิทยุ](firmware-architecture.md#วิทยุ-rf1-และ-rf2) `txSoon()` ในไฟล์เดียวกันตอบว่ามีเฟรม
+ดู[กฎของวิทยุ](architecture.md#วิทยุ-rf1-และ-rf2) `txSoon()` ในไฟล์เดียวกันตอบว่ามีเฟรม
 บนอากาศหรือกำลังจะส่ง ชุดทดสอบ `radio_poll`, `radio_pa`, `power_lifecycle` และ `restart` ครอบคลุมการพัก
 
 ## สิ่งที่ยังไม่ได้วัดบนบอร์ด

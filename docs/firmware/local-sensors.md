@@ -1,6 +1,6 @@
 # การรับข้อมูล sensor จากขาและแหล่งภายในเครื่อง
 
-อ่านคู่กับ[ขอบเขตบัสและ sensor](firmware-bus-sensor.md)
+อ่านคู่กับ[ขอบเขตบัสและ sensor](bus-sensor.md)
 ทุกแหล่งทำงานบน sensor worker เดียวกัน ไม่มี task หรือ engine แยกต่อรุ่น
 
 ## ช่องนับ pulse และขาดิจิทัล
@@ -8,6 +8,17 @@
 ใช้ตัวนับ RTC แยก CNT0 และ CNT1 ช่องหนึ่งรวม pulse จากหลายขาได้
 ผลของ CNT และ LOGIC ลงแถวแรกที่เปิดในแต่ละ port
 `tests/sensor_pulse` และ `tests/sensor_binding` คุมความหมายนี้
+
+```mermaid
+flowchart TB
+    PIN(["pins of CNT0 / CNT1"]) -->|rising edge| ISR["ISR<br/>only counts"]
+    ISR --> CNT[("RTC counter<br/>under pulseMux")]
+    CFG["settings snapshot"] --> PLAN["planPulses()<br/>pins for each channel"]
+    PLAN -->|release first, then attach| PIN
+    CNT -->|read and clear| ROW["first enabled row<br/>of the channel"]
+    ROW -->|rain| SUM["sum"]
+    ROW -->|other types| RATE["pulses per second"]
+```
 
 ### การแบ่งความรับผิดชอบ
 

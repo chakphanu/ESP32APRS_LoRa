@@ -31,22 +31,20 @@
 
 ## สัญญาระหว่างองค์ประกอบ
 
-```text
-  Settings ---> board binding ---> device handle
-      |                                  |
-      v                                  v
-  logical inputs                   device adapter <---> bus owner <---> HAL
-      |                                  ^
-      v                                  |
-  SensorCore.plan(now) -- ReadRequest -> taskSensor
-                                         |
-  SensorCore.apply(now) <- ReadResult ---+
-      |
-      v
-  published snapshot
+```mermaid
+flowchart TB
+    SET["Settings"] --> BIND["board binding"] --> HANDLE["device handle"] --> ADP
+    SET --> IN["logical inputs"] --> CORE["SensorCore<br/>no I/O, no clock"]
+    CORE -->|"plan(now): ReadRequest"| TASK["taskSensor"]
+    TASK --> ADP["device adapter"]
+    ADP <-->|lease| OWNER["bus owner"]
+    OWNER <--> HAL["HAL"]
+    ADP -->|ReadResult| TASK
+    TASK -->|"apply(now)"| CORE
+    CORE --> SNAP[("published snapshot")]
 ```
 
-FSM ใช้ [Machine](../include/core/fsm.h) ร่วมกัน แต่ละบัสและ sensor worker มี instance ของตนเอง
+FSM ใช้ [Machine](../../include/core/fsm.h) ร่วมกัน แต่ละบัสและ sensor worker มี instance ของตนเอง
 ไม่ส่ง event ทั้งระบบผ่าน task หรือ queue ใหม่ ส่วนที่ทำงานแบบ Sans-I/O รับเวลา เหตุการณ์
 และผลลัพธ์จากภายนอก ไม่มี `millis()`, GPIO, Arduino, FreeRTOS หรือการรอในกฎ
 
@@ -76,6 +74,21 @@ repeated START ผ่าน endpoint ของอุปกรณ์ ส่วน
 เมื่อเริ่มใช้ซ้ำตรวจความพร้อมโดยไม่เปิดใหม่ ตรวจเหตุผลของ pin conflict แยกจาก disabled
 ของผู้ขอ การปิด sensor หนึ่งตัวไม่ควรปิดไฟหรือรีเซ็ตบัสร่วมของ PMU และจอ
 ใช้สิทธิ์จริงของ mutex ตัดสินการใช้งานพร้อมกัน เลี่ยง flag ซ้ำและการ dispatch ทุก byte
+
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Starting: RequestStart, controller stopped
+    Failed --> Starting: RequestStart, controller stopped
+    Unverified --> Starting: RequestStart, controller stopped
+    Closed --> Unverified: RequestStart, controller already runs
+    Failed --> Unverified: RequestStart, controller already runs
+    Starting --> Ready: BeginResult ok
+    Starting --> Failed: BeginResult, controller stopped
+    Starting --> Unverified: BeginResult, not proven
+    Ready --> Failed: bus lost
+    Ready --> Unverified: controller not proven
+```
 
 ให้ board adapter เป็นผู้ตรวจข้อจำกัด GPIO, จำนวน controller และความสามารถของแต่ละ target
 หาก profile ใหม่ใช้ขาไม่ตรงกับบัสที่เปิดจริง ให้งด I/O ของผู้ขอนั้นจนยืนยันการผูกใหม่ได้
@@ -117,6 +130,25 @@ repeated START ผ่าน endpoint ของอุปกรณ์ ส่วน
 อุปกรณ์หนึ่งตัวที่อ่านได้หลายค่าให้แจกผลเฉพาะแถวที่เข้าชุดกัน
 ตัวอย่างเช่น BME280 คนละ address บน Wire เดียวกันเป็นคนละอุปกรณ์
 การอ่าน ADC ขาหนึ่งไม่เลื่อนเวลาของอีกขา
+
+```mermaid
+stateDiagram-v2
+    [*] --> Boot
+    Boot --> AwaitInputs: SetupComplete
+    AwaitInputs --> Initializing: BeginInit
+    Initializing --> InitPending: IssueInit
+    InitPending --> Initializing: FinishInit, Cancel
+    Initializing --> Ready: CompleteInit
+    Ready --> Initializing: BeginInit, new inputs
+    Ready --> ReadPending: IssueRead
+    ReadPending --> Ready: FinishRead, Cancel
+    Ready --> Parked: Park
+    Parked --> Ready: CancelPark
+    Parked --> AwaitInputs: Wake
+    Parked --> Boot: Wake, setup was not complete
+```
+
+รูปแสดง Park จาก Ready แต่ worker พักได้จากทุกสถานะที่ไม่มีคำขอค้าง และ CancelPark พากลับสถานะเดิมนั้น
 
 ผู้ใช้แก้ config ระหว่างอ่านได้ งานที่เริ่มแล้วต้องคืนขา DE, ปิด gate, คืน bus
 และจบผลภายใต้ข้อมูลชุดเดิมก่อนรับรุ่นใหม่ การพักเครื่องต้องรอให้ถึงจุดเดียวกัน
@@ -182,7 +214,7 @@ repeated START ผ่าน endpoint ของอุปกรณ์ ส่วน
 
 `src/sensors/i2c/adapter.cpp` ติดต่อกับ worker ผ่าน
 `initializeI2cSensor` และ `readI2cSensor` เท่านั้น
-ตัวตนของ family กับการเลือก driver มาจาก header ที่สร้างจาก catalog ([Product line](firmware-product-line.md#sensor-ตัวตนและ-driver))
+ตัวตนของ family กับการเลือก driver มาจาก header ที่สร้างจาก catalog ([Product line](product-line.md#sensor-ตัวตนและ-driver))
 ส่วนการคัดเลือก address ของแถวอยู่กับ `sensors/i2c_binding.h`
 การอ่านข้อมูลหลายแถวใช้ผู้รับจาก `binding.cpp` และ ticket เดียวกับการวัดครั้งนั้น
 
