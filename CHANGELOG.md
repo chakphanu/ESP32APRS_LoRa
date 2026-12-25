@@ -8,6 +8,9 @@ Released versions are on the [releases page](https://github.com/nakhonthai/ESP32
 
 Compared with `main` at `db96df86` (2026-12-20). The version number is still 0.9e.
 
+This work was put into one commit. The documents name commits of its development, such as `aa6ad92`; those are not in
+this repository.
+
 ### Before you update
 
 - **Save a copy of the settings.** They are converted once at the first start, and an older version does not convert
