@@ -8,8 +8,7 @@
 `loop()` เมื่อตรวจงานตามเวลา ไฟล์นี้มีเพียงสองฟังก์ชันนั้น global object อยู่กับโมดูลเจ้าของ
 ส่วนตัวแปรใน RTC memory รวมอยู่ใน `src/board/retained.cpp` ไฟล์เดียว เพื่อให้ลำดับใน memory
 ไม่ขึ้นกับการแบ่งไฟล์
-ดู [แผนและสถานะ](../docs/superpowers/plans/2026-12-20-firmware-phase-4-5.md)
-และ [ผลตรวจการย้ายแต่ละกลุ่ม](benchmarks/phase5-domain-extraction.md)
+ดู [ผลตรวจการย้ายแต่ละกลุ่ม](benchmarks/phase5-domain-extraction.md)
 
 ตารางนี้ใช้ path จาก `src/` ส่วน API ที่ใช้ข้าม domain อยู่ใน `include/`
 header ภายในโมดูลอยู่ข้างไฟล์ที่ใช้
@@ -201,7 +200,6 @@ event มาถึงช้าและการยกเลิกซ้อน�
 loop ต่อ byte หลังตรวจ assembly แล้ว รักษาอายุข้อมูลเดิมและไม่ย้าย implementation
 ทั้งชุดไปซ่อนใน header หรือ include `.cpp` เพื่อเลี่ยง linker
 
-เกณฑ์การย้ายชุดล่าสุดอยู่ใน [แผนระยะ 4–5](../docs/superpowers/plans/2026-12-20-firmware-phase-4-5.md)
 การพบ branch เพิ่มหนึ่งตำแหน่งในงานจอไม่ใช่เหตุเพียงพอที่จะต้องคง `.inc` ไว้
 ให้วัดต่อ packet หรือการวาดหนึ่งครั้ง และแยกจากต้นทุนใน ISR หรือ loop ต่อ sample
 
