@@ -52,8 +52,10 @@ void serviceMaintenance()
             systemRestart("restart timer");
         }
 
-        // Automatic Restart when heap memory not enough
-        if (ESP.getFreeHeap() < (fw::chip::xtensa ? 60000 : 80000))
+        // Automatic Restart when heap memory not enough. The pages of the web take about 15 kB
+        // for a moment, and no TLS runs here. Not measured on RISC-V, so its old limit stays.
+        constexpr uint32_t leastHeap = fw::chip::xtensa ? 40000 : 80000;
+        if (ESP.getFreeHeap() < leastHeap)
         {
             if (++heapCount >= 3)
             {

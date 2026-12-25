@@ -207,6 +207,11 @@ restart timer, low memory, power on or the reset button, a low supply voltage, a
 tell power on from the reset button. `unknown software restart` means that no reason was stored, as after the first
 update to this version. In `/api/v1/device/about` it is `start_cause`.
 
+### Restart at low memory
+
+The ESP32 and ESP32-S3 restart by themselves when less than 40,000 bytes of RAM are free at three looks, 10 s apart.
+Before, the limit was 60,000. For the ESP32-C3 and C6 it is still 80,000.
+
 ### Heap and stack on the page About
 
 The card Memory shows the RAM with its lowest free value since the start and its largest free block, and for each task

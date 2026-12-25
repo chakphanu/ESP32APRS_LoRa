@@ -2,6 +2,7 @@
 #include "millis_timer.h"
 #include "regular_restart.h"
 #include <assert.h>
+#include <initializer_list>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -22,7 +23,8 @@ struct
 } config{1};
 struct
 {
-    uint32_t getFreeHeap() const { return 200000; }
+    uint32_t free = 200000;
+    uint32_t getFreeHeap() const { return free; }
 } ESP;
 namespace fw::board {
 void serviceI2cRecovery() { ++recoveries; }
@@ -70,5 +72,16 @@ int main()
     }
     assert(batteries == 720 && recoveries == 720 && activities == 720);
     assert(stacks >= 119 && stacks <= 121);
+    // Too little memory restarts the device at the third look, a short dip does not.
+    const auto look = [](uint32_t free) {
+        ESP.free = free;
+        now += 10000;
+        serviceMaintenance();
+        return restarts;
+    };
+    restarts = heapCount = config.reset_timeout = 0;
+    for (const uint32_t free : {40000u, 40000u, 40000u, 40000u, 39999u, 39999u, 40000u, 40000u, 39999u, 39999u})
+        assert(look(free) == 0);
+    assert(look(39999) == 1);
     puts("Maintenance rollover tests passed");
 }

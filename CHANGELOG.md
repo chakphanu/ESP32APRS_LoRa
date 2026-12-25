@@ -127,6 +127,7 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 - **WiFi:** the device joins only the networks of the settings. An open network needs a station entry of its own.
 - **Filter DX** has an effect now: a station farther away than this opens no popup.
 - **Cause of the last restart:** on the page About and in the log, such as a user request, an update or a crash.
+- **Restart at low memory:** below 40,000 bytes of free RAM on the ESP32 and ESP32-S3, not 60,000.
 - **Heap and stack:** the page About shows the lowest free RAM, the largest free block and the stack of each task.
 - **Memory on the web pages:** RAM, PSRAM and the file system show used/free/total, not some free and some used.
 - **Build:** PlatformIO Core 6.2.0 and Python 3.11 or newer are needed. The larger boards use the fixed release
