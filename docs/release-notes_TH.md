@@ -6,6 +6,32 @@
 
 ## ยังไม่ออกรุ่น
 
+### NAWS4: ส่ง log ไปยัง syslog server ได้
+
+- หน้า System มีการ์ด Syslog ค่าเริ่มต้นคือปิด เมื่อเปิด ทุกบรรทัดของ log ออก serial port เหมือนเดิม และส่งทาง UDP
+  ไปยัง server ของคุณด้วย ในรูปแบบ RFC 5424 facility local0 เวลาเป็น UTC ค่า Level เลือกว่าจะส่งถึงบรรทัดระดับใด
+  มีเฉพาะ firmware ของ NAWS4
+- ข้อความไม่ได้เข้ารหัส จึงควรตั้ง server ไว้ในเครือข่ายของคุณเอง และ UDP อาจทำบางบรรทัดหายได้ เมื่อไม่มี uplink
+  หรือก่อนอ่านค่าตั้งตอนเริ่มเครื่อง จะเก็บรอไว้ได้ 24 บรรทัด บรรทัดที่ไม่มีที่เก็บจะถูกทิ้ง และ
+  `[syslog] N lines lost` บอกจำนวน บรรทัดที่ยาวกว่า 223 ตัวอักษรจะถูกตัด
+- ดูข้อความบน Linux PC โดยตั้ง Server Address เป็น address ของ PC และ Server Port เป็น 5514 เปิด UDP 5514 ใน
+  firewall แล้วรัน
+
+```sh
+python3 -c 'import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("", 5514))
+while True:
+    print(s.recv(1024).decode(errors="replace"), flush=True)'
+```
+
+  ถ้าต้องการเก็บไว้ ใช้ `rsyslog` รับได้ด้วย `module(load="imudp")` และ `input(type="imudp" port="5514")`
+
+### VPN: log บอกว่า server ตอบหรือไม่
+
+log บอกเมื่อ VPN server ตอบ เมื่อการเชื่อมต่อหลุด และเมื่อยังไม่มีคำตอบจะบอกนาทีละครั้ง พร้อมชื่อและ port ของ server
+ไม่เขียน key ลง log
+
 ### NAWS4 ที่ต่อวิทยุไว้ที่ GPIO 3
 
 - GPIO 3 เป็นขารีเซ็ตของ PMU แต่บางบอร์ดต่อ DIO1 ของ SX1262 ไว้ที่ขานี้ ถ้า PMU ไม่ตอบตอนเริ่มทำงาน เฟิร์มแวร์เดิม

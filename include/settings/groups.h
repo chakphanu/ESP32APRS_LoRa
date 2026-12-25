@@ -58,6 +58,8 @@ extern const Group vpnGroup;
 // The broker, and what goes to it and comes from it. As for the VPN.
 extern const Group mqttGroup;
 extern const Group mqttTopicsGroup;
+// The server that takes the log. As for the VPN.
+extern const Group syslogGroup;
 extern const Group bluetoothGroup;
 
 // The hardware. The UARTs and the I2C buses are lists. The live side is the whole

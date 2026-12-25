@@ -50,6 +50,8 @@ constexpr LiveGroup allGroups[] = {
     from(fw::feature::mqtt),
     {"mqtt", mqttGroup, 0},
     {"mqtt_topics", mqttTopicsGroup, 0},
+    from(fw::feature::syslog),
+    {"syslog", syslogGroup, 0},
     from(fw::feature::bluetooth),
     {"bluetooth", bluetoothGroup, 0},
     from(true),

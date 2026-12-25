@@ -86,6 +86,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 ### Added
 
+- NAWS4 can send its log to a syslog server by UDP, set on the page System; off by default. The log also tells whether
+  the VPN server answers.
 - New web pages with the old tabs and names, a dark theme, a layout for phones, and explanations in English or Thai.
   They use a JSON API under `/api/v1`. [web-ui-map.md](docs/web-ui-map.md) says where each old field is now.
 - Signed AT commands over APRS, with the modes Off, Require signed and Insecure, and the script `tools/signed_at.py`.

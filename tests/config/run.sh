@@ -21,7 +21,7 @@ done
     ../../src/config/file.cpp ../../src/config/json_fields.cpp ../../src/config/normalize.cpp conversion.cpp -o "$tmp/conversion"
 "$tmp/conversion"
 # A firmware without a feature keeps its stored settings.
-for product in "full -DPPPOS -DMQTT -DBLUETOOTH -DRF2" "reduced"; do
+for product in "full -DPPPOS -DMQTT -DSYSLOG -DBLUETOOTH -DRF2" "reduced"; do
     set -- $product
     name=$1
     shift

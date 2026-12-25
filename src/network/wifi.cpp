@@ -14,6 +14,7 @@
 #include "link.h"
 #include "millis_timer.h"
 #include "mqtt_link.h"
+#include "network/syslog.h"
 #include "network/ntp.h"
 #include "network/tx_power.h"
 #include "ppp_control.h"
@@ -549,6 +550,8 @@ void taskNetwork(void *pvParameters)
         // In every pass with the state of the link. The part below also waits for
         // the station, which stays down in AP mode until the mode is applied.
         fw::network::mqttLink.service(linkUp);
+        if constexpr (fw::feature::syslog)
+            fw::network::syslogService(linkUp);
 
         // Apply WiFi settings saved from the web UI. A short delay lets the
         // HTTP response reach the browser before a possible reconnect.

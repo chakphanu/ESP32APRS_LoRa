@@ -64,8 +64,8 @@ EXPECTED = {
     "aprs-lora-dongle": ("LoRaDongle", "LOG_FILE ST7735_160x80 BLUETOOTH PPPOS",
                          "vpn log bluetooth ppp display st7735 pixels", "st7735 nimble pixel", "nus"),
     "BV5DJ-board": (None, "OLED SDCARD", OLED + " sd pixels", "pixel", ""),
-    "NAWS4-ESP32S3": ("NAWS4", "LOG_FILE RF2 PPPOS MQTT MQTT_MAX_PACKET_SIZE=512",
-                      "vpn log ppp mqtt rf2 pcf85063 axp152", "mqtt", "xpowers"),
+    "NAWS4-ESP32S3": ("NAWS4", "LOG_FILE RF2 PPPOS MQTT MQTT_MAX_PACKET_SIZE=512 SYSLOG",
+                      "vpn log ppp mqtt syslog rf2 pcf85063 axp152", "mqtt", "xpowers"),
 }
 
 # Libraries that platformio.ini has listed once and no code includes.
@@ -87,6 +87,7 @@ ONLY_WITH = {
     ("BLUETOOTH",): "commands/bt",
     ("LOG_FILE",): "storage/log storage/log_format storage/log_ring storage/log_store commands/log_commands web/log_page",
     ("MQTT",): "network/mqtt settings/mqtt",
+    ("SYSLOG",): "network/syslog network/syslog_format settings/syslog",
     ("PPPOS",): "network/ppp network/ppp_link network/ppp_events",
     ("SDCARD",): "storage/sd storage/card_volume",
     ("RF2",): "lib/LibAPRS_LoRa/radio_rf2.cpp",
@@ -167,6 +168,7 @@ def check_shipping(config):
         assert set(plan.excluded) == excluded, (env, set(plan.excluded) ^ excluded)
         assert not set(plan.sources) & set(plan.excluded)
         check_stages(plan)
+        assert plan.wraps == (("log_printf",) if "SYSLOG" in flags else ()), (env, plan.wraps)
 
         assert sensors_of(plan) == every_sensor, env
 
@@ -315,6 +317,9 @@ def check_bad_catalogs():
         (part("a", 'conflicts = ["b"]'), "unknown part"),
         (part("a", 'source = ["x"]'), "unknown key"),
         (part("a", 'defines = "X"'), "a list of texts"),
+        (part("a", 'wraps = "f"'), "a list of texts"),
+        (part("a", 'wraps = ["f,--defsym=x=0"]'), "is no name of a function"),
+        (part("a", 'wraps = ["f"]') + part("b", 'wraps = ["f"]'), "wrap f has two owners"),
         (part("a", 'libs = [{ spec = "x", framework = "new" }]'), "unknown framework"),
         (part("a", "board_only = true"), "board_only without"),
         (part("a", 'ports = ["PORT_ADC"]'), "only a sensor"),

@@ -464,6 +464,8 @@ static void testMembers()
     std::strcpy(config.wg_peer_address, "vpn");
     config.en_mqtt = true;
     std::strcpy(config.mqtt_host, "broker");
+    config.en_syslog = true;
+    std::strcpy(config.syslog_server, "log");
     config.gnss_channel = 4;
     std::strcpy(config.gnss_tcp_host, "10.0.0.2");
     config.gnss_tcp_port = 1;
@@ -554,7 +556,7 @@ static void testLogin()
     for (const char *group : {"radio", "radio2", "transmit", "server", "weather", "weather_sources", "sensor/1", "igate", "igate_beacon",
                               "igate_channel/1", "rf_to_inet", "inet_to_rf", "digi", "digi_beacon", "digi_channel/1",
                               "digi_filter", "tracker", "tracker_position", "tracker_channel/1", "telemetry",
-                              "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
+                              "telemetry_number/1", "telemetry_bit/8", "wifi", "wifi_station/1", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics", "syslog",
                               "gnss", "wiring", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
                               "device", "web_login", "web", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter", "none"})
         for (const std::string &headers : {std::string(), std::string("Authorization: Basic admin:no\r\n")})
@@ -584,7 +586,7 @@ static void testRead()
     assert(get("transmit").has("\"value\":2000"));
     // Every group, for the check of the keys.
     for (const char *group : {"weather", "weather_sources", "sensor/1", "igate", "igate_beacon", "igate_channel/1", "rf_to_inet", "digi", "digi_beacon", "tracker",
-                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics",
+                              "tracker_position", "telemetry", "telemetry_number/5", "telemetry_bit/1", "wifi", "wifi_station/5", "wifi_own", "bluetooth", "vpn", "mqtt", "mqtt_topics", "syslog",
                               "gnss", "wiring", "radio_pins", "radio2_pins", "uart/3", "i2c/2", "commands", "message", "tnc", "modbus", "modem",
                               "device", "web_login", "web", "clock", "own_path/4", "power", "wait", "log", "display", "display_filter"})
         assert(get(group).status == 200);
@@ -973,6 +975,16 @@ static void testMqtt()
     assert(!std::strcmp(config.mqtt_pass, "hunter2"));
     assert(patch("mqtt_topics", get("mqtt_topics").tag(), "{\"mqtt_packets\":true,\"mqtt_weather\":false,\"topic\":\"/a\"}").status == 200);
     assert(config.mqtt_topic_flag == (1 << 4 | 1) && mqttChanges == 2);
+
+    // The log goes on only with a server.
+    config.en_syslog = false;
+    config.syslog_server[0] = 0;
+    config.syslog_port = 514;
+    config.syslog_level = 3;
+    assert(patch("syslog", get("syslog").tag(), "{\"enable\":true}").field("server").find("\"issue\":\"missing\"") != std::string::npos && !config.en_syslog);
+    assert(patch("syslog", get("syslog").tag(), "{\"level\":4}").status == 422 && config.syslog_level == 3);
+    assert(patch("syslog", get("syslog").tag(), "{\"enable\":true,\"server\":\" log.lan \",\"level\":1}").status == 200);
+    assert(config.en_syslog && config.syslog_level == 1 && !std::strcmp(config.syslog_server, "log.lan"));
     reset();
 }
 

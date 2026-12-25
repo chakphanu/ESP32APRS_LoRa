@@ -301,6 +301,10 @@ mqtt_topics.topic  text 62 needed
 mqtt_topics.mqtt_packets  flag
 mqtt_topics.mqtt_weather  flag
 mqtt_topics.subscribe  text 62
+syslog.enable  flag
+syslog.server  text 63
+syslog.port  1..65535 /1
+syslog.level  0..3 /1
 bluetooth.enable  flag
 bluetooth.bt_mode  0..3 /1
 bluetooth.bt_name  text 19 needed

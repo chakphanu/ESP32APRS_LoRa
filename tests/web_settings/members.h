@@ -153,6 +153,8 @@ inline std::vector<Member> membersOf(Configuration &c)
     add("netmask", c.wg_netmask_address), add("gateway", c.wg_gw_address), add("public_key", c.wg_public_key), add("private_key", c.wg_private_key);
     path = "mqtt";
     add("enable", c.en_mqtt), add("server", c.mqtt_host), add("port", c.mqtt_port), add("user", c.mqtt_user), add("password", c.mqtt_pass);
+    path = "syslog";
+    add("enable", c.en_syslog), add("server", c.syslog_server), add("port", c.syslog_port), add("level", c.syslog_level);
     path = "mqtt_topics";
     add("topic", c.mqtt_topic), add("subscribe", c.mqtt_subscribe), bit("mqtt_packets", c.mqtt_topic_flag, 1);
     bit("mqtt_weather", c.mqtt_topic_flag, 2);

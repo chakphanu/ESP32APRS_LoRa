@@ -62,6 +62,8 @@ static void write(const char *path)
     c.en_mqtt = true, c.mqtt_port = 8883, c.mqtt_topic_flag = 3, c.mqtt_subscribe_flag = 1;
     fill(c.mqtt_host, 'h'), fill(c.mqtt_topic, 't'), fill(c.mqtt_subscribe, 's');
     fill(c.mqtt_user, 'u'), fill(c.mqtt_pass, 'p');
+    c.en_syslog = true, c.syslog_port = 1514, c.syslog_level = 0;
+    fill(c.syslog_server, 'l');
     c.ppp_enable = true, c.ppp_serial = 1, c.ppp_serial_baudrate = 921600, c.ppp_tx_gpio = 17, c.ppp_rx_gpio = 18;
     fill(c.ppp_apn, 'a'), fill(c.ppp_pin, '7');
     c.bt_slave = true, c.bt_mode = 2, c.bt_power = 9;
@@ -83,6 +85,8 @@ static void check(const char *in, const char *out)
 {
     const auto before = loaded(readHost(in)), after = loaded(readHost(out));
     assert(after->en_mqtt && after->mqtt_port == 8883 && strlen(after->mqtt_user) == sizeof(after->mqtt_user) - 1);
+    assert(after->en_syslog && after->syslog_port == 1514 && after->syslog_level == 0);
+    assert(strlen(after->syslog_server) == sizeof(after->syslog_server) - 1);
     assert(after->rf1.en && after->rf1.freq == 433.775f && after->rf1.br == 4.8f && after->rf1.freq_offset == -1234);
     assert(after->ppp_enable && after->ppp_tx_gpio == 17 && !strcmp(after->ppp_pin, before->ppp_pin));
     assert(!strcmp(after->bt_uuid, before->bt_uuid) && after->bt_mode == 2);
@@ -103,10 +107,11 @@ static void resave(const char *in, const char *out)
 {
     const auto config = loaded(readHost(in));
     // Kept in the file, not taken into use.
+    assert(!config->en_syslog && !config->syslog_server[0]);
     assert(!config->en_mqtt && !config->mqtt_host[0] && !config->ppp_enable && !config->bt_slave && !config->rf1.en);
     JsonDocument doc;
     fw::settings::toJson(*config, doc);
-    assert(doc["mqttHost"].isNull() && doc["pppAPN"].isNull() && doc["rf1Freq"].isNull() && doc["btName"].isNull());
+    assert(doc["mqttHost"].isNull() && doc["syslogHost"].isNull() && doc["pppAPN"].isNull() && doc["rf1Freq"].isNull() && doc["btName"].isNull());
     config->timeZone = 5.5f;
     assert(saveConfiguration(primaryFile, *config));
     writeHost(out, LITTLEFS.files.at(primaryFile));

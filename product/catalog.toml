@@ -21,6 +21,7 @@
 #   lib_ignore   lib_ignore
 #   defines      macros of the compiler when the part is in
 #   off_defines  macros of the compiler when the part is out
+#   wraps        functions that the linker wraps (--wrap) when the part is in
 #   board        the macro of the board profile that selects the part
 #   board_only   only the profile selects it, a product cannot
 #   default      a feature that a product has unless its custom_features says "-name"
@@ -89,6 +90,14 @@ requires = ["uplink"]
 defines = ["MQTT", "MQTT_MAX_PACKET_SIZE=512"]
 sources = ["src/network/mqtt.cpp", "src/settings/mqtt.cpp"]
 libs = ["knolleary/PubSubClient@^2.8"]
+
+# The log over UDP. Every log_printf() of the core and of the firmware passes through it.
+[part.syslog]
+kind = "feature"
+requires = ["uplink"]
+defines = ["SYSLOG"]
+wraps = ["log_printf"]
+sources = ["src/network/syslog.cpp", "src/network/syslog_format.cpp", "src/settings/syslog.cpp"]
 
 [part.bluetooth]
 kind = "feature"

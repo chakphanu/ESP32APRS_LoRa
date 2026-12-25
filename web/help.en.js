@@ -68,6 +68,7 @@ export default {
   powerHelp: "Mode A only switches the other parts off, so WiFi stays on. Mode B sleeps without WiFi until the radio hears something (not in G3RUH mode), the time is over or the button is pressed. Mode C sleeps deeply for the whole time and then starts again; the log in the memory is lost. Mode B stays awake while a computer is on a USB port of the chip itself.",
   powerWarning: "In mode B and C the device cannot be reached while it sleeps. It stays awake only for the StandBy Delay, so this must be long enough to log in and change the settings.",
   ownPathsHelp: "For the choice of the path of a report. Such as WIDE1-1,WIDE2-1.",
+  syslogHelp: "Sends the lines of the log of the device to a syslog server by UDP, besides the serial port. The lines are not encrypted, so the server should be in your own network. UDP can lose lines.",
   pinsHelp: "-1 stands for no pin. The pins of the flash memory are refused.",
   fixedPin: "Wired on the board.",
   pinAlso: "{name} has this pin, too.",

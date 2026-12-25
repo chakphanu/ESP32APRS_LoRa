@@ -9,6 +9,12 @@ inline constexpr bool mqtt = true;
 inline constexpr bool mqtt = false;
 #endif
 
+#ifdef SYSLOG
+inline constexpr bool syslog = true;
+#else
+inline constexpr bool syslog = false;
+#endif
+
 #ifdef LOG_FILE
 inline constexpr bool logFile = true;
 #else

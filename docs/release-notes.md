@@ -6,6 +6,32 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### NAWS4: the log goes to a syslog server
+
+- The page System has a card Syslog. It is off by default. With it on, every line of the log goes to the serial port as
+  before and also by UDP to your server, as RFC 5424 with the facility local0 and the time in UTC. Level chooses the
+  least important lines that are sent. Only the firmware of NAWS4 has this.
+- The lines are not encrypted, so keep the server in your own network. UDP can lose lines. Without an uplink, or before
+  the settings are read at the start, 24 lines wait; a line that finds no room is dropped, and `[syslog] N lines lost`
+  says how many. A line longer than 223 characters is cut.
+- To see the lines on a Linux PC, set Server Address to that of the PC and Server Port to 5514, allow UDP 5514 in its
+  firewall, and run:
+
+```sh
+python3 -c 'import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("", 5514))
+while True:
+    print(s.recv(1024).decode(errors="replace"), flush=True)'
+```
+
+  To keep them, `rsyslog` can take them with `module(load="imudp")` and `input(type="imudp" port="5514")`.
+
+### VPN: the log tells whether the server answers
+
+The log says when the VPN server answers, when the connection is lost, and once a minute that there is no answer, with
+the name and the port of the server. It never writes a key.
+
 ### NAWS4 with a radio on GPIO 3
 
 - GPIO 3 is the reset pin of the PMU. Some boards have DIO1 of an SX1262 there. If the PMU did not

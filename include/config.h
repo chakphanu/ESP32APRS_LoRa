@@ -23,6 +23,7 @@ inline constexpr size_t apnSize = fw::feature::pppos ? 32 : 1;
 inline constexpr size_t simPinSize = fw::feature::pppos ? 8 : 1;
 inline constexpr size_t mqttTextSize = fw::feature::mqtt ? 63 : 1;
 inline constexpr size_t mqttUserSize = fw::feature::mqtt ? 32 : 1;
+inline constexpr size_t syslogServerSize = fw::feature::syslog ? 64 : 1;
 #include "radio/chips.h"
 #include "sensor.h"
 
@@ -500,6 +501,12 @@ typedef struct Config_Struct
 	uint16_t mqtt_port;
 	uint16_t mqtt_topic_flag;
 	uint16_t mqtt_subscribe_flag;
+
+	// Syslog
+	bool en_syslog;
+	uint8_t syslog_level; // 0 error, 1 warning, 2 info, 3 debug
+	uint16_t syslog_port;
+	char syslog_server[syslogServerSize];
 
 	uint8_t trk_mice_type;
 	uint8_t trk_tlm_interval;

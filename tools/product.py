@@ -34,7 +34,7 @@ KINDS = ("base", "feature", "role", "driver", "sensor")
 MOVED_TO_PROFILE = {"STRIP_PIN": "pixels and FW_HAS_PIXELS", "PCF85063": "FW_HAS_PCF85063"}
 ADDRESSES = ("i2c", "fixed", "probed", "channel", "pin", "unit", "register", "unused")
 LISTS = ("requires", "conflicts", "provides", "sources", "lib_dirs", "lib_ignore", "defines",
-         "off_defines", "ports")
+         "off_defines", "ports", "wraps")
 TEXTS = ("kind", "board", "address", "header", "symbol")
 SWITCHES = ("board_only", "default")
 # The addresses that a new row can get, by the kinds where the row chooses one.
@@ -77,6 +77,7 @@ class Part:
     board_only: bool = False
     default: bool = False
     ports: tuple = ()
+    wraps: tuple = ()  # Functions that the linker wraps
     address: str = ""
     usual_address: int = 0
     header: str = ""
@@ -129,6 +130,7 @@ class Plan:
     other_links: tuple  # Libraries that are linked into libdeps for another framework only
     defines: tuple  # FW_BOARD and those of the parts
     hooks: tuple  # In the order of the catalog
+    wraps: tuple = ()  # Of the linker
 
     def has(self, name):
         return any(part == name for part, _ in self.parts)
@@ -178,6 +180,9 @@ def _part(name, table, frameworks):
         raise CatalogError(f"part {name}: only a sensor has ports and an address")
     elif bool(part.header) != bool(part.hooks) or part.symbol:
         raise CatalogError(f"part {name}: hooks come with the header that declares them, without a symbol")
+    for symbol in part.wraps:
+        if not re.fullmatch(r"[A-Za-z_]\w*", symbol):
+            raise CatalogError(f"part {name}: wraps {symbol!r} is no name of a function")
     if "usual_address" in values:
         low, high = USUAL_ADDRESSES.get(part.address, (1, 0))
         if not low <= part.usual_address <= high:
@@ -199,11 +204,12 @@ def _overlap(a, b):
 
 
 def _single_owners(parts):
-    owned = {"source": [], "define": [], "port": []}
+    owned = {"source": [], "define": [], "port": [], "wrap": []}
     for part in parts:
         owned["source"] += [(source, part.id) for source in part.sources]
         owned["define"] += [(define.split("=")[0], part.id) for define in part.defines + part.off_defines]
         owned["port"] += [(port, part.id) for port in part.ports]
+        owned["wrap"] += [(symbol, part.id) for symbol in part.wraps]
     for what, items in owned.items():
         for index, (item, owner) in enumerate(items):
             for other, second in items[:index]:
@@ -519,6 +525,7 @@ def resolve(catalog, product, board):
                       + [define for part in selected for define in part.defines]
                       + [define for part in left_out for define in part.off_defines]),
         hooks=tuple(Hook(stage, part.header, symbol) for part in selected for stage, symbol in part.hooks),
+        wraps=_once(symbol for part in selected for symbol in part.wraps),
     )
 
 
@@ -591,7 +598,7 @@ def explain(catalog, plan):
     lines += ["  " + " -> ".join(chain) for _, chain in plan.parts]
     lines.append("parts out: " + (" ".join(part.id for part in catalog.parts if not plan.has(part.id)) or "-"))
     for title, values in (("defines", plan.defines), ("libs", plan.libs), ("lib_extra_dirs", plan.lib_dirs),
-                          ("lib_ignore", plan.lib_ignore), ("sources of parts", plan.sources),
+                          ("lib_ignore", plan.lib_ignore), ("wraps", plan.wraps), ("sources of parts", plan.sources),
                           ("sources left out", plan.excluded)):
         lines.append(f"{title}:" if values else f"{title}: -")
         lines += [f"  {value}" for value in values]

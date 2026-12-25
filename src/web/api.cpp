@@ -94,6 +94,8 @@ bool describeSystem(JsonObject &json, const Shown &shown)
     json.endList();
     json.flag("modem", feature::pppos);
     json.flag("log", feature::logFile);
+    if constexpr (feature::syslog)
+        json.flag("syslog", true);
     json.flag("display", display::present);
     json.flag("wired_pins", settings::wiredPins.count > 0);
     json.beginList("free_pins");

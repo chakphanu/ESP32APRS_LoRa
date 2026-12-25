@@ -76,6 +76,7 @@ carrier มาด้วย (`include/board/profiles/buoy_carrier.h`: ขา GNSS
 
 - ใส่ `CPPDEFINES` (รวม `FW_BOARD`) ก่อนที่ใครจะ clone env จึงถึง framework และ library ใน `lib/` ด้วย
 - ไม่คอมไพล์ source ใน `plan.excluded`
+- ส่ง `--wrap` ให้ linker สำหรับทุกฟังก์ชันใน `plan.wraps` คือ key `wraps` ของ part
 - ตั้ง `lib_deps`, `lib_extra_dirs`, `lib_ignore` ใน project config ก่อน library finder ทำงาน
   PlatformIO ติดตั้งตัวที่ยังขาดเองตอน build แรก รอบต่อไปไม่ใช้ network สิ่งที่ env ของผู้ใช้เขียนเองยังอยู่
   PlatformIO 6.2 ลบ library ทั้งหมดของ env ที่ไม่มี `lib_deps` ใน ini ก่อน build ทุกครั้ง `[env]` จึงมี `lib_deps = SPI`
@@ -248,7 +249,7 @@ product ที่ไม่มี feature ไม่โหลด key ของ fea
 
 | คำตอบ | บอกอะไร |
 |---|---|
-| `/api/v1/system` | feature ที่ build (`vpn`, `mqtt`, `bluetooth`, `radio2`, `modem`, `log`, `display`); แท็บและส่วนของหน้าที่ไม่มีถูกซ่อน และ group ที่ไม่มีตอบ 404 |
+| `/api/v1/system` | feature ที่ build (`vpn`, `mqtt`, `bluetooth`, `radio2`, `modem`, `log`, `display` และ `syslog` เฉพาะเมื่อ build มา); แท็บและส่วนของหน้าที่ไม่มีถูกซ่อน และ group ที่ไม่มีตอบ 404 |
 | `/api/v1/sensor_types` `inputs` | ทุก family ของ catalog: `ports`, `kind`, `address` ที่แถวใหม่ได้, `min`/`max` ที่ตอนอ่านบังคับ, `supported` |
 | `/api/v1/sensors` | แถวที่ firmware ไม่มี driver มี `"supported":false` แถวอื่นไม่มี key นี้ |
 | `/api/v1/state` | สถานะขณะทำงาน (`vpn`, `ppp`, `mqtt`, `aprs_is`) แยกจาก support |

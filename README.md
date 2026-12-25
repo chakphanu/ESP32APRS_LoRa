@@ -35,6 +35,7 @@ ESP32APRS_LoRa is a Internet Gateway(IGate)/Dital Repeater(DiGi)/Tracker/Weather
 * support BLUETOOTH BLE on the ESP32-S3. On the classic ESP32 (`ttgo-lora32-v1_8MB`, `esp32-sh1106_8MB`) Bluetooth does not work: the firmware never starts its serial port
 * support PPPoS (PPP Over Serial GSM network)
 * support MQTT
+* support sending the log to a syslog server by UDP (NAWS4; off by default)
 * support AT-Command config/ctl by channel UART,MSG,Bluetooth
 * support Telemetry on IGate,Digi,Tracker
 * support Automatic REBOOT by interval time

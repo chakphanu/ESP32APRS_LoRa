@@ -40,6 +40,7 @@ static bool unused(const std::string &name)
     return name == "i2c_rst_pin" || name == "keep_absent_keys" || (SOC_I2C_NUM < 2 && starts("i2c1_")) || (SOC_UART_NUM < 3 && starts("uart2_")) ||
            (!fw::feature::rf2 && (starts("rf1.") || name.find("2rf2") != std::string::npos || name == "msg_rf2")) ||
            (!fw::feature::pppos && starts("ppp_")) || (!fw::feature::mqtt && (starts("mqtt_") || name == "en_mqtt")) ||
+           (!fw::feature::syslog && (starts("syslog_") || name == "en_syslog")) ||
            (!fw::feature::bluetooth && starts("bt_")) || (fw::chip::esp32 && starts("bt_uuid"));
 }
 

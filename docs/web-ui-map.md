@@ -690,6 +690,15 @@ Only on boards whose wiring is known.
 | WiFi |  | `wait.wait_wifi` |
 | Status, Query | Removed: nothing ends these two, so the device would never sleep | - |
 
+### Syslog
+
+| Old label | Now | Setting |
+|---|---|---|
+| - | Enable | `syslog.enable` |
+| - | Server Address | `syslog.server` |
+| - | Server Port | `syslog.port` |
+| - | Level | `syslog.level` |
+
 ### Log File
 
 | Old label | Now | Setting |

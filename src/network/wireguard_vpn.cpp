@@ -5,6 +5,7 @@
 #include "network/modem.h"
 #include <Arduino.h>
 #include <WiFi.h>
+#include <cstdio>
 #include <ctime>
 #include <lwip/tcpip.h>
 
@@ -21,6 +22,12 @@ struct netif *wg_netif = NULL;
 uint8_t wireguard_peer_index_local = WIREGUARDIF_INVALID_INDEX;
 MillisTimer renewTimer;
 bool connected = false; // The tunnel follows the present uplink.
+
+// What the log tells about the server. The names are those of the setup.
+char peerName[sizeof(config.wg_peer_address)];
+uint16_t peerPort;
+uint32_t setUpMs, lookedMs, warnedMs;
+bool answered = false;
 
 void setUp()
 {
@@ -86,6 +93,36 @@ void setUp()
         // Start outbound connection to peer
         wireguardif_connect(wg_netif, wireguard_peer_index_local);
     }
+
+    snprintf(peerName, sizeof(peerName), "%s", config.wg_peer_address);
+    peerPort = config.wg_port;
+    setUpMs = lookedMs = warnedMs = millis();
+    answered = false;
+}
+
+// Tells in the log whether the server answers, looked at every 5 s.
+void watchServer()
+{
+    const uint32_t now = millis();
+    if (!config.vpn || wg_netif == NULL || now - lookedMs < 5000)
+        return;
+    lookedMs = now;
+    const bool answers = wireguard_connected();
+    if (answers != answered)
+    {
+        answered = answers;
+        warnedMs = now;
+        if (answers)
+            log_i("VPN: the server answers");
+        else
+            log_w("VPN: the connection is lost");
+    }
+    else if (!answers && now - warnedMs >= 60000)
+    {
+        warnedMs = now;
+        log_w("VPN: no answer from %s:%u, %lu s after the setup", peerName, unsigned(peerPort),
+              static_cast<unsigned long>((now - setUpMs) / 1000));
+    }
 }
 
 } // namespace
@@ -131,6 +168,7 @@ void vpnRenewAt(uint32_t atMs)
 
 void vpnService()
 {
+    watchServer();
     if (!renewTimer.due(millis()) || connected || !config.vpn)
         return;
     renewTimer.restart(millis(), 10000);

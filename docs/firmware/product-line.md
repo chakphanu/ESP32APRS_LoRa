@@ -79,6 +79,7 @@ board. So `ht-ct62` and `ht-ct62-buoy` use the same `custom_board = ht_ct62`. Ot
 - puts `CPPDEFINES` (including `FW_BOARD`) before anyone clones env, so they also reach the framework and the
   libraries in `lib/`
 - does not compile the sources in `plan.excluded`
+- gives the linker a `--wrap` for each function of `plan.wraps`, the key `wraps` of a part
 - sets `lib_deps`, `lib_extra_dirs`, `lib_ignore` in the project config before the library finder runs.
   PlatformIO installs the missing ones itself at the first build; later builds do not use the network. What the
   user's env wrote itself stays.
@@ -272,7 +273,7 @@ change; keys are only added.
 
 | Answer | What it says |
 |---|---|
-| `/api/v1/system` | built features (`vpn`, `mqtt`, `bluetooth`, `radio2`, `modem`, `log`, `display`); tabs and page parts that do not exist are hidden, and a group that does not exist answers 404 |
+| `/api/v1/system` | built features (`vpn`, `mqtt`, `bluetooth`, `radio2`, `modem`, `log`, `display`, and `syslog` only when it is built); tabs and page parts that do not exist are hidden, and a group that does not exist answers 404 |
 | `/api/v1/sensor_types` `inputs` | every family of the catalog: `ports`, `kind`, the `address` that a new row gets, `min`/`max` that reading enforces, `supported` |
 | `/api/v1/sensors` | a row for which the firmware has no driver has `"supported":false`; other rows do not have this key |
 | `/api/v1/state` | run-time state (`vpn`, `ppp`, `mqtt`, `aprs_is`), separate from support |

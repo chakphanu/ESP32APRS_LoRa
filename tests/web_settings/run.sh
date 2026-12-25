@@ -8,7 +8,7 @@ python3 -B ../../tools/product_sensors.py "$tmp"
 library=../../lib/ESPAsyncWebServer-esphome/src
 # The real settings in place of the ones that tests/web_server has.
 cp ../../include/config.h ../../include/sensor.h "$tmp/"
-flags="-std=gnu++17 -O1 -g -fsanitize=address,undefined -DESP32 -DRF2 -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS -DMQTT -DLOG_FILE -DST7735_160x80
+flags="-std=gnu++17 -O1 -g -fsanitize=address,undefined -DESP32 -DRF2 -DBLUETOOTH -DSOC_UART_NUM=3 -DSOC_I2C_NUM=2 -DPPPOS -DMQTT -DSYSLOG -DLOG_FILE -DST7735_160x80
     -I$tmp -Imock -I../web_server/mock -I$library -isystem $json -I../../include -I../../src -I../../src/web"
 # A board with wired pins.
 board="-DTTGO_T_Beam_V1_2 -DFW_BOARD=ttgo_t_beam_v1_2"

@@ -690,6 +690,15 @@ label กับ `web/text.js`
 | WiFi |  | `wait.wait_wifi` |
 | Status, Query | เอาออกแล้ว: ไม่มีอะไรจบสองค่านี้ อุปกรณ์จึงจะไม่เคยหลับ | - |
 
+### Syslog
+
+| Old label | Now | Setting |
+|---|---|---|
+| - | Enable | `syslog.enable` |
+| - | Server Address | `syslog.server` |
+| - | Server Port | `syslog.port` |
+| - | Level | `syslog.level` |
+
 ### Log File
 
 | Old label | Now | Setting |

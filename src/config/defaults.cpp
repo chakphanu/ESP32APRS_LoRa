@@ -26,6 +26,15 @@ void setMqttDefaults(Configuration &config)
     }
 }
 
+void setSyslogDefaults(Configuration &config)
+{
+    if constexpr (fw::feature::syslog)
+    {
+        config.syslog_port = 514;
+        config.syslog_level = 3;
+    }
+}
+
 void setModemDefaults(Configuration &config)
 {
     if constexpr (fw::feature::pppos)
@@ -338,6 +347,7 @@ void defaultConfig(Configuration &config)
     setText(config.path[3], "RFONLY");
 
     setMqttDefaults(config);
+    setSyslogDefaults(config);
 
     setModemDefaults(config);
 

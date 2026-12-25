@@ -71,7 +71,7 @@ export const text = {
   digiTitle: "[DIGI] Digital Repeater Mode", digiFilter: "Filter repeater", trackerTitle: "[TRACKER] Tracker Position Mode",
   option: "Option",
   smartPart: "Smart beacon configuration", tlmTitle: "System Telemetry", sensorTitle: "Sensor Config", sampling: "Sample",
-  vpnTitle: "Wireguard Configuration", mqttTitle: "MQTT Configuration",
+  vpnTitle: "Wireguard Configuration", mqttTitle: "MQTT Configuration", syslogTitle: "Syslog",
   topicFlag: "Topic Flag",
   apTitle: "WiFi Access Point", staTitle: "WiFi Multi Station", station: "WiFi Station #", byMessage: "Commands by an APRS message:",
   systemTitle: "System Setting", dateTime: "LOCAL DATE/TIME",
@@ -180,13 +180,13 @@ export const labels = {
   flip: "Flip Rotate", brightness: "TFT Brightness", off_after: "OLED/TFT Sleep", popup_time: "Popup Delay", popup_distance: "Filter DX", show_sent: "TX Display", show_heard: "RX Display",
   show_radio: "RF", show_inet: "Internet", head_up: "Head Up",
   message_call: "My Callsign", encrypt: "Encryption", aes_key: "AES Key", retries: "Send Retry", ack_timeout: "Send Timeout",
-  tx_timeslot: "TX Time Slot", server: "Server Host", port: "Server Port",
+  tx_timeslot: "TX Time Slot", server: "Server Host", port: "Server Port", level: "Level",
 };
 // Where the old page has another word for a setting that several groups have.
 export const ownLabels = {
   "weather.object": "Object Name", "radio2.mode": "Modem Mode", "radio2.bandwidth": "Band Width", "tracker_position.symbol": "Symbol Icon",
   "telemetry.interval": "Data Interval", "telemetry_number.name": "Parameter", "telemetry_bit.name": "Parameter",
-  "vpn.server": "Server Address", "mqtt.server": "Server Address", "wifi.enable": "WiFi STA Enable", "wifi_own.network": "WiFi AP SSID",
+  "vpn.server": "Server Address", "mqtt.server": "Server Address", "syslog.server": "Server Address", "wifi.enable": "WiFi STA Enable", "wifi_own.network": "WiFi AP SSID",
   "wifi_own.wifi_password": "WiFi AP PASSWORD", "commands.uart_or_usb": "UART PORT", "gnss.server": "TCP Host", "gnss.port": "TCP Port",
   "display.enable": "OLED/TFT Enable",
 };
@@ -197,6 +197,7 @@ export const choices = {
     "Battery voltage", "CPU temperature", "WiFi signal", "Modem signal"],
   state: ["None", "IGate on", "Digipeater on", "Weather station on", "Not used", "Connected to APRS-IS", "VPN connected", "Modem connected", "MQTT connected"],
   bt_mode: ["None", "TNC2", "KISS", "AT"],
+  level: ["Error", "Warning", "Info", "Debug"],
   power_mode: ["A=PWR Off", "B=Light Sleep(WiFi/PWR Off)", "C=Deep Sleep(All Off)"],
   use_gnss: ["Fix", "GPS"],
   active_high: ["LOW", "HIGH"],

@@ -49,6 +49,12 @@ export default async function system(page) {
   power.add("wait");
   page.append(main.node, login.node, power.node);
 
+  if (has.syslog) {
+    const syslog = sheet(text.syslogTitle, [h("p", { className: "dim" }, help.syslogHelp), ...own("syslog", "enable", "server", "port", "level")]);
+    syslog.add("syslog");
+    page.append(syslog.node);
+  }
+
   if (has.log) {
     const log = sheet(text.log, [{ label: text.activate, cells: own("log", "log_tracker", "log_igate", "log_digi", "log_weather") }, "log.log_flash"]);
     log.add("log");
