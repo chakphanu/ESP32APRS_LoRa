@@ -6,8 +6,9 @@ This document says which files to touch. The reasons for the layout are in [Prod
 Run all commands from the root of the repo. Before the first host suite run, do `pio run -e t_beam_s3_1w` once,
 because many suites use libraries from `.pio/libdeps/t_beam_s3_1w`. Each suite runs with
 `sh tests/<name>/run.sh`, and its exit code is 0 if it passed. `tests/run_all.sh` runs all of them, or those that
-you name, and prints one line for each: PASS, FAIL with the reason, or SKIP. `JOBS=12` sets how many run at the
-same time.
+you name, and prints one line for each: PASS, FAIL with the reason, ERROR if it could not run, or SKIP. With `-q` it prints only
+what has not passed. Its exit code is 0 if all passed, 1 if a suite failed, and 2 if one could not run or a file
+changed meanwhile. `JOBS=12` sets how many run at the same time.
 
 What must never change in any case: the `PORT_*` and `SENSOR_*` numbers (saved in users' devices), the JSON
 keys of settings and the Web API, the board profile file names and the `.file` value of existing boards (used
