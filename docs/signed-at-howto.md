@@ -1,5 +1,7 @@
 # How to send signed AT commands over APRS
 
+[ภาษาไทย](signed-at-howto_TH.md)
+
 You sign AT commands on your computer. One device sends them, another device checks the signature and runs them.
 Everybody can read the messages, but only your key can make them. Never send a password or a key this way.
 

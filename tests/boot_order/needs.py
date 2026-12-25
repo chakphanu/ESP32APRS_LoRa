@@ -5,7 +5,7 @@ import re
 import sys
 
 document, main = (Path(argument).read_text() for argument in sys.argv[1:])
-section = document.split("### ลำดับที่ setup() ต้องคงไว้\n", 1)[1].split("\n### ", 1)[0]
+section = re.split(r"^### .*setup\(\).*\n", document, maxsplit=1, flags=re.M)[1].split("\n### ", 1)[0]
 rows = [line.split("|")[1:3] for line in section.splitlines() if line.startswith("| `")]
 assert rows, "the order table is empty"
 

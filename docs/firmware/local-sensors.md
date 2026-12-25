@@ -1,13 +1,15 @@
-# การรับข้อมูล sensor จากขาและแหล่งภายในเครื่อง
+# Reading sensor data from pins and local sources
 
-อ่านคู่กับ[ขอบเขตบัสและ sensor](bus-sensor.md)
-ทุกแหล่งทำงานบน sensor worker เดียวกัน ไม่มี task หรือ engine แยกต่อรุ่น
+[ภาษาไทย](local-sensors_TH.md)
 
-## ช่องนับ pulse และขาดิจิทัล
+Read this together with [Bus and sensor limits](bus-sensor.md).
+All sources run on the same sensor worker. There is no separate task or engine per model.
 
-ใช้ตัวนับ RTC แยก CNT0 และ CNT1 ช่องหนึ่งรวม pulse จากหลายขาได้
-ผลของ CNT และ LOGIC ลงแถวแรกที่เปิดในแต่ละ port
-`tests/sensor_pulse` และ `tests/sensor_binding` คุมความหมายนี้
+## Pulse counter channels and digital pins
+
+Separate RTC counters are used for CNT0 and CNT1. One channel can add up pulses from several pins.
+The result of CNT and LOGIC goes to the first enabled row of each port.
+`tests/sensor_pulse` and `tests/sensor_binding` guard this meaning.
 
 ```mermaid
 flowchart TB
@@ -20,67 +22,71 @@ flowchart TB
     ROW -->|other types| RATE["pulses per second"]
 ```
 
-### การแบ่งความรับผิดชอบ
+### Division of responsibility
 
-- `src/sensors/worker.cpp` รับ snapshot ที่สมบูรณ์ ปิด settings guard
-  และรอให้ transaction เดิมจบก่อนเปลี่ยนสิทธิ์ ห้ามแก้ GPIO จาก Web หรือจาก ISR
-- นโยบายที่ทดสอบแบบ Sans-I/O คำนวณชุด GPIO ที่ต้องมีต่อ CNT0 และ CNT1
-  จากแถวที่เปิดใน snapshot นั้น ตรวจเลขเต็มก่อนแปลงเป็นขา
-  ไม่ตัดสินจาก label, ลำดับแถว, ค่าเฉลี่ย หรือสมการ
-- `src/sensors/pulse.cpp` ถือ mux, ตัวนับ, ISR และชุดแหล่งที่ worker ยอมรับ
-  ส่วน board adapter จัดสิทธิ์ขา ตรวจ HAL และควบคุมการลงทะเบียน interrupt
-  GPIO ที่เรียกใช้งานจริงต้องผ่านกฎขาของบอร์ดและการจองร่วมกับ UART/ADC
-- ตอนโหลด configuration ใหม่ให้หยุดใช้งานขาที่ถูกถอดก่อนขอขาอื่น
-  คืนขาที่ต้องส่งให้ ADC ก่อน sync ของ ADC จากนั้นจึงขอขาที่ ADC เพิ่งปล่อย
-  ถ้ากำลัง initialize ให้เริ่มขาเมื่อถึงคิวจริงและตรวจแถวที่เคยเริ่มไปแล้ว
-  ตอน Ready ต้องผูกขาใหม่ทันทีที่ยอมรับ config โดยไม่รอรอบ sample ถัดไป
-- ห้ามนับว่าพร้อมจนตรวจการถือสิทธิ์และการตั้งค่าได้ครบ ห้ามส่งศูนย์ทดแทนเมื่อขาขาด
-  การขอสิทธิ์ไม่สำเร็จต้องไม่บล็อกการอ่าน sensor อื่น
-  รักษา deadline เดิมของ worker และนัด retry ตามผลสำเร็จของแต่ละคำขอ
+- `src/sensors/worker.cpp` takes a complete snapshot, closes the settings guard
+  and waits for the previous transaction to end before it changes the leases. GPIO must never be changed from
+  the Web or from an ISR.
+- A policy that is tested Sans-I/O computes the set of GPIO that CNT0 and CNT1 need
+  from the enabled rows in that snapshot. It checks the whole number before converting it to a pin.
+  It does not decide from label, row order, average or equation.
+- `src/sensors/pulse.cpp` holds the mux, the counters, the ISR and the set of sources that the worker accepted.
+  The board adapter manages pin leases, checks the HAL and controls interrupt registration.
+  A GPIO that is really used must pass the board pin rules and the shared reservation with UART/ADC.
+- When a new configuration is loaded, stop using the removed pins before asking for other pins.
+  Release the pins that must go to the ADC before the ADC sync, and then ask for the pins that the ADC has just
+  released. During initialization, start a pin when its turn really comes and check the rows that already
+  started. In Ready, bind new pins as soon as the config is accepted, without waiting for the next sample
+  cycle.
+- Never count as ready until the lease and the setup are fully checked. Never send zero in place of a missing
+  pin. A failed lease request must not block the reading of other sensors.
+  Keep the old deadline of the worker and schedule the retry by the success of each request.
 
-### กติกาเมื่อ config ซ้ำหรือเปลี่ยน
+### Rules for repeated or changed config
 
-| สถานการณ์ | กติกาที่ใช้และเหตุผล |
+| Situation | Rule used and reason |
 |---|---|
-| ช่องและขาเดียวกันหลายแถว | ลงทะเบียนครั้งเดียว คง callback จนไม่มีผู้ใช้ |
-| ช่องเดียวหลายขา | รวม edge ของทุกขา ไม่ขึ้นกับแถวที่ร้องขออ่าน |
-| ขาเดียวอยู่ใน CNT0 และ CNT1 | ปฏิเสธการตั้งค่าที่ขัดกัน เพราะ HAL มี callback ช่องเดียวต่อขา ไม่ยกให้ผู้ที่ลงทะเบียนทีหลังโดยเงียบ |
-| เปลี่ยนเฉพาะชื่อ หน่วย หรือสมการ | ไม่เปลี่ยน ISR หรือล้าง raw ที่ค้าง การเก็บยอดในแถวเป็นหน้าที่ของ core ตามกฎเดิม |
-| เปลี่ยนชุดขาที่นับรวม หรือปิดช่อง | ล้าง raw เฉพาะช่องที่เปลี่ยนหลังหยุด callback เก่า ป้องกันนำ pulse คนละชุดมารวมกัน หากเปลี่ยนเพียงบางขาอาจเสียยอดค้างของขาที่คงไว้ด้วย เพราะ counter แยกที่มารายขาไม่ได้ |
-| ปลุกหรือสร้าง worker ใหม่โดยชุดขาคงเดิม | ไม่ถอดและไม่ล้างเพียงเพราะ lifecycle เปลี่ยน ทวนว่า tag ยังอยู่ รักษา RTC และตำแหน่งของตัวนับ ไม่มีการรับประกันว่า CPU นับ edge ระหว่าง light sleep ได้ |
-| แปลง raw เป็นค่า | ชนิดอื่นนอกจากฝนได้ pulse ต่อวินาทีตามเวลาจริงตั้งแต่การอ่านครั้งก่อน เวลาเริ่มใหม่เมื่อผูกขาครบ เมื่อ worker เริ่ม และเมื่อตื่นจากการพัก pulse ก่อนเวลานั้นไม่นับในอัตรา แต่ฝนยังได้ครบและนับครั้งเดียว ช่วงที่สั้นกว่า 1 วินาทียังไม่ถึงกำหนดอ่าน |
-| เริ่มต้นหลัง deep sleep | ครั้งแรกที่รับ config ไม่ล้างตัวนับ RTC จากการเทียบกับ state RAM ว่าง ข้อมูล RTC เดิมไม่มีตัวระบุขา จึงยังยืนยันที่มาของยอดก่อน reboot ไม่ได้เมื่อ config เปลี่ยน |
+| Several rows with the same channel and pin | Register once, keep the callback until there is no user |
+| Several pins in one channel | Add up the edges of all pins, independent of the row that asks to read |
+| One pin in both CNT0 and CNT1 | Reject the conflicting setting, because the HAL has one callback slot per pin. It is not silently given to the one that registers later |
+| Only the name, unit or equation changes | Do not change the ISR or clear the pending raw count. Keeping the total in the row is the job of core, by the old rule |
+| The set of pins that are counted together changes, or the channel is closed | Clear raw of the changed channel only, after the old callback is stopped, so that pulses of different sets are not mixed. If only some pins change, the pending total of the kept pins may be lost too, because the counter cannot separate the source per pin |
+| Wake or create a new worker with the same set of pins | Do not detach and do not clear only because the lifecycle changed. Check again that the tag is still there, keep the RTC and the counter position. There is no guarantee that the CPU counts edges during light sleep |
+| Converting raw to a value | Types other than rain give pulses per second over the real time since the previous read. The time starts again when the pins are fully bound, when the worker starts, and on wake from rest. Pulses before that time are not counted in the rate, but rain still gets all of them and counts them once. A period shorter than 1 second is not yet due for reading |
+| Start after deep sleep | The first time a config is received, do not clear the RTC counter because of a comparison with empty RAM state. The old RTC data has no pin identifier, so the origin of a total from before reboot cannot be confirmed when the config has changed |
 
-### การหยุด callback และการลงผล
+### Stopping callbacks and posting results
 
-Arduino-ESP32 3.1.3 และ 3.3.13 ใช้ callback ตารางเดียวต่อขา
-`attachInterrupt` และ `detachInterrupt` ไม่มีผลสำเร็จส่งกลับ
-ใน [ESP-IDF 5.3.2](https://github.com/espressif/esp-idf/blob/v5.3.2/components/esp_driver_gpio/src/gpio.c)
-และ [5.5.2](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_driver_gpio/src/gpio.c)
-ISR อ่านตารางโดยไม่ถือ spinlock ของการเพิ่มและลบ handler ตลอด callback
+Arduino-ESP32 3.1.3 and 3.3.13 use one callback table per pin.
+`attachInterrupt` and `detachInterrupt` return no success result.
+In [ESP-IDF 5.3.2](https://github.com/espressif/esp-idf/blob/v5.3.2/components/esp_driver_gpio/src/gpio.c)
+and [5.5.2](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_driver_gpio/src/gpio.c),
+the ISR reads the table without holding the spinlock of handler add and remove for the whole callback.
 [GPIO HAL](https://github.com/espressif/esp-idf/blob/v5.5.2/components/hal/gpio_hal.c)
-ปิดและล้างสถานะ interrupt เฉพาะขานั้น แต่ callback บนอีก core อาจเริ่มไปแล้ว
+disables and clears the interrupt status of that pin only, but a callback on the other core may have already
+started.
 
-ให้ adapter ใช้ผลตอบกลับของ IDF สำหรับการเพิ่มและถอด handler ที่ตนเป็นเจ้าของ
-ปิด interrupt ก่อนและรอให้ callback ที่กำลังทำงานบน core อื่นเสร็จ
-ผ่าน [IPC ของ ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-reference/system/ipc.html)
-เมื่อจำเป็นในทางเปลี่ยน binding เท่านั้น ไม่ถือ data lock หรือ settings guard ระหว่างรอ
-ไม่ถอด service ร่วมของ radio หรือ encoder
-ถ้าหยุดไม่สำเร็จ ให้เก็บสิทธิ์เดิมเพื่อจัดการต่อโดยไม่ประกาศ binding ใหม่
-และไม่ถอน handler ของอุปกรณ์อื่น
+The adapter uses the return results of IDF for adding and removing the handlers that it owns.
+It disables the interrupt first and waits for a callback that is running on another core to finish,
+through [ESP-IDF IPC](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-reference/system/ipc.html),
+only when needed on the path that changes a binding. It does not hold a data lock or the settings guard while
+waiting. It does not remove the shared service of the radio or the encoder.
+If the stop fails, keep the old lease to handle it further, do not announce a new binding,
+and do not remove the handler of another device.
 
-คง ISR ไว้สำหรับเพิ่มตัวนับภายใต้ mux เท่านั้น
-การอ่านแล้วล้างต้องไม่กิน pulse ที่เข้าระหว่างลงผล
-เมื่อ ticket ถูกปฏิเสธห้ามทำยอดหาย ไม่เขียนทับค่าที่ ISR เพิ่มระหว่างนั้น
-การฝากยอดในแถว การเก็บยอดฝน และการอ่านประวัติ WX มีเจ้าของแยกกัน
+Keep the ISR only for adding to the counter under the mux.
+Read-and-clear must not eat a pulse that arrives while the result is being posted.
+When a ticket is rejected, the total must not be lost, and a value that the ISR added in between must not be
+overwritten. Depositing the total in the row, keeping the rain total and reading the WX history have separate
+owners.
 
-## แหล่งข้อมูลอื่น
+## Other data sources
 
-- อุณหภูมิของชิปอ่านผ่าน `src/board/tsens.cpp` ที่เดียว ซึ่งถือ handle และ mutex ให้ sensor, Web และ telemetry
-  ค่าที่ไม่ finite หรืออ่านไม่สำเร็จไม่ถูกใช้
-- SAT/HDOP มาจาก snapshot ของ GNSS task ผ่าน `captureFixQuality()`
-- แรงดันแบตเตอรี่มาจาก `measureBattery()` ของบอร์ด
-- LOGIC ใช้แถวแรกที่เปิด และไม่อ่านขาที่ใช้ควบคุมอุปกรณ์อื่น
-- DS1820 ยังไม่มี driver คงเลข port ไว้เพื่อให้ไฟล์ settings เดิมใช้ได้
+- The chip temperature is read through `src/board/tsens.cpp` in one place, which holds the handle and mutex
+  for sensor, Web and telemetry. A value that is not finite or failed to read is not used.
+- SAT/HDOP come from the snapshot of the GNSS task through `captureFixQuality()`
+- The battery voltage comes from `measureBattery()` of the board
+- LOGIC uses the first enabled row, and does not read a pin that is used to control another device
+- DS1820 has no driver yet. The port number is kept so that old settings files still work
 
-ยังไม่ได้วัด edge, latency และการนับหลังตื่นบนวงจรจริง
+Edges, latency and counting after wake are not yet measured on a real circuit.

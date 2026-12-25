@@ -6,7 +6,9 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ulimit -c 0
-python3 -I needs.py ../../docs/firmware/architecture.md ../../src/main.cpp
+for document in architecture architecture_TH; do
+    python3 -I needs.py "../../docs/firmware/$document.md" ../../src/main.cpp
+done
 python3 -I extract.py "$tmp/production.h"
 for encoder in 0 1; do
     "${CXX:-c++}" -std=gnu++17 -O1 -g -Wall -Wextra -Werror -DFW_HAS_ENCODER="$encoder" \

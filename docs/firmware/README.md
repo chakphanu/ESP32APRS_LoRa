@@ -1,16 +1,18 @@
-# เอกสารสำหรับผู้พัฒนาเฟิร์มแวร์
+# Documents for firmware developers
 
-เริ่มที่[โครงสร้างเฟิร์มแวร์](architecture.md) คู่มือผู้ใช้อยู่ในโฟลเดอร์ [docs](..)
+[ภาษาไทย](README_TH.md)
 
-| เอกสาร | เนื้อหา |
+Start with [Firmware structure](architecture.md). The user manuals are in the folder [docs](..).
+
+| Document | Content |
 |---|---|
-| [architecture.md](architecture.md) | ภาพรวม, task, เจ้าของข้อมูล, FSM, วิทยุ และกติกาหน้าเว็บ |
-| [product-line.md](product-line.md) | การเลือก board, feature และ driver ต่อ product |
-| [extending.md](extending.md) | ขั้นตอนเพิ่ม board, product, sensor และ network provider |
-| [bus-sensor.md](bus-sensor.md) | เจ้าของ I2C, UART และขอบเขตของ sensor |
-| [local-sensors.md](local-sensors.md) | ตัวนับ pulse, ขาดิจิทัล และแหล่งข้อมูลในเครื่อง |
-| [weather.md](weather.md) | ขอบเขตไฟล์และกฎของ weather |
-| [weather-data-flow.md](weather-data-flow.md) | ข้อมูลจาก sensor และ GNSS ไปยัง APRS, MQTT และ log |
-| [log.md](log.md) | log ใน RAM และการเขียนลง flash |
-| [radio-standby.md](radio-standby.md) | วิทยุเมื่อพักและตื่น |
-| [signed-at.md](signed-at.md) | รูปแบบและข้อจำกัดของคำสั่ง AT ที่ลงลายเซ็น |
+| [architecture.md](architecture.md) | Overview, tasks, data owners, FSM, radios and web page rules |
+| [product-line.md](product-line.md) | Selecting board, features and drivers per product |
+| [extending.md](extending.md) | Steps to add a board, product, sensor and network provider |
+| [bus-sensor.md](bus-sensor.md) | I2C and UART owners, and the limits of sensors |
+| [local-sensors.md](local-sensors.md) | Pulse counters, digital pins and local data sources |
+| [weather.md](weather.md) | File boundaries and rules of weather |
+| [weather-data-flow.md](weather-data-flow.md) | Data from sensors and GNSS to APRS, MQTT and log |
+| [log.md](log.md) | Log in RAM and writing to flash |
+| [radio-standby.md](radio-standby.md) | The radio during sleep and wake |
+| [signed-at.md](signed-at.md) | Format and limits of signed AT commands |

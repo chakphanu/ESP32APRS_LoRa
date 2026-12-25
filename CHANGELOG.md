@@ -103,8 +103,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
   an environment say what goes into a firmware. Each board has a profile in `include/board/profiles`.
 - More than 130 test suites that run on a computer, without a board.
 - The README explains how to build and upload the firmware. New guides describe the
-  [architecture](docs/firmware/architecture.md) and how to [add a board, sensor or product](docs/firmware/extending.md)
-  (both in Thai).
+  [architecture](docs/firmware/architecture.md) and how to [add a board, sensor or product](docs/firmware/extending.md).
+- All documents in `docs` are in English and in Thai (`_TH`). `atCommand_EN.md` is now `atCommand.md`.
 
 ### Changed
 

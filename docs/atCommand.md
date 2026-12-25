@@ -1,5 +1,7 @@
 # AT Command Reference - ESP32 APRS LoRa
 
+[ภาษาไทย](atCommand_TH.md)
+
 AT Command Reference Guide for ESP32 APRS LoRa Firmware
 
 ---

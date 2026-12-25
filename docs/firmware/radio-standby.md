@@ -1,19 +1,23 @@
-# สิทธิ์ของวิทยุเมื่อพักและตื่นบน T-Beam 1W
+# Radio permission to rest and wake on the T-Beam 1W
 
-## วงจรของ T-Beam 1W
+[ภาษาไทย](radio-standby_TH.md)
 
-GPIO40 active high เปิดไฟของวิทยุ คิวส่งที่ว่างไม่ได้ยืนยันว่าไม่มี SPI หรือ interrupt รออยู่
-การพักจึงต้องขอสิทธิ์จาก library วิทยุก่อนเสมอ deep sleep ของ Mode C ใช้กติกาเดียวกัน
+## The T-Beam 1W circuit
 
-[แผนผัง V1.0 หน้า 3 และ 4](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/schematic/T-Beam_1W_V1.0.pdf)
-ผูก GPIO40 กับ LDO_EN ของโมดูลและทางเปิดไฟจากแบตเตอรี่
-GPIO21 ควบคุม LNA และ GPIO1 เป็น DIO1 ของ SX1262
-LoRa_IN มี VBUS อีกทางผ่าน D15 จึงต้องแยกการตรวจระดับขากับการวัดแรงดันของวงจร
-[คู่มือบอร์ด](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t_beam_1w_sx1262/t_beam_1w_sx1262.md)
-กำหนดการสลับทางรับส่งและแนะนำเวลาเตรียม PA มากกว่า 800 µs
-การพักไม่เปลี่ยนกำลังส่ง รูปคลื่น หรือค่า ramp ของ modem
+GPIO40, active high, turns on the power of the radio. An empty transmit queue does not prove that no SPI
+transfer or interrupt is pending. So a rest must always ask the radio library for permission first. The deep
+sleep of Mode C uses the same rules.
 
-## สัญญาการทำงาน
+[Schematic V1.0 pages 3 and 4](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/schematic/T-Beam_1W_V1.0.pdf)
+ties GPIO40 to the LDO_EN of the module and to the path that switches on the power from the battery.
+GPIO21 controls the LNA, and GPIO1 is DIO1 of the SX1262.
+LoRa_IN has another VBUS path through D15, so checking the pin level must be kept apart from measuring the
+voltage of the circuit.
+The [board manual](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t_beam_1w_sx1262/t_beam_1w_sx1262.md)
+defines the receive and transmit path switching and recommends a PA preparation time of more than 800 us.
+A rest does not change the transmit power, the waveform or the ramp value of the modem.
+
+## Operating contract
 
 ```mermaid
 sequenceDiagram
@@ -35,92 +39,113 @@ sequenceDiagram
     end
 ```
 
-- Power FSM ถือสถานะของเครื่องเพียงแห่งเดียวและเป็นผู้ถาม library วิทยุเป็นผู้ตอบภายใต้ lock ของตัวเอง
-  `APRS_rest(level)` ถามและพักในครั้งเดียว ไม่รอ lock หรือเฟรม พักทุกวิทยุหรือไม่พักเลย
-  ไม่มี task, mutex หรือคิวใหม่สำหรับการพัก
+- The Power FSM is the only place that holds the state of the device, and it is the one that asks. The radio
+  library answers under its own lock. `APRS_rest(level)` asks and rests in one step. It does not wait for a lock
+  or a frame. It rests all radios or none. There is no new task, mutex or queue for the rest.
 
-  | ระดับ | ชิป | ใช้เมื่อ |
+  | level | chip | used when |
   |---|---|---|
-  | `Hold` | ทำงานต่อ แต่ไม่มีใครสั่ง | หยุด CPU ใน light sleep |
-  | `Asleep` | หยุดรับ ปิด PA พักสวิตช์ แล้วหลับ | ตัดไฟหรือ deep sleep |
+  | `Hold` | keeps working, but nobody commands it | the CPU stops in light sleep |
+  | `Asleep` | stops receiving, turns off the PA, rests the switch, then sleeps | the power is cut, or deep sleep |
 
-- คำตอบ `OnAir`, `Receiving` หรือ `Busy` ไม่ใช่ความผิดพลาด Power FSM เลื่อนการพักด้วย
-  `Reason::RadioBusy` แล้วถามใหม่ใน 1 วินาที `AT+POWERFSM?` แสดงเหตุผลนี้
-- `RestClaim` ถือสิทธิ์ตัดไฟ `tryPowerOff()` ปฏิเสธเมื่อไม่มีสิทธิ์ระดับ `Asleep`
-  เมื่อออกก่อนตัดไฟ destructor ให้วิทยุทำงานต่อ เมื่อตัดไฟแล้ว `commit()` ยกหน้าที่นั้นให้ `APRS_resume()`
-  ซึ่งเรียกหลังไฟนิ่ง 100 ms หากคืนไฟไม่ได้ห้าครั้ง วิทยุทำงานต่อโดยไม่รอ
-- ระหว่างพัก taskAPRS เก็บ packet ไว้ในคิวและยังส่งทาง Internet ถามคิวซ้ำหลังได้สิทธิ์
-  อายุเฟรม 60 วินาที ประวัติ digi และการหน่วงส่งคงเดิม
-- เฟรมที่รอวิทยุซึ่งตั้งค่าไม่สำเร็จ เลื่อนการพักเฉพาะเมื่อจะลองใหม่ภายใน 1 วินาที `Hold` เก็บเฟรมไว้
-  `Asleep` ทิ้งและรายงาน วิทยุที่เสียจึงไม่ทำให้แบตเตอรี่หมด
-- Mode A ไม่แตะวิทยุที่ใช้งานอยู่ `APRS_radioInUse()` ตอบว่ามีวิทยุที่เปิดไว้หรือ driver ที่ยังไม่ปิด
-  วิทยุนั้นคงไฟและทำงานต่อเต็มรูปแบบ ทั้งรับ ส่ง ตรวจชิปและตั้งค่าใหม่ เฟรมที่รับหรือส่งจะปลุกระบบ
-  ไฟไม่ดับจึงเริ่ม TX ได้โดยไม่รอการปลุก การคง RX ใช้พลังงานขณะพักเพิ่ม ยังไม่ได้วัดกระแสจริง
-- ถ้าไม่มีวิทยุที่ใช้งาน ให้ขอ `RadioRest::Asleep` ก่อนตัดไฟ และเรียก `APRS_resume()` หลังไฟนิ่ง
-  วิทยุที่ถูกเปิดระหว่างนั้นปลุกระบบทันที เพื่อไม่ให้ setup ทำงานกับชิปที่ไม่มีไฟ
-- `include/board/radio_supply.h` บอกว่าการพักตัดไฟวิทยุทางใด T-Beam 1W ใช้ GPIO40
+- The answer `OnAir`, `Receiving` or `Busy` is not an error. The Power FSM defers the rest with
+  `Reason::RadioBusy` and asks again in 1 second. `AT+POWERFSM?` shows this reason.
+- `RestClaim` holds the permission to cut the power. `tryPowerOff()` refuses when there is no claim of level
+  `Asleep`. If the code leaves before the power is cut, the destructor lets the radios work again. Once the power
+  is cut, `commit()` passes that duty to `APRS_resume()`, which is called after the power has been stable for
+  100 ms. If the power cannot be restored in five tries, the radios go on without waiting.
+- During a rest, taskAPRS keeps packets in the queue and still sends through the Internet. It checks the queue
+  again after it gets the permission. The frame age of 60 seconds, the digi history and the transmit delay stay
+  as before.
+- A frame that waits for a radio whose setup failed defers the rest only if the retry comes within 1 second.
+  `Hold` keeps the frame. `Asleep` drops it and reports it. So a broken radio does not drain the battery.
+- Mode A does not touch a radio that is in use. `APRS_radioInUse()` answers whether there is a radio that is
+  turned on, or a driver that is not yet closed. That radio keeps its power and keeps working fully: receive,
+  transmit, chip checks and reconfiguration. A received or transmitted frame wakes the system. The power does not
+  go off, so TX can start without waiting for a wake. Keeping RX on uses more energy during the rest. The real
+  current has not been measured.
+- If no radio is in use, request `RadioRest::Asleep` before cutting the power, and call `APRS_resume()` after
+  the power is stable. A radio that is turned on during that time wakes the system at once, so that setup does
+  not run on a chip without power.
+- `include/board/radio_supply.h` tells by which path a rest cuts the power of the radio. The T-Beam 1W uses
+  GPIO40. The
   [T-Beam V1.2](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/schematic/LilyGo_TBeam_V1.2-lastest.pdf)
-  ใช้ ALDO2 (`LORA_VCC`) ส่วน
+  uses ALDO2 (`LORA_VCC`), and the
   [T-Beam S3 Supreme](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/schematic/T-Beam-S3-Supreme/T-Beam-S3-Core.pdf)
-  ใช้ ALDO3 วิทยุของ T-Beam BPF ไม่ได้ใช้ไฟจาก PMU แต่เปิดด้วย GPIO16 ซึ่งการพักไม่แตะ
-  บอร์ดอื่นยังไม่ทราบ จึงตัดไฟตามเดิมโดยไม่ถามวิทยุใน Mode A
-- `rails` ใน profile ของบอร์ด (`include/board/profiles/`) บอกว่ารางไฟของ AXP2101 แต่ละรางจ่ายให้อะไรในแต่ละบอร์ด
-  `setupPower()` และการพักใช้ตารางเดียวกัน โค้ดการพักบอกเฉพาะหน้าที่ที่ต้องคงไฟ
-  Mode A คง GNSS และวิทยุที่ใช้งาน Mode B คงเฉพาะวิทยุที่ใช้งาน ส่วน Mode C ตัดทุกราง
-  ALDO3 ของ BPF จ่ายให้ขาต่อภายนอก จึงคงไว้ใน Mode A และ B ด้วยตามที่เคยเป็น
-  ก่อนเปิดราง โค้ดอ่านแรงดันที่ตั้งไว้ใน PMU ถ้าไม่ใช่ 3300 mV จะตั้งและอ่านซ้ำ ถ้ายังไม่ตรงจะไม่เปิด
-- Mode B หยุด CPU จึงถามวิทยุทุกครั้ง วิทยุที่ใช้งานได้ `RadioRest::Hold` และคงไฟ
-  วิทยุที่ไม่ใช้งานและทราบแหล่งไฟได้ `RadioRest::Asleep` ก่อนตัดไฟ
-  วิทยุที่ไม่เคยเสียไฟทำงานต่อทันทีหลังตื่น ไม่รอรางไฟอื่น ส่วนบอร์ดที่ยังไม่ทราบแหล่งไฟรอจนคืนไฟแล้ว
-- Mode B ไม่หลับขณะมี USB host ต่ออยู่กับพอร์ต USB ของชิปเอง (USB Serial/JTAG ของ S3, C3 และ C6)
-  คือบอร์ดที่หัวต่อ USB เป็นพอร์ตของชิป ไม่ว่า console จะอยู่บนพอร์ตนั้นหรือบน UART0
-  เพราะ light sleep ของ ESP-IDF ปิด USB pad โดยไม่ disconnect host จึงอาจเสียพอร์ตจนกว่าจะเสียบสายใหม่
-  Power FSM เลื่อนด้วย `Reason::UsbHost` ถามก่อนพัก sensor และถามอีกครั้งในการตรวจครั้งสุดท้ายก่อนหยุดงาน
-  แล้วถามใหม่ใน 1 วินาที เมื่อถอดสาย การตรวจรอบถัดไปจึงหลับตามปกติ `AT+POWERFSM?` แสดงเหตุผลนี้
-  Mode A และ C ไม่เปลี่ยน ชิปที่ไม่มีพอร์ตนี้ เช่น ESP32 ไม่ถาม
-- `usbHostConnected()` ใน `include/board/sleep_wake.h` เรียก `usb_serial_jtag_is_connected()` ของ ESP-IDF
-  ซึ่งตอบจาก SOF ของ host ที่ tick hook ตรวจ hook ลงทะเบียนตอนเริ่มระบบ ไม่ต้องติดตั้ง driver
-  หรือเปิด monitor ที่ชาร์จ แบตเตอรี่ และคอมพิวเตอร์ที่ suspend พอร์ตไม่ส่ง SOF จึงหลับได้ตามเดิม
-  บอร์ดที่ไม่ได้ต่อ pad นี้ หรือ build ที่ยก PHY ให้ USB OTG ก็ไม่เห็น SOF เช่นกัน (CONFIRMED จาก source)
-  C6 ยังไม่มี `SOC_USB_SERIAL_JTAG_SUPPORT_LIGHT_SLEEP` ใน ESP-IDF 5.5 จึงต้องปฏิเสธเหมือนกัน
-  หลัง light sleep คำตอบเป็น "ไม่มี" จนกว่า host จะส่ง SOF อีกครั้ง การคืนระบบเลื่อนการตรวจไป
-  StandBy Delay (ค่าเริ่มต้น 60 วินาที) จึงมีเวลาให้ host enumerate ยกเว้นเมื่อตั้งเป็น 0
-  ถ้าเสียบคอมพิวเตอร์ระหว่างหลับ host อาจเลิก enumerate ก่อนเครื่องตื่น แล้วต้องเสียบใหม่ขณะเครื่องตื่น
-  บน T-Beam S3 1W ไม่หลับขณะต่อคอมพิวเตอร์ และหลับตามปกติเมื่อไม่มี host (MEASURED)
-  ส่วนการถอดและเสียบสายจริงยัง REQUIRES HARDWARE MEASUREMENT
-- เฟรมที่รับได้ปลุก Mode B ทุกบอร์ด `APRS_wakePins()` บอกขาที่ขึ้น HIGH เมื่อรับเฟรมเสร็จ
-  คือ DIO0 ของ SX127x และ DIO1 ของ SX126x, SX128x และ FIFO mode เฉพาะวิทยุที่กำลังรับ
-  และไม่ใช่ G3RUH เพราะ sync word มีเพียงหนึ่งไบต์ สัญญาณรบกวนจึงทำให้ขานี้ขึ้นบ่อย (INFERRED ยังไม่ได้วัด)
-  เครื่องที่ใช้ G3RUH จึงหลับใน Mode B จนครบเวลาหรือกดปุ่ม
-  ใช้ `gpio_wakeup_enable()` แบบ level เหมือนกันทุกชิป เพราะ EXT0 ใช้ได้ขาเดียวและไม่มีบน C3
-  ส่วน `esp_deep_sleep_enable_gpio_wakeup()` ใช้ได้เฉพาะ deep sleep
-- ขาที่ค้าง HIGH หรือสัญญาณรบกวนต้องไม่ทำให้เครื่องตื่นตลอด `src/app/false_wakes.h` ยอมให้ปลุก
-  โดยไม่มี packet สองครั้งติดกัน จากนั้นให้หลับเต็มเวลาครั้งเว้นครั้งจนกว่าจะรับ packet ได้
-- PMU ดึงขา IRQ ลง LOW ตั้งแต่เหตุการณ์แรกจนกว่าจะล้างสถานะ จึงล้างก่อนหลับทุกครั้ง
-  และไม่ใช้ขานี้ปลุกถ้ายัง LOW อยู่
-- ESP-IDF ปล่อยทุกขาของ C3 และ C6 ลอยใน light sleep (`CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND`)
-  `APRS_rest()` จึงให้ NSS, RESET และขาสวิตช์สายอากาศคงระดับเดิม ยังไม่ได้วัดบนบอร์ด C3 หรือ C6
-- Mode C และปุ่มปิดเครื่องพักวิทยุด้วย `Asleep` ก่อนตัดไฟ `systemRestart()` และแบตเตอรี่ต่ำของ BUOY
-  เลื่อนไม่ได้ จึงรอเฟรมไม่เกิน 10 วินาทีด้วย `restRadios()` แล้วทำต่อ
-  BUOY ที่มีจอจะดับจอก่อนตัดไฟ และไม่เปิดอีกใน deep sleep
-- การปลุกด้วย level เปลี่ยนชนิด interrupt ของขาวิทยุ ถ้าปล่อยไว้ ISR จะทำงานไม่หยุด `RadioWake` จึงปิด
-  interrupt ก่อนหลับ แล้วคืนแบบ rising edge หลัง esp_light_sleep_start คืนค่า รวมทางพลาดและ timer
-  ดู [การปลุกด้วย GPIO ของ ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/api-reference/system/sleep_modes.html#gpio-wakeup-light-sleep-only)
-  `APRS_resume()` อ่านระดับขาแทน interrupt ที่หายไป จึงอ่านเฟรมที่ปลุกเครื่องก่อนตั้งค่าใหม่
-- งานวิทยุจัดการสิทธิ์ส่งจากสถานะของอุปกรณ์วิทยุและการคืนไฟที่เกี่ยวข้อง
-  พัดลมใช้ FSM แยกใน sensor worker ตัดสินจาก NTC และการสั่ง PWM
-  สถานะ ready เป็นข้อมูลสำหรับตรวจการทำงานของพัดลมเท่านั้น
-  PA และ TX ไม่อ่านสถานะ อุณหภูมิหรือ duty ของพัดลมเพื่ออนุญาตส่ง
-  การพักและปลุกของระบบส่งมอบสิทธิ์ให้แต่ละ domain ทำงานแยกกัน
+  uses ALDO3. The radio of the T-Beam BPF is not powered by the PMU. It is turned on with GPIO16, which a rest
+  does not touch. For the other boards this is still unknown, so Mode A cuts the power as before, without asking
+  the radio.
+- `rails` in the board profile (`include/board/profiles/`) tells what each AXP2101 power rail feeds on each
+  board. `setupPower()` and the rest use the same table. The rest code only says which duties must stay powered.
+  Mode A keeps the GNSS and the radios in use, Mode B keeps only the radios in use, and Mode C cuts every rail.
+  ALDO3 of the BPF feeds an external connector, so it also stays on in Mode A and B, as it was before.
+  Before it turns on a rail, the code reads the voltage that is set in the PMU. If it is not 3300 mV, the code
+  sets it and reads it again. If it is still not right, the rail is not turned on.
+- Mode B stops the CPU, so it asks the radio every time. A radio in use gets `RadioRest::Hold` and keeps its
+  power. A radio that is not in use and has a known power source gets `RadioRest::Asleep` before the power is
+  cut. A radio that never lost power works at once after a wake and does not wait for the other rails. Boards
+  whose power source is still unknown wait until the power is restored.
+- Mode B does not sleep while a USB host is connected to the own USB port of the chip (the USB Serial/JTAG of
+  the S3, C3 and C6). That is a board whose USB connector is a port of the chip, whether the console is on that
+  port or on UART0. The reason is that the light sleep of ESP-IDF turns off the USB pad without a disconnect from
+  the host, so the port can be lost until the cable is plugged in again. The Power FSM defers with
+  `Reason::UsbHost`. It asks before it rests the sensors, asks again in the last check before it stops work, and
+  asks again in 1 second. When the cable is removed, the next check sleeps as usual. `AT+POWERFSM?` shows this
+  reason. Mode A and C do not change. Chips without this port, such as the ESP32, do not ask.
+- `usbHostConnected()` in `include/board/sleep_wake.h` calls `usb_serial_jtag_is_connected()` of ESP-IDF, which
+  answers from the SOF of the host that a tick hook checks. The hook is registered at system start. No driver has
+  to be installed and no monitor has to be open. A charger, a battery and a computer that suspends the port send
+  no SOF, so the device can sleep as before. A board that does not have this pad connected, or a build that gives
+  the PHY to USB OTG, sees no SOF either (CONFIRMED from source). The C6 does not yet have
+  `SOC_USB_SERIAL_JTAG_SUPPORT_LIGHT_SLEEP` in ESP-IDF 5.5, so it must refuse in the same way. After a light
+  sleep the answer is "not connected" until the host sends SOF again. The resume of the system postpones the check
+  by StandBy Delay (default 60 seconds), so the host has time to enumerate, except when it is set to 0. If a
+  computer is plugged in during a sleep, the host may give up the enumeration before the device wakes. Then the
+  cable has to be plugged in again while the device is awake. On a T-Beam S3 1W, it does not sleep while a
+  computer is connected, and sleeps as usual when there is no host (MEASURED). Real unplugging and plugging of
+  the cable is still REQUIRES HARDWARE MEASUREMENT.
+- A received frame wakes Mode B on every board. `APRS_wakePins()` tells the pins that go HIGH when a frame has
+  been received: DIO0 of the SX127x, and DIO1 of the SX126x, SX128x and FIFO mode. It lists only radios that are
+  receiving and are not G3RUH, because the sync word of that mode is only one byte, so noise makes this pin go high
+  often (INFERRED, not yet measured). A device that uses G3RUH therefore sleeps in Mode B until the time is up
+  or a button is pressed. `gpio_wakeup_enable()` in level mode is used the same way on every chip, because EXT0
+  can use only one pin and does not exist on the C3, and `esp_deep_sleep_enable_gpio_wakeup()` works only for
+  deep sleep.
+- A pin that stays HIGH, or noise, must not keep the device awake all the time. `src/app/false_wakes.h` allows
+  two wakes in a row without a packet. After that, every other sleep takes its full time, until a packet can be
+  received.
+- The PMU pulls its IRQ pin LOW from the first event until the status is cleared. So the status is cleared before
+  every sleep, and this pin is not used to wake if it is still LOW.
+- ESP-IDF lets every pin of the C3 and C6 float in light sleep (`CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND`).
+  So `APRS_rest()` keeps the level of NSS, RESET and the antenna switch pins. This has not been measured on a C3
+  or C6 board.
+- Mode C and the power-off button rest the radio with `Asleep` before cutting the power. `systemRestart()` and
+  the low battery case of BUOY cannot be deferred, so they wait at most 10 seconds for a frame with
+  `restRadios()` and then go on. A BUOY with a display turns the display off before cutting the power, and does
+  not turn it on again in deep sleep.
+- A wake on level changes the interrupt type of the radio pin. If it is left like that, the ISR runs without
+  stopping. So `RadioWake` disables the interrupt before the sleep, and restores it as rising edge after
+  esp_light_sleep_start returns, including the failure path and the timer. See
+  [GPIO wake-up of ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/api-reference/system/sleep_modes.html#gpio-wakeup-light-sleep-only).
+  `APRS_resume()` reads the pin level in place of the lost interrupt, so it reads the frame that woke the device
+  before it reconfigures.
+- The radio work manages the transmit permission from the state of the radio device and the related power
+  restore. The fan uses a separate FSM in the sensor worker, which decides from the NTC and commands the PWM.
+  The ready state is only information for checking that the fan works. The PA and TX do not read the state,
+  temperature or duty of the fan to permit a transmission. The rest and wake of the system hand the permission to
+  each domain, which works on its own.
 
-## Code และการทดสอบ
+## Code and tests
 
-กฎจัดลำดับ RX, TX, timeout และ reconfigure อยู่ใน `RadioMachine` แบบ Sans-I/O
-ดู[กฎของวิทยุ](architecture.md#วิทยุ-rf1-และ-rf2) `txSoon()` ในไฟล์เดียวกันตอบว่ามีเฟรม
-บนอากาศหรือกำลังจะส่ง ชุดทดสอบ `radio_poll`, `radio_pa`, `power_lifecycle` และ `restart` ครอบคลุมการพัก
+The rules that order RX, TX, timeout and reconfigure are in `RadioMachine`, which is Sans-I/O.
+See the [radio rules](architecture.md#radios-rf1-and-rf2). `txSoon()` in the same file answers whether a frame is
+on the air or about to be sent. The test suites `radio_poll`, `radio_pa`, `power_lifecycle` and `restart` cover
+resting the radio.
 
-## สิ่งที่ยังไม่ได้วัดบนบอร์ด
+## Not yet measured on a board
 
-- มีช่วงสั้นระหว่างการตรวจคิวครั้งสุดท้ายกับเวลาที่ SDK หยุดอีกคอร์ เฟรมที่เข้าคิวในช่วงนั้นอาจรอจนตื่น (INFERRED)
-- ระดับจริงของ DIO1, RESET, BUSY, SPI CS, LNA และไฟเลี้ยง เมื่อใช้ USB และแบตเตอรี่แยกกัน
-- เฟรมแรกหลังตื่นและเวลาที่ใช้จริงก่อนส่งได้ ผลจาก HAL จำลองไม่ยืนยันคุณสมบัติทางไฟฟ้า
+- There is a short gap between the last queue check and the time when the SDK stops the other core. A frame that
+  enters the queue in that gap may wait until the wake (INFERRED).
+- The real levels of DIO1, RESET, BUSY, SPI CS, LNA and the supply, on USB and on battery separately.
+- The first frame after a wake and the real time needed before it can be sent. Results from a mock HAL do not
+  confirm the electrical properties.

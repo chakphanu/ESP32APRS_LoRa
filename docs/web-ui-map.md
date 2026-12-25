@@ -1,5 +1,7 @@
 # Where the settings of the old web pages are
 
+[ภาษาไทย](web-ui-map_TH.md)
+
 The new pages keep the tabs, the sections, the order and the labels of the old ones. This
 table has every field of the old pages once. *Now* is empty where the label is still the
 same. *Setting* is the name in the settings API (`/api/v1/settings/<group>`); a group with

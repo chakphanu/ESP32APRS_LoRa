@@ -1,35 +1,37 @@
-# สถาปัตยกรรม bus และ sensor
+# Bus and sensor architecture
 
-เอกสารนี้ระบุการออกแบบและเหตุผล
+[ภาษาไทย](bus-sensor_TH.md)
 
-## เหตุผลที่เริ่มจาก I2C
+This document states the design and its reasons.
 
-1. `setup()` เรียก `initEarlyHardware()` ก่อนอ่าน config บางบอร์ดใช้ `setupPower()`
-   เปิด Wire หรือ Wire1 ให้ PMU จากนั้นจึงเรียก `initPrimaryI2c()` และ `initSecondaryI2c()`
-   ต่อมาทั้ง display, RTC และ sensor มีโอกาสเข้าถึงบัสเดียวกัน
-2. เมื่อ master เริ่มแล้ว `TwoWire::begin()` ใน [Arduino-ESP32 3.1.3](https://github.com/espressif/arduino-esp32/blob/3.1.3/libraries/Wire/src/Wire.cpp#L272-L311)
-   และ [3.3.6](https://github.com/espressif/arduino-esp32/blob/3.3.6/libraries/Wire/src/Wire.cpp#L276-L315)
-   อาจคืน true โดยข้ามการตั้งขาและความถี่ ดังนั้นต้องรู้ว่าบัสเริ่มครั้งแรกด้วยค่าใด
-   และตรวจซ้ำเมื่อมีหลักฐานว่าขาถูกย้าย
-3. บอร์ด NAWS4 ใช้ Wire ขา 13/14 และ BPF ใช้ Wire ขา 8/9 ให้ PMU
-   ส่วน Supreme ใช้ Wire1 ขา 42/41 และ T-Beam v1.2 ใช้ Wire1 ขา 21/22
-   ดูค่าปัจจุบันที่ `Profile::pmu` ใน `include/board/profiles/`
-   ความเร็วตอนเริ่มอาจต่างจากค่าที่ sensor ขอ จออาจเปลี่ยนความเร็วชั่วคราวด้วย
-   จึงแยกการยืนยันขาออกจากการเลือกความเร็ว
+## Why the work starts with I2C
 
-## ใครถืออะไร
+1. `setup()` calls `initEarlyHardware()` before it reads the config. Some boards use `setupPower()`
+   to open Wire or Wire1 for the PMU. Only then are `initPrimaryI2c()` and `initSecondaryI2c()` called.
+   Later the display, RTC and sensors all have a chance to access the same bus.
+2. When the master has already started, `TwoWire::begin()` in [Arduino-ESP32 3.1.3](https://github.com/espressif/arduino-esp32/blob/3.1.3/libraries/Wire/src/Wire.cpp#L272-L311)
+   and [3.3.6](https://github.com/espressif/arduino-esp32/blob/3.3.6/libraries/Wire/src/Wire.cpp#L276-L315)
+   may return true and skip the setup of pins and frequency. So it must be known with which values the bus
+   started the first time, and it must be checked again when there is evidence that the pins were moved.
+3. The NAWS4 board uses Wire on pins 13/14 and BPF uses Wire on pins 8/9 for the PMU.
+   Supreme uses Wire1 on pins 42/41, and T-Beam v1.2 uses Wire1 on pins 21/22.
+   See the current values in `Profile::pmu` in `include/board/profiles/`.
+   The speed at start may differ from the value that a sensor asks for, and the display may also change the
+   speed for a while. So the confirmation of pins is separate from the choice of speed.
 
-| ข้อมูลหรือ resource | เจ้าของ | วิธีใช้ข้ามขอบเขต |
+## Who holds what
+
+| Data or resource | Owner | How it is used across the boundary |
 |---|---|---|
-| ค่าที่ผู้ใช้ต้องการ | settings ภายใต้ Edit/Read | AT และ Web แก้ต้นทางเดียวกัน การบันทึกและ reload คงรูปแบบเดิม |
-| บัสที่เปิดจริง | owner ต่อ physical bus | เผยแพร่สถานะหลัง HAL ยืนยัน ตรวจผู้ใช้ที่ขอบัสและตัวตนของขาก่อนเริ่ม I/O |
-| สิทธิ์ใช้บัส | mutex หรือกลไกของ transport นั้น | RAII ครอบเฉพาะ transaction ของอุปกรณ์ คืนสิทธิ์ทุกทางออกก่อนรอพัก |
-| ค่าที่กำลังใช้วัด | sensor worker | ถือ snapshot เดียวถึงปลาย transaction รวม callback และสมการ แยกการรับค่าใหม่จากการเปลี่ยนบัสจริง |
-| เวลาวัด ค่าเฉลี่ย สถานะการอ่าน และ retry | SensorCore | รับเวลาและผลอ่านเป็นข้อมูล ใช้ storage ต่อแถวชุดเดียว |
-| Driver และค่าตอบจาก hardware | adapter ของอุปกรณ์ | ยืนยันชนิด bus, address, channel และความพร้อม คืน raw result และเหตุผิดพลาด |
-| ผลที่เผยแพร่แล้ว | sensor owner | ส่งสำเนาที่สอดคล้องกันให้จอ Web telemetry WX และ log โดยไม่ส่ง pointer ไปยัง buffer ที่กำลังใช้ซ้ำ |
+| Values that the user wants | settings under Edit/Read | AT and Web edit the same source; save and reload keep the old format |
+| The bus that is really open | one owner per physical bus | Publishes the state after the HAL confirms; checks the bus requester and the identity of the pins before I/O starts |
+| Right to use the bus | the mutex or mechanism of that transport | RAII covers only the device transaction; release the lease on every exit path before waiting to rest |
+| Values in use for measuring | sensor worker | Holds one snapshot until the end of the transaction, including callback and equation; separates taking new values from a real bus change |
+| Measure time, average, read status and retry | SensorCore | Takes time and read results as data; uses one set of storage per row |
+| Driver and answers from hardware | device adapter | Confirms bus type, address, channel and readiness; returns the raw result and the error cause |
+| Published results | sensor owner | Sends a consistent copy to display, Web, telemetry, WX and log, without passing a pointer to a buffer that is being reused |
 
-## สัญญาระหว่างองค์ประกอบ
+## Contracts between components
 
 ```mermaid
 flowchart TB
@@ -44,36 +46,37 @@ flowchart TB
     CORE --> SNAP[("published snapshot")]
 ```
 
-FSM ใช้ [Machine](../../include/core/fsm.h) ร่วมกัน แต่ละบัสและ sensor worker มี instance ของตนเอง
-ไม่ส่ง event ทั้งระบบผ่าน task หรือ queue ใหม่ ส่วนที่ทำงานแบบ Sans-I/O รับเวลา เหตุการณ์
-และผลลัพธ์จากภายนอก ไม่มี `millis()`, GPIO, Arduino, FreeRTOS หรือการรอในกฎ
+The FSMs share [Machine](../../include/core/fsm.h). Each bus and the sensor worker has its own instance.
+System-wide events are not sent through a new task or queue. The parts that work Sans-I/O take time, events
+and results from outside. The rules contain no `millis()`, GPIO, Arduino, FreeRTOS or waiting.
 
 ### Device handle
 
-ให้ board binding แปลงเลข port เดิม ขา และ address จาก config เป็น handle ของอุปกรณ์
-ครั้งแรกที่เริ่มระบบหรือเมื่อได้รับค่าใหม่ `SensorCore` ใช้เพียงรหัสแหล่งข้อมูลเชิงตรรกะ
-และช่องวัด ห้ามเลือก Wire, GPIO, หมายเลข controller หรือจัด mutex เอง
-ไม่ส่ง hardware pointer ผ่าน `ReadRequest` หรือผลลัพธ์
+The board binding converts the old port number, the pins and the address from the config into a device handle
+at the first system start or when new values arrive. `SensorCore` uses only a logical source code
+and a measuring channel. It must never select Wire, GPIO or a controller number, or manage a mutex itself.
+No hardware pointer is passed through `ReadRequest` or the results.
 
-ตัวอย่าง BME280 ที่ 0x76 และ 0x77 บน Wire1 ใช้ device handle คนละตัว
-แต่ทั้งคู่ชี้ถึง bus owner ตัวเดียวกัน หากอ่านหลายค่าจาก 0x76 ให้ใช้การอ่านร่วมกัน
-ห้ามให้ผลไหลไปแถวของ 0x77 เก็บเลข address ใน binding เพียงที่เดียวสำหรับงานที่กำลังใช้
-การเปลี่ยน config ทำให้ต้องทวน binding ของอุปกรณ์นั้นก่อนใช้ต่อ
+For example, BME280 at 0x76 and 0x77 on Wire1 use different device handles,
+but both point to the same bus owner. If several values are read from 0x76, use a shared read.
+The result must never flow to the row of 0x77. Keep the address number in one binding only for the work that
+is in use. A config change requires the binding of that device to be checked again before further use.
 
-โปรโตคอลที่เขียนเองให้รับความสามารถที่ต้องใช้ เช่น อ่าน register หรือทำ write ตามด้วย
-repeated START ผ่าน endpoint ของอุปกรณ์ ส่วนไลบรารีที่บังคับรับ `TwoWire*` ให้ชั้นเชื่อม
-ไลบรารีรับ pointer จาก lease ที่สำเร็จเท่านั้น แม้ library เก็บ pointer ไว้ก็ต้องขอ lease
-ทุกครั้งที่เข้า driver ห้ามส่ง raw pointer ออกไปให้ sensor logic จัดการ lifecycle เอง
-ใช้กฎเดียวกันกับคำขอเริ่มต้น การอ่านปกติ และการกู้คืนเมื่อเกิดข้อผิดพลาด
+A protocol written in this project takes the abilities that it needs, such as reading a register or doing a
+write followed by a repeated START, through the device endpoint. For a library that requires a `TwoWire*`,
+the library glue layer takes the pointer only from a successful lease. Even if the library keeps the pointer,
+a lease must be asked for every time the driver is entered. The raw pointer must never be passed out for sensor logic to manage the
+lifecycle itself. The same rule applies to the init request, normal reads and error recovery.
 
 ### Bus FSM
 
-เก็บวงจรชีวิตแยกตามอุปกรณ์ควบคุม เช่น Wire และ Wire1
-เริ่มจาก Closed → Starting → Ready เมื่อยืนยันว่าเปิดสำเร็จ ถ้าล้มเหลวไป Failed
-ถ้าบัสเปิดอยู่ก่อนแล้วแต่พิสูจน์ขาไม่ได้ให้เป็น Unverified
-เมื่อเริ่มใช้ซ้ำตรวจความพร้อมโดยไม่เปิดใหม่ ตรวจเหตุผลของ pin conflict แยกจาก disabled
-ของผู้ขอ การปิด sensor หนึ่งตัวไม่ควรปิดไฟหรือรีเซ็ตบัสร่วมของ PMU และจอ
-ใช้สิทธิ์จริงของ mutex ตัดสินการใช้งานพร้อมกัน เลี่ยง flag ซ้ำและการ dispatch ทุก byte
+The lifecycle is kept separately per controller, such as Wire and Wire1.
+It starts as Closed -> Starting -> Ready when a successful open is confirmed. If it fails it goes to Failed.
+If the bus was already open before but the pins cannot be proven, it is Unverified.
+When it is started again, check readiness without opening again. Check the reason of a pin conflict separately
+from the disabled state of the requester. Closing one sensor should not cut the power or reset the shared bus
+of the PMU and the display.
+The real ownership of the mutex decides concurrent use. Avoid duplicate flags and a dispatch on every byte.
 
 ```mermaid
 stateDiagram-v2
@@ -90,46 +93,49 @@ stateDiagram-v2
     Ready --> Unverified: controller not proven
 ```
 
-ให้ board adapter เป็นผู้ตรวจข้อจำกัด GPIO, จำนวน controller และความสามารถของแต่ละ target
-หาก profile ใหม่ใช้ขาไม่ตรงกับบัสที่เปิดจริง ให้งด I/O ของผู้ขอนั้นจนยืนยันการผูกใหม่ได้
-ห้ามใช้ผลสำเร็จของ begin ซ้ำเป็นหลักฐาน remap ห้ามเรียก end หรือปรับ clock เพื่อทดสอบ
-ขณะมีผู้ใช้อื่น ต้องคืน lease ก่อนทำงานข้ามบัส
+The board adapter checks the GPIO limits, the number of controllers and the abilities of each target.
+If a new profile uses pins that do not match the bus that is really open, suspend the I/O of that requester
+until the new binding can be confirmed. The success of a repeated begin must never be used as evidence of a
+remap. Never call end or change the clock as a test
+while there are other users. The lease must be released before work that goes across buses.
 
-### การพักและคืนไฟของบัสร่วม
+### Rest and power release of a shared bus
 
-- เปิด master ครั้งเดียวตาม profile ที่บอร์ดอนุมัติ ปล่อยให้บัส idle เมื่อไม่มีงาน
-  คืน lease หลังจบ transaction รวมช่วงอ่านข้อมูลที่ driver เก็บใน buffer
-  เรียก `Wire.end()` เฉพาะการเลิกใช้หรือการกู้คืนที่ owner ยืนยันสิทธิ์ได้
-  เพราะ [Arduino-ESP32](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/i2c.html)
-  ปลด resource ของ controller เมื่อเรียก end
-- ก่อนพัก ปิดรับงานใหม่ของอุปกรณ์ที่กำลังจะดับ รอ transfer เดิมรวม callback และผลลัพธ์สุดท้าย
-  หากมีงานค้างให้เลื่อนการพัก รักษาทางสั่ง PMU ไว้จนคำสั่งเปลี่ยนรางไฟเสร็จ
-  ตรวจว่าบัสและ pull-up ได้ไฟจากรางใด รวมกรณีที่อุปกรณ์ไม่มีไฟแต่ขาสัญญาณยังมีแรงดัน
-  ตรวจจากวงจรและ datasheet ของอุปกรณ์จริงก่อนเลือกวิธี isolate หรือปรับ GPIO
-- หลัง light sleep ให้ owner ยืนยัน controller และขาที่ใช้อยู่ก่อนให้ lease
-  หากไฟของอุปกรณ์ถูกตัด ให้ adapter รอตามข้อกำหนด ตรวจเฉพาะอุปกรณ์ที่เกี่ยวข้อง
-  และคืนค่าที่ชิปสูญเสียไป แยก `Bus Ready` จากสถานะพร้อมอ่านของอุปกรณ์แต่ละตัว
-  เมื่อออกจาก deep sleep เริ่มตาม boot ใหม่ ดู [ESP-IDF Sleep Modes](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-reference/system/sleep_modes.html)
-- NACK จากอุปกรณ์ตัวเดียวไม่ใช่เหตุให้รีเซ็ตทั้งบัส หากเกิด timeout หรือสัญญาณค้าง
-  ให้ตรวจไฟและระดับ SDA/SCL ก่อนตัดสินใจ recovery แบบจำกัดครั้ง ภายใต้สิทธิ์ของ owner
-  ห้าม scan ทุก address หรือส่ง clock เพื่อกู้บัสขณะที่อุปกรณ์อื่นกำลังใช้
-  ดู [ESP-IDF I2C](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-reference/peripherals/i2c.html)
-  และ [ข้อกำหนด I2C ของ NXP](https://www.nxp.com/docs/en/user-guide/UM10204.pdf)
+- Open the master once, as the board-approved profile says, and leave the bus idle when there is no work.
+  Release the lease after the transaction ends, including the time of reading data that the driver keeps in a
+  buffer. Call `Wire.end()` only for end of use or for a recovery in which the owner can confirm the right,
+  because [Arduino-ESP32](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/i2c.html)
+  releases the resources of the controller when end is called.
+- Before rest, stop taking new work for the devices that are about to be powered off, and wait for the old
+  transfer, including its callback and final result. If work is pending, postpone the rest. Keep the way to
+  command the PMU until the power rail change command is done. Check from which rail the bus and pull-ups get
+  power, including the case where a device has no power but the signal pins still have voltage. Check the
+  circuit and datasheet of the real device before choosing how to isolate or change the GPIO.
+- After light sleep, the owner confirms the controller and the pins in use before it gives a lease.
+  If the device power was cut, the adapter waits as required, checks only the related devices,
+  and restores the values that the chip lost. Keep `Bus Ready` separate from the read readiness of each device.
+  On exit from deep sleep, start as a new boot. See [ESP-IDF Sleep Modes](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-reference/system/sleep_modes.html)
+- A NACK from a single device is not a reason to reset the whole bus. On a timeout or a stuck signal,
+  check the power and the SDA/SCL levels before deciding on a recovery with a limited number of tries, under
+  the right of the owner. Never scan all addresses or send clocks to recover the bus while another device is
+  using it.
+  See [ESP-IDF I2C](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-reference/peripherals/i2c.html)
+  and the [NXP I2C specification](https://www.nxp.com/docs/en/user-guide/UM10204.pdf)
 
-สำหรับ UART ตรวจ physical channel กับผู้ใช้ PPP, GNSS, TNC, AT และ Modbus ก่อนจัดสิทธิ์
-แยก alias USB CDC ออกจาก UART0 เก็บ DE ไว้จน post transmission เสร็จ
-ส่วน SPI ต้องยืนยัน bus host, pin และ chip select ของ radio, SD และ TFT ตามรุ่น
-คงการเติม FIFO และ timing ของ ISR ไว้จนมีหลักฐานรองรับการเปลี่ยน
+For UART, check the physical channel against the users PPP, GNSS, TNC, AT and Modbus before giving a lease.
+Keep the USB CDC alias separate from UART0. Keep DE until post transmission is done.
+For SPI, confirm the bus host, pins and chip select of the radio, SD and TFT per model.
+Keep the FIFO filling and the ISR timing until there is evidence that supports a change.
 
 ### Sensor FSM
 
-ใช้สถานะของ worker คุมการเริ่มต้น พร้อมอ่าน กำลังอ่าน และพัก
-ให้ผลของการเริ่มอุปกรณ์หรือการอ่านเป็น event ที่ตรวจได้
-คำขอที่ส่งออกไปบอกแหล่งข้อมูล แถวที่เกี่ยวข้องและรุ่นของค่าตั้ง
-เมื่อผลมาถึงตรวจว่าเป็นคำขอที่กำลังรออยู่ ก่อนคำนวณและเลื่อนรอบ
-อุปกรณ์หนึ่งตัวที่อ่านได้หลายค่าให้แจกผลเฉพาะแถวที่เข้าชุดกัน
-ตัวอย่างเช่น BME280 คนละ address บน Wire เดียวกันเป็นคนละอุปกรณ์
-การอ่าน ADC ขาหนึ่งไม่เลื่อนเวลาของอีกขา
+The worker states control start, ready to read, reading and rest.
+The result of a device start or a read is an event that can be checked.
+A request that is sent out says the data source, the related rows and the generation of the settings.
+When the result arrives, check that it is the request that is being waited for, before computing and advancing
+the cycle. A device that can read several values gives its results only to the rows that belong to the same set.
+For example, BME280 at different addresses on the same Wire are different devices.
+Reading one ADC pin does not advance the time of another pin.
 
 ```mermaid
 stateDiagram-v2
@@ -148,147 +154,154 @@ stateDiagram-v2
     Parked --> Boot: Wake, setup was not complete
 ```
 
-รูปแสดง Park จาก Ready แต่ worker พักได้จากทุกสถานะที่ไม่มีคำขอค้าง และ CancelPark พากลับสถานะเดิมนั้น
+The diagram shows Park from Ready, but the worker can rest from any state with no pending request, and
+CancelPark returns it to that previous state.
 
-ผู้ใช้แก้ config ระหว่างอ่านได้ งานที่เริ่มแล้วต้องคืนขา DE, ปิด gate, คืน bus
-และจบผลภายใต้ข้อมูลชุดเดิมก่อนรับรุ่นใหม่ การพักเครื่องต้องรอให้ถึงจุดเดียวกัน
-คง atomic handoff ระหว่าง loop กับ worker
-ให้ worker เปลี่ยน state ของตนเอง ป้องกันการเรียก FSM ตัวเดียวกันจากสอง task
+The user can edit the config during a read. Work that has started must release the DE pin, close the gate,
+release the bus and finish its result under the old set of data before it accepts the new generation.
+A device rest must wait until the same point.
+Keep the atomic handoff between loop and the worker.
+The worker changes its own state, which prevents two tasks from calling the same FSM.
 
-ใช้พื้นที่ขนาดคงที่ตามจำนวนช่องที่มีอยู่ หลีกเลี่ยง heap ระหว่างอ่านแต่ละครั้ง
-เก็บการแปลง register และการใช้ library เฉพาะอุปกรณ์ใน adapter
-ให้แกนกลางดูแลสมการ การเฉลี่ย การนับฝน และการตั้งเวลาเพียงแห่งเดียว
-คงเลข port, ชนิดข้อมูลที่บันทึก, หน่วยและเงื่อนไขพิเศษของแต่ละ sensor ตามตัวอย่างที่รู้ผล
+Use fixed-size space according to the number of slots that exist. Avoid heap during each read.
+Keep register conversion and device-specific library use in the adapter.
+The core handles equations, averaging, rain counting and scheduling in one place only.
+Keep the port numbers, the types of saved data, the units and the special conditions of each sensor as in the
+examples with known results.
 
-## วิธีตรวจรับ
+## Acceptance checks
 
-- Host ป้อนเวลาและผลจากอุปกรณ์จำลอง ตรวจเปิดซ้ำ, เริ่มล้มเหลว, bus ถูกใช้งาน,
-  เปลี่ยน config กลางรอบ, ปฏิเสธผลที่หมดอายุ, การยกเลิกและการคืน resource
-- QEMU ใช้ FreeRTOS จริงบน S3 และ C3 ตรวจการส่งมอบระหว่าง worker กับ loop
-  รวมกรณีรับค่าใหม่ขณะรอ ACK และเมื่อ network หรือ storage ไม่พร้อม
-- บอร์ดจริงวัดความถี่การอ่าน ADC, heap, stack, เวลาถือบัสและเวลาอ่านภายใต้โหลดร่วม
-  ตรวจ waveform ของขาและอุปกรณ์เฉพาะรุ่นเมื่อมี hardware นั้น
-  แยกผลทดสอบ mock จากผลที่วัดได้บนขาจริง
+- The host feeds time and results from simulated devices. Check repeated open, failed start, bus in use,
+  config change in the middle of a cycle, rejection of expired results, cancel and resource release.
+- QEMU uses real FreeRTOS on S3 and C3. Check the handover between the worker and loop,
+  including the case of taking new values while waiting for an ACK, and when network or storage is not ready.
+- A real board measures the ADC read frequency, heap, stack, bus hold time and read time under combined load.
+  Check the waveforms of the pins and model-specific devices when that hardware is available.
+  Keep mock test results separate from results measured on real pins.
 
-## แบ่ง driver ตามชื่อ sensor หรือรุ่น
+## One driver per sensor name or model
 
-หนึ่งรุ่นมีไฟล์ implementation ที่ตั้งชื่อตามรุ่น เช่น `i2c/si7021.cpp` กับ
-`i2c/ina219.cpp` แม้ว่าทั้งสองใช้ address 0x40 เหมือนกัน
-ให้เก็บวิธีเริ่มชิป คำสั่งอ่าน การแปลงหน่วยและวิธีรับมือข้อผิดพลาดเฉพาะรุ่นในไฟล์นั้น
-ถ้า sensor ตัวเดียววัดได้ทั้งอุณหภูมิและความชื้น ให้ทั้งสองค่าอยู่ใน driver เดียว
-การต่ออุปกรณ์รุ่นเดียวกันบน Wire และ Wire1 ให้สร้างคนละ instance ของ driver เดิม
+Each model has an implementation file named after the model, such as `i2c/si7021.cpp` and
+`i2c/ina219.cpp`, even though both use the same address 0x40.
+The chip start method, read commands, unit conversion and model-specific error handling are kept in that file.
+If one sensor can measure both temperature and humidity, both values are in one driver.
+Connecting the same device model on Wire and Wire1 creates separate instances of the same driver.
 
-ส่วนกลางประกอบระบบและกระจายงาน เก็บเฉพาะกฎที่ใช้ร่วมกัน
-เช่น การถือสิทธิ์ตลอด transaction การเทียบตัวตนของแหล่งข้อมูล
-การตรวจ generation การคืนช่องที่ไม่มีผู้ใช้ และการกำหนดเวลาอ่านครั้งต่อไป
-อย่ารวมเมธอดเฉพาะชิปทุกตัวไว้ใน class เดียวแล้วกระจายเฉพาะเนื้อฟังก์ชันไปหลายไฟล์
-ถ้ามีเพียงข้อมูลคงที่กับการถอด register ใช้ไฟล์ตามชื่อรุ่นที่คำนวณได้โดยไม่พึ่ง HAL
-ไม่จำเป็นต้องสร้าง class หรือ task สำหรับทุกอุปกรณ์
+The shared part assembles the system and distributes work. It keeps only the rules that are used in common,
+such as holding the lease for the whole transaction, comparing the identity of data sources,
+checking the generation, releasing slots that have no user, and setting the next read time.
+Do not put the methods of every chip in one class and then spread only the function bodies over several files.
+If there is only constant data and register decoding, use a file named after the model that can be computed
+without the HAL. It is not necessary to create a class or a task for every device.
 
-### เลือกไฟล์ที่ต้องแก้
+### Choosing the file to change
 
-ชื่อไฟล์ต่อไปนี้อ้างอิงจาก `src/sensors/`
+The file names below are relative to `src/sensors/`.
 
-สำหรับ SHT ที่ใช้ port เดียวแต่รองรับหลายรุ่น `i2c/sht.cpp` เป็นเจ้าของการค้นหา
-และเก็บผลที่ยืนยันแล้วต่อ controller ส่วน `sht2x.cpp`, `sht3x.cpp`, `sht4x.cpp`
-และ `shtc1.cpp` ถือคำสั่งและการแปลงเฉพาะรุ่น แยกเฉพาะ CRC และรูปแบบที่ใช้ร่วมกัน
-ใน `sht_profile.cpp` ส่วน `temperature_humidity.h` ส่งค่าที่ตรวจครบคู่แล้ว
-ให้แถวของ AHT20 หรือ SHT ตามที่ ticket กำหนด
+For SHT, which uses one port but supports several models, `i2c/sht.cpp` owns the search
+and keeps the confirmed result per controller. `sht2x.cpp`, `sht3x.cpp`, `sht4x.cpp`
+and `shtc1.cpp` hold the model-specific commands and conversions. Only the shared CRC and format are split out
+into `sht_profile.cpp`. `temperature_humidity.h` sends a value pair that is fully checked
+to the AHT20 or SHT row, as the ticket specifies.
 
-| เมื่อเปลี่ยน | ไปที่ | ขอบเขต |
+| When you change | Go to | Boundary |
 |---|---|---|
-| คำสั่งหรือการแปลงค่าของชิป I2C | `i2c/<รุ่น>.cpp` | แบ่ง driver ตามชื่อชิป ใช้ instance ตามแหล่งจริง |
-| การอ่าน register ของ M701, M702 หรือ PZEM | `modbus/m701.cpp`, `modbus/m702.cpp`, `modbus/pzem.cpp` | แต่ละรุ่นเลือก block, word order และ scale ส่วน `modbus.cpp` ถือ lease, DE และ ModbusMaster PZEM อ่านด้วย function 0x04 และลอง 0x03 ในรอบเดียวกันเมื่อโมดูลตอบ exception 1 หรือ 2 แล้วจำต่อ slave (REQUIRES HARDWARE MEASUREMENT) |
-| การแปลงอุณหภูมิ NTC | `ntc.cpp` | สมการล้วน ใช้จาก `adc.cpp` และ `fan.cpp` ตามวงจรของบอร์ด |
-| การใช้ ADC และควบคุมพัดลม | `adc.cpp`, `fan.cpp` | การรวมช่องตามขาแยกจากการตัดสิน duty และการตั้ง LEDC บน 1W |
-| การอ่านจากบอร์ด | `battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp` | ใช้แหล่งข้อมูลของแต่ละบอร์ด มีเพียงคำประกาศที่แชร์ผ่าน `local_inputs.h` |
-| การนับ pulse | `pulse.cpp` | ตัวนับใน RTC, mux, ISR และการอ่านแล้วล้างอยู่ที่เดียวกัน |
-| การตัดสินว่าแถวใดรับผล | `binding.cpp` | เลือก mask ก่อนเปิด transaction, driver ลงผลได้เฉพาะแถวที่ ticket อนุญาต |
-| การเริ่มและอ่านผ่าน port | `sensor.cpp` | dispatch, fixed setup, การส่งผลเข้าสู่ core และการแสดงค่าตรวจสอบ |
-| กำหนดเวลาและการเผยแพร่ผล | `worker.cpp`, `core.cpp`, `rows.cpp` | จัดลำดับงานจริงที่ worker ส่งเวลาเข้า core แล้วคำนวณ sample, ค่าเฉลี่ยและ deadline |
+| A command or value conversion of an I2C chip | `i2c/<model>.cpp` | Drivers are split by chip name; use instances according to the real sources |
+| Register reading of M701, M702 or PZEM | `modbus/m701.cpp`, `modbus/m702.cpp`, `modbus/pzem.cpp` | Each model selects block, word order and scale; `modbus.cpp` holds the lease, DE and ModbusMaster. PZEM reads with function 0x04 and tries 0x03 in the same cycle when the module answers exception 1 or 2, then remembers it per slave (REQUIRES HARDWARE MEASUREMENT) |
+| NTC temperature conversion | `ntc.cpp` | Pure equations, used from `adc.cpp` and `fan.cpp` according to the board circuit |
+| ADC use and fan control | `adc.cpp`, `fan.cpp` | Combining channels by pin is separate from the duty decision and the LEDC setup on 1W |
+| Reading from the board | `battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp` | Use the data source of each board; only declarations are shared through `local_inputs.h` |
+| Pulse counting | `pulse.cpp` | Counter in RTC, mux, ISR and read-and-clear are in the same place |
+| Deciding which row receives a result | `binding.cpp` | Selects the mask before the transaction is opened; a driver can post results only to rows that the ticket allows |
+| Start and read through a port | `sensor.cpp` | dispatch, fixed setup, sending results into core and showing check values |
+| Scheduling and publishing results | `worker.cpp`, `core.cpp`, `rows.cpp` | Orders the real work; the worker sends time into core, which computes sample, average and deadline |
 
-`PORT_DS1820` ยังคงพฤติกรรมเดิมเมื่อเปิด OneWire คือคืนสถานะสำเร็จโดยไม่มีการอ่าน
-ยังไม่มี driver ที่ติดต่อ DS1820 จริง จึงไม่สร้างไฟล์ที่มีแต่ตัวแทนว่าง
+`PORT_DS1820` keeps its old behavior when OneWire is enabled: it returns success without reading.
+There is no driver yet that talks to a real DS1820, so no file with only an empty placeholder is created.
 
-## การแยก I2C adapter
+## Splitting the I2C adapter
 
-`src/sensors/i2c/adapter.cpp` ติดต่อกับ worker ผ่าน
-`initializeI2cSensor` และ `readI2cSensor` เท่านั้น
-ตัวตนของ family กับการเลือก driver มาจาก header ที่สร้างจาก catalog ([Product line](product-line.md#sensor-ตัวตนและ-driver))
-ส่วนการคัดเลือก address ของแถวอยู่กับ `sensors/i2c_binding.h`
-การอ่านข้อมูลหลายแถวใช้ผู้รับจาก `binding.cpp` และ ticket เดียวกับการวัดครั้งนั้น
+`src/sensors/i2c/adapter.cpp` talks to the worker through
+`initializeI2cSensor` and `readI2cSensor` only.
+The identity of a family and the driver selection come from a header generated from the catalog
+([Product line](product-line.md#sensor-identity-and-driver)).
+The address selection of rows stays in `sensors/i2c_binding.h`.
+Reading data for several rows uses the receivers from `binding.cpp` and the same ticket as that measurement.
 
-### อายุที่แยกกัน
+### Separate lifetimes
 
-| ข้อมูล | เจ้าของ | สิ้นสุดหรือถูกทวนใหม่เมื่อ |
+| Data | Owner | Ends or is checked again when |
 |---|---|---|
-| ขาและความถี่ที่เริ่มใช้งาน | I2C owner | ตรวจ HAL ก่อนให้ lease ทุกครั้ง เปลี่ยนรุ่นการเริ่มเมื่อเริ่มสำเร็จและตรวจ hardware แล้วเท่านั้น |
-| สิทธิ์คุยกับอุปกรณ์ | transaction หรือ vendor lease | สิ้นสุดเมื่ออ่านผลหรือทำคำสั่งครบ คืนก่อนส่ง ACK |
-| ตัว driver | adapter ของตระกูลนั้น | คงไว้ตลอดการใช้งานของแหล่งเดียวกัน บางไลบรารีต้องใช้ object เดิมตลอด boot |
-| ความพร้อมของชิป | ข้อมูลต่ออุปกรณ์ใน adapter | ตรวจการเริ่มสำเร็จภายใต้ lease ที่ยังใช้ได้ ทวนเมื่อกลับจากการตัดไฟหรือเมื่อ controller เริ่มใหม่ |
-| สมการ ตัวนับ หน้าต่างเฉลี่ย และเวลาอ่าน | SensorCore ต่อแถว | ใช้ identity ของแถวและกฎ reset เดิม ไม่ล้างทั้งกลุ่มเมื่อเปลี่ยนเพียงชื่อ |
+| Pins and frequency at start | I2C owner | The HAL is checked before every lease; the start generation changes only when a start succeeded and the hardware was checked |
+| Right to talk to the device | transaction or vendor lease | Ends when the result is read or the command is complete; released before sending ACK |
+| The driver itself | adapter of that family | Kept for the whole use of the same source; some libraries must use the same object for the whole boot |
+| Chip readiness | per-device data in the adapter | A successful start is checked under a lease that is still valid; checked again after return from a power cut or when the controller restarts |
+| Equation, counter, averaging window and read time | SensorCore per row | Uses the row identity and the old reset rule; the whole group is not cleared when only a name changes |
 
-### ขอบเขตข้อมูลและหน่วยความจำ
+### Data boundaries and memory
 
-แยกด้วยชนิดอุปกรณ์ หมายเลข controller และ address ที่มีผลจริง
-ตรวจข้อมูลจากแถวแบบเต็มความกว้างก่อนแปลงให้ HAL ไม่สร้าง driver ต่อชนิดของค่าที่อ่าน
-ตัวอย่างเช่น อุณหภูมิและความชื้นของ BME280 ที่ 0x76 บนบัสเดียวกันใช้ driver เดียว
-ขณะที่ 0x77 หรือ 0x76 บนอีกบัสเป็นคนละแหล่ง
-การอนุญาตขาและสิทธิ์ผู้ใช้ต้องตรวจทุกครั้งแม้จะมีตัว driver อยู่แล้ว
+Separate by device type, controller number and the address that really takes effect.
+Check row data at full width before converting it for the HAL. Do not create one driver per type of value read.
+For example, temperature and humidity of BME280 at 0x76 on the same bus use one driver,
+while 0x77, or 0x76 on another bus, is a different source.
+Pin permission and user rights must be checked every time, even if the driver already exists.
 
-- BME280, BMP280 และ CCS811 ใช้ address ที่ตั้งในแถว
-  ระหว่างเปลี่ยน settings ให้ดูแถวที่ยังเปิดอยู่ทั้งหมดก่อนคืนช่องที่หมดผู้ใช้
-  ใช้ตารางคงที่รองรับได้ถึงจำนวนแถวที่เปิดพร้อมกัน
-  ย้ายลำดับแถวหรือแก้สัมประสิทธิ์ต้องไม่สร้างอุปกรณ์ซ้ำ
-- Si7021, INA219, AHT20, ADS1115 และ MCP342x มี address ตาม adapter
-  ค่าตั้งของ ADS และ MCP เป็น channel ไม่ใช่เลขอุปกรณ์
-  เก็บ driver ที่มี address คงที่ตาม controller ที่มีจริง
-  ทวนการคืน resource ของไลบรารีก่อนทำลายหรือเริ่ม object ซ้ำ
-- SHT คงลำดับการค้นหาของ firmware ผูกชนิดและ address ที่พบจริงกับ controller
-  ตัวขอค้นหายังไม่ใช่อุปกรณ์ที่ตอบรับ ห้ามส่ง address สำหรับบอกสถานะไปที่ HAL
-  แยกการรอให้พร้อมระหว่าง probe ออกจากการครองบัส
-- แต่ละตระกูลรับสิทธิ์ผ่าน `I2cDevice` ของโครงการ
-  ถ้า library จำ pointer ของ Wire ให้ใช้ได้เฉพาะขณะมี lease ที่ตรงกัน
-  เก็บการเริ่ม master และวิธี recovery ไว้ที่เจ้าของบัส
-  การไม่ตอบของอุปกรณ์หนึ่งตัวไม่ควรเริ่ม master ซ้ำ
+- BME280, BMP280 and CCS811 use the address set in the row.
+  While settings change, look at all rows that are still enabled before releasing a slot that has no users left.
+  Use a fixed table that holds up to the number of rows that can be enabled at the same time.
+  Moving rows or editing coefficients must not create a duplicate device.
+- Si7021, INA219, AHT20, ADS1115 and MCP342x have the address defined by the adapter.
+  The setting of ADS and MCP is a channel, not a device number.
+  Keep drivers with a fixed address per controller that really exists.
+  Check the resource release of the library again before destroying or restarting an object.
+- SHT keeps the search order of the firmware and binds the type and address that were really found to the
+  controller. A search request is not yet a device that answered; an address that is used to tell a status
+  must never be sent to the HAL.
+  Keep the wait for readiness between probes separate from holding the bus.
+- Each family gets its lease through the project `I2cDevice`.
+  If a library remembers the Wire pointer, it can be used only while there is a matching lease.
+  Keep the master start and the recovery method with the bus owner.
+  A device that does not answer should not start the master again.
 
-### ลำดับ init และ retry
+### Order of init and retry
 
-1. worker รับ snapshot และจบธุรกรรมเดิมก่อนสะสาง driver ที่เลิกใช้งาน
-   คืน settings lock ก่อนเรียก library, allocator หรือ HAL
-2. รอบ init ที่ลองแล้วอาจจบด้วยอุปกรณ์ยังไม่พร้อมได้
-   ถ้ามีการเปิดแถวหรือเปลี่ยนแหล่งหลังจากนั้น ให้เริ่มอุปกรณ์ตามจริง
-   ภายใต้คำขออ่านเดิมเมื่อถึงกำหนด ห้ามออก init ticket ซ้อน read ticket
-3. หากยังไม่พร้อม ให้รักษาค่าเดิมและนัดลองใหม่ตามเงื่อนไข 30 s
-   ถ้าเริ่มได้ให้อ่านต่อทันทีใต้ lease ที่ถูกต้อง
-   เวลาวัดครั้งแรก 10 s หลัง reset และกำหนดเดิมของ warm wake ยังคงอยู่
-4. หลัง Mode B สร้าง worker ใหม่ หรือหลังคืนรางไฟใน Mode A
-   เก็บ object ที่ใช้ซ้ำได้ และให้ความพร้อมที่ตรวจใหม่เป็นเงื่อนไขของการอ่าน
-   การยกเลิกการพักก่อนเปลี่ยนไฟและการแก้ชื่อหรือ unit อย่างเดียวไม่ใช่คำสั่งตัดไฟ
-5. คำสั่งพิเศษต้องรักษาขอบเขตเดิม เช่น MCP ทำ general call reset ที่ Wire0
-   ต้องไม่ส่งเพิ่มทุก channel หรือทุกครั้งที่ติด busy
-   การยืนยันผลของ reset ต้องคำนึงถึงอุปกรณ์อื่นที่อยู่ร่วมบัสด้วย
+1. The worker takes a snapshot and finishes the old transaction before it cleans up drivers that are no longer
+   used. Release the settings lock before calling a library, allocator or HAL.
+2. An init cycle that was tried may end with the device still not ready.
+   If a row is enabled or the source changes after that, start the device for real
+   under the old read request when it is due. An init ticket must never be issued on top of a read ticket.
+3. If it is still not ready, keep the old value and schedule a retry by the 30 s condition.
+   If the start succeeds, read at once under the valid lease.
+   The first measure time of 10 s after reset and the old schedule of warm wake stay the same.
+4. After Mode B creates a new worker, or after the power rail returns in Mode A,
+   keep the objects that can be reused, and make a newly checked readiness a condition of reading.
+   Cancelling a rest before the power changes, and editing only a name or unit, are not power-off commands.
+5. Special commands must keep their old boundary. For example, MCP does a general call reset on Wire0.
+   It must not be sent for every additional channel or every time it is busy.
+   Confirming the effect of a reset must also consider other devices that share the bus.
 
-### ตรวจเฉพาะตระกูล
+### Checks per family
 
-ทวน BME/BMP/CCS คนละ address, การสลับ Si และ INA ระหว่างสองบัส,
-SHT ที่ probe หลายครั้ง, AHT ที่ต้องรอพร้อม และการเลือก channel ของ ADC ภายนอก
-แยกผล mock จากอุปกรณ์จริง ตรวจ failed begin, bus busy, recovery ระหว่างคำสั่ง,
-warm, cold, POST, reload, กลับมาเปิดใช้ซ้ำและย้ายแถว
-เก็บจำนวนครั้งสร้าง driver และจำนวนที่ยังอยู่หลังสลับเกินความจุตาราง
-รักษากฎของ ADS1115 ทั้งการเลือกแรงขยาย การแปลงค่าและจำนวนการอ่าน
-ทวนเลข address ตาม datasheet และที่มาของค่าตั้งก่อนเปลี่ยน
+Check again BME/BMP/CCS at different addresses, swapping Si and INA between the two buses,
+SHT that probes several times, AHT that has to wait for ready, and channel selection of the external ADC.
+Keep mock results separate from real devices. Check failed begin, bus busy, recovery between commands,
+warm, cold, POST, reload, enable again and row moves.
+Record the number of driver creations and the number that remain after switching beyond the table capacity.
+Keep the ADS1115 rules, including gain selection, value conversion and the number of reads.
+Check address numbers against the datasheet, and the origin of the settings, before changing.
 
-### ข้อควรระวังของ library และ address
+### Cautions about libraries and addresses
 
-การยืนยันว่าระบบปฏิเสธการอ่านด้วย driver ผิดตัวยังไม่เพียงพอ ต้องยืนยันด้วยว่าอ่านด้วยอุปกรณ์ที่ตั้งใหม่ได้
-เมื่อพร้อม และการเริ่มไม่สำเร็จไม่ทำให้จำนวน object เพิ่มตามรอบ
+It is not enough to confirm that the system rejects a read with the wrong driver. It must also be confirmed
+that the newly set device can be read
+when it is ready, and that a failed start does not add one more object in each cycle.
 
-[ตาราง address ของ TI ADS1115](https://www.ti.com/lit/ds/symlink/ads1115.pdf#page=20)
-ระบุ address 7 บิตตั้งแต่ 0x48 (72 ในฐานสิบ) ถึง 0x4B ตามการต่อ ADDR ห้ามเก็บเลข channel ทับ address จริง
+The [TI ADS1115 address table](https://www.ti.com/lit/ds/symlink/ads1115.pdf#page=20)
+gives 7-bit addresses from 0x48 (72 in decimal) to 0x4B, according to the ADDR connection. A channel number
+must never be stored over the real address.
 
-ตรวจ source ในเครื่องของ Adafruit Si7021 1.5.3, AHTX0 2.0.6 และ ADS1X15 2.6.2
-พบว่าการทำลาย object ไม่ได้คืน BusIO ภายในครบทุกตัว
-การใช้ซ้ำต้องแยกจากการเชื่อว่าชิปยังพร้อมหลัง sleep
-แม้จะคง object เดิมไว้ การเรียก begin ของ library บางตระกูลยังอาจจองหรือคืน heap
-ให้ทวนจำนวนจริงตอนเริ่ม ครั้งที่อ่านซ้ำ และตอน recovery แยกกัน
+A check of the local sources of Adafruit Si7021 1.5.3, AHTX0 2.0.6 and ADS1X15 2.6.2
+found that destroying the object does not release every internal BusIO.
+Reuse must be kept separate from the belief that the chip is still ready after sleep.
+Even if the old object is kept, calling begin in some library families may still allocate or free heap.
+Check the real numbers separately at start, on a repeated read and at recovery.

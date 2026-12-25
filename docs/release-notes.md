@@ -1,5 +1,7 @@
 # Release notes
 
+[ภาษาไทย](release-notes_TH.md)
+
 What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
@@ -344,7 +346,7 @@ A script has to change if it sends
 - `AT+TX_TIMESLOT` above 60000 ms, or `AT+I2C_FREQ` and `AT+I2C1_FREQ` outside of 1000 to 800000 Hz,
 - a switch before what it needs, such as `AT+EN_MQTT=1` before `AT+MQTT_HOST`.
 
-`docs/atCommand_EN.md` has the rules. Names and passwords of the WiFi networks (`AT+WIFI0SSID=` and so on)
+`docs/atCommand.md` has the rules. Names and passwords of the WiFi networks (`AT+WIFI0SSID=` and so on)
 no longer lose their first letter if they come without quotes.
 
 ### Only a settings file is taken as one
@@ -730,8 +732,7 @@ The logs of tracker, IGate, digipeater and weather are now kept in RAM, not writ
 which wore the flash and delayed the sending. **The rows are gone after a restart, a deep sleep, a power cut or an
 update.** To write the monthly files as before, check "Save to flash" on the page System (bit 32 of `AT+LOG`).
 It is off after the update, unless `AT+LOG` had set this bit before. Files that are already there stay. The page
-Storage shows the rows in RAM, and `AT+LOGSTAT?` and `AT+LOGREAD=` read them. See [log.md](firmware/log.md)
-(Thai).
+Storage shows the rows in RAM, and `AT+LOGSTAT?` and `AT+LOGREAD=` read them. See [log.md](firmware/log.md).
 
 ### Passwords, logins and other web sites
 

@@ -1,34 +1,38 @@
-# คำสั่ง AT ที่ลงลายเซ็นผ่านข้อความ APRS
+# Signed AT commands over APRS messages
 
-**สถานะ: ปิดเป็นค่าเริ่มต้น เลือกโหมดและอัปโหลด key ที่หน้าเว็บ Signed commands** ในโหมด Require signed firmware รัน
-เฉพาะชุดที่ลายเซ็นตรงกับ key ที่เก็บไว้ ในโหมด [Insecure](#โหมด-insecure) รันคำสั่งของทุกสถานี ในโหมด Off ทุกข้อความเป็นแค่ข้อความ
+[ภาษาไทย](signed-at_TH.md)
 
-โหมดมีที่เดียวคือ `fw::CommandMode` (`include/command_mode.h`) เก็บใน `cmdByMessage` เป็นคำว่า `off`, `signed` หรือ `insecure`
-คำอื่นอ่านเป็น Off สวิตช์ `cmdOnMsgSigned` ของรุ่นก่อนที่เปิดไว้กลายเป็น Require signed ส่วน `cmdOnMsg` ของรุ่นเก่ากว่านั้นไม่ถูกอ่าน
-การอัปเดต firmware จึงพาเข้าโหมด Insecure ไม่ได้
+**Status: off by default. Choose the mode and upload the key on the Signed commands web page.** In Require signed
+mode the firmware runs only batches whose signature matches the stored key. In [Insecure](#insecure-mode) mode it
+runs the commands of any station. In Off mode every message is just a message.
 
-วิธีใช้ทีละขั้นอยู่ใน [signed-at-howto.md](../signed-at-howto.md)
+The mode is held in one place only, `fw::CommandMode` (`include/command_mode.h`). It is stored in `cmdByMessage`
+as the word `off`, `signed` or `insecure`. Any other word reads as Off. A `cmdOnMsgSigned` switch of the previous
+version that was on becomes Require signed. The `cmdOnMsg` of versions older than that is not read.
+So a firmware update can never lead into Insecure mode.
 
-ลายเซ็นยืนยันว่าใครเป็นผู้สั่ง แต่ไม่ได้ซ่อนเนื้อหา ทุกสถานีอ่านคำสั่งและคำตอบได้
-จึงห้ามส่งรหัสผ่านหรือ key ผ่านช่องทางนี้
+A step-by-step guide is in [signed-at-howto.md](../signed-at-howto.md).
 
-| งาน | ไฟล์ |
+The signature proves who gave the command, but it does not hide the content. Every station can read the commands
+and the replies. So never send a password or a key through this channel.
+
+| job | file |
 |---|---|
-| ตรวจลายเซ็น LMS | `src/messaging/lms.cpp`, SHA-256 ของชิปใน `lms_sha256.cpp` |
-| รวมชิ้นส่วน กัน replay ขอชิ้นที่ขาด จดจำ key | `src/messaging/signed_batch.cpp` |
-| รับคำสั่งที่ไม่ลงลายเซ็น ตัดข้อความซ้ำ และจำกัดอัตรา | `src/messaging/plain_commands.cpp` |
-| รายการคำสั่งที่อนุญาต และสร้างคำตอบเดียว | `src/messaging/signed_commands.cpp` |
-| ตรวจข้อความยืนยันการทดลอง | `src/messaging/signed_confirmation.cpp` |
-| ตอบกลับ เริ่มใหม่ และทดลองค่าที่อาจตัดการติดต่อ | `src/messaging/signed_session.cpp` |
-| ส่งชุดคำสั่งที่วางในหน้าเว็บทีละข้อความ | `src/messaging/batch_sender.cpp` |
-| หน้าเว็บและ API ของหน้า | `web/commands.js`, `src/web/api_commands.cpp` |
-| สร้าง key, export, ลงลายเซ็น | `tools/signed_at.py` ใช้ Python 3 บน Linux หรือ macOS |
-| เชื่อมกับ flash, ข้อความ, วิทยุ และคำสั่ง AT | `src/messaging/signed_at.cpp` |
-| คำเตือนของโหมด Insecure บนจอและหน้าเว็บ | `src/display/warning.cpp`, `web/app.js` |
-| ทดสอบแกน และทดสอบเมื่อเชื่อมกับเครื่อง | `tests/signed_at/run.sh`, `tests/signed_at_device/run.sh` |
-| ทดสอบคำสั่งและตารางค่าจริงด้วยกัน | `tests/signed_at_values/run.sh` |
-| ทดสอบ API และหน้าเว็บ | `tests/web_commands/run.sh`, `tests/web_pages/commands.test.mjs` |
-| ทดสอบคำเตือน | `tests/display_warning/run.sh`, `tests/i2c_display/run.sh`, `tests/web_pages/core.test.mjs` |
+| Verify the LMS signature | `src/messaging/lms.cpp`, SHA-256 of the chip in `lms_sha256.cpp` |
+| Assemble parts, stop replay, ask for missing parts, remember keys | `src/messaging/signed_batch.cpp` |
+| Take unsigned commands, drop duplicate messages and limit the rate | `src/messaging/plain_commands.cpp` |
+| List of allowed commands, and build the single reply | `src/messaging/signed_commands.cpp` |
+| Check the confirmation message of a trial | `src/messaging/signed_confirmation.cpp` |
+| Reply, restart, and try values that can cut the contact | `src/messaging/signed_session.cpp` |
+| Send a batch pasted on the web page one message at a time | `src/messaging/batch_sender.cpp` |
+| Web page and its API | `web/commands.js`, `src/web/api_commands.cpp` |
+| Create the key, export, sign | `tools/signed_at.py`, uses Python 3 on Linux or macOS |
+| Connection to flash, messages, radio and AT commands | `src/messaging/signed_at.cpp` |
+| Warning of Insecure mode on the screen and web page | `src/display/warning.cpp`, `web/app.js` |
+| Test the core, and test it connected to the device | `tests/signed_at/run.sh`, `tests/signed_at_device/run.sh` |
+| Test the commands together with the real value table | `tests/signed_at_values/run.sh` |
+| Test the API and the web page | `tests/web_commands/run.sh`, `tests/web_pages/commands.test.mjs` |
+| Test the warning | `tests/display_warning/run.sh`, `tests/i2c_display/run.sh`, `tests/web_pages/core.test.mjs` |
 
 ```mermaid
 sequenceDiagram
@@ -46,271 +50,331 @@ sequenceDiagram
     S-->>O: one reply for the batch
 ```
 
-แกนทั้งหมดไม่มี I/O และนาฬิกาของตัวเอง ผู้เรียกส่งเวลาเข้ามา
+The whole core has no I/O and no clock of its own. The caller passes the time in.
 
-## โหมด Insecure
+## Insecure mode
 
-รันคำสั่งโดยไม่ตรวจว่าใครส่ง สถานีใดก็ได้ ทั้งทางวิทยุและ APRS-IS อ่าน เปลี่ยน และเริ่มเครื่องใหม่ได้ และ callsign ปลอมได้
-ใช้เมื่อเจ้าของเลือกเองที่หน้าเว็บและตอบตกลงเท่านั้น ชุดที่ลงลายเซ็นยังใช้ได้ถ้ามี key
+It runs commands without checking who sent them. Any station, over radio or APRS-IS, can read, change and restart
+the device, and a callsign can be faked. It is used only when the owner chooses it on the web page and agrees.
+Signed batches still work if there is a key.
 
-- รันข้อความถึง callsign ข้อความของเครื่องที่เป็น `AT` หรือขึ้นต้นด้วย `AT+` หลายคำสั่งคั่นด้วย `^` ได้ในข้อความเดียว
-  ข้อความที่เข้ารหัสด้วย key ของแชตไม่ถูกรัน และข้อความคำสั่งไม่เข้าประวัติแชต
-- เปลี่ยนค่าได้ตามรายการเดียวกับแบบลงลายเซ็น (`ruleOf()`) ยกเว้นสี่กลุ่มที่ต้องลงลายเซ็นเสมอ (`signedOnly` ใน `signed_commands.cpp`)
-  - `WIFI*` ซึ่งกันเจ้าของออกจากหน้าเว็บได้
-  - `CONTRAST`, `DIM`, `DISP_BRIGHTNESS`, `OLED_ENABLE`, `OLED_TIMEOUT` ซึ่งทำให้คำเตือนบนจอมืดหรือหายไปได้
-  - ค่าที่ทำให้เครื่องส่งบ่อยหรือมากขึ้นจนเต็มช่องสัญญาณ ดู[ปริมาณการส่ง](#ปริมาณการส่งที่คนแปลกหน้าสั่งได้)
-  - `RF_EN`, `RF_MODE`, `RF_POWER`, `RF_LNA` และ `RF1_*` ชื่อเดียวกัน เพื่อไม่ให้คนแปลกหน้าเปิดเครื่องส่งที่เจ้าของปิดไว้ ให้สถานีที่รับ AIS อย่างเดียวส่ง หรือเพิ่มกำลังส่งของเครื่อง 1 W ส่วนกำลังสูงสุดและ gain ของ PA และ LNA ไม่มีคำสั่ง AT
-- อ่านได้เฉพาะค่าที่เปลี่ยนได้กับ `AT+TIME?`, `AT+RF_MODE?`, `AT+RF1_MODE?`, `AT+RF_STATUS?`, `AT+RF1_STATUS?`, `AT+DIGI_EN?` และ `AT+DIGI_AUTO?` คำถามอื่น เช่น `AT+WIFI0SSID?`, `AT+HTTP_USERNAME?` และ `AT+MQTT_USER?` ได้ `NOT ALLOWED`
-- คนแปลกหน้ายังตัดการติดต่อของเครื่องอย่างถาวรได้ เพราะยืนยันการทดลองเองผ่าน APRS-IS หรือด้วยค่าใหม่ได้
-  - `RF_*` และ `RF1_*` ที่เหลือในกลุ่มทดลอง ความถี่ SF หรือ sync word อื่นทำให้ไม่มีใครได้ยินเครื่อง
-  - `IGATE_EN=0` ตัดทาง APRS-IS
-  - `TX_TIMESLOT` ที่ยาวทำให้การส่งและคำตอบรอนาน
-  เครื่องที่ไม่มี Wi-Fi จึงต้องมีคนไปแก้ที่เครื่อง
-- บันทึกค่าของตัวเองก่อนเปิดโหมดนี้ ค่าที่อยู่เฉพาะใน RAM เช่น `RF_EN=0` หรือกำลังส่งที่ลดไว้ หายเมื่อคนแปลกหน้าสั่ง `AT+RESET`
-  และ `AT+SAVECONFIG` ของเขาบันทึกค่าที่เจ้าของแค่ลองไว้
-- คำสั่งของเจ้าของชนะการทดลองของคนแปลกหน้า การบันทึกหน้าเว็บ และคำสั่งตั้งค่าหรือ `AT+SAVECONFIG` ทาง serial, Bluetooth หรือ MQTT
-  จบการทดลองนั้นและคืนค่าเดิมก่อน แล้วจึงทำงาน (`OwnerActs`) การทดลองที่ลงลายเซ็นเดินต่อ
-- คำตอบเหมือนแบบลงลายเซ็นแต่ไม่มี `#00A` นำหน้า เช่น `2/2 OK^1` ส่งครั้งเดียวโดยไม่มีหมายเลข เพราะไม่รู้ว่าใครขอ
-- คำสั่งกลุ่มทดลองใช้ `Session` เดียวกัน เครื่องตอบ `TRIAL, CONFIRM WITH AT!7 WITHIN 10 MIN` แล้วเปลี่ยนค่า
-  และตอบ `CONFIRM WITH AT!7: 1/1 OK` ด้วยค่าใหม่ ยืนยันด้วยข้อความ `AT!7` สี่ตัวอักษร ตัวเลขเปลี่ยนทุกครั้งที่ทดลอง
-  ข้อความยืนยันเก่าที่มาช้าจึงไม่ยืนยันการทดลองครั้งใหม่ สถานีใดก็ยืนยันได้ แต่ยืนยันการทดลองที่ลงลายเซ็นไม่ได้
-- ข้อความเดียวกันจากผู้ส่งเดียวกันรันครั้งเดียว ถ้ามีหมายเลขเดียวกันนับเป็นข้อความซ้ำ 10 นาที ถ้าไม่มีหมายเลขนับ 2 นาที
-  ข้อความซ้ำที่มีหมายเลขได้ ack อีกครั้ง
+- A message to the message callsign of the device runs if it is `AT` or starts with `AT+`. One message can hold
+  several commands separated by `^`. A message encrypted with the chat key is not run, and command messages do
+  not enter the chat history.
+- Values can be changed according to the same list as with a signature (`ruleOf()`), except four groups that
+  always need a signature (`signedOnly` in `signed_commands.cpp`).
+  - `WIFI*`, which can lock the owner out of the web page.
+  - `CONTRAST`, `DIM`, `DISP_BRIGHTNESS`, `OLED_ENABLE`, `OLED_TIMEOUT`, which can make the warning on the screen
+    dark or make it disappear.
+  - Values that make the device transmit more often or more, until the channel is full. See
+    [how much it can transmit](#how-much-a-stranger-can-make-the-device-transmit).
+  - `RF_EN`, `RF_MODE`, `RF_POWER`, `RF_LNA` and the `RF1_*` of the same names, so that a stranger cannot turn on
+    a transmitter that the owner turned off, make a station that only receives AIS transmit, or raise the power of
+    a 1 W device. The maximum power and the gain of the PA and LNA have no AT command.
+- Only values that can be changed can be read, plus `AT+TIME?`, `AT+RF_MODE?`, `AT+RF1_MODE?`, `AT+RF_STATUS?`,
+  `AT+RF1_STATUS?`, `AT+DIGI_EN?` and `AT+DIGI_AUTO?`. Other queries, such as `AT+WIFI0SSID?`,
+  `AT+HTTP_USERNAME?` and `AT+MQTT_USER?`, get `NOT ALLOWED`.
+- A stranger can still cut the contact with the device for good, because they can confirm their own trial through
+  APRS-IS or with the new values.
+  - The remaining `RF_*` and `RF1_*` in the trial group. Another frequency, SF or sync word means that nobody
+    hears the device.
+  - `IGATE_EN=0` cuts the APRS-IS path.
+  - A long `TX_TIMESLOT` makes transmissions and replies wait a long time.
+  So for a device without Wi-Fi, someone has to go and fix it at the device.
+- Save your own values before you turn on this mode. Values that are only in RAM, such as `RF_EN=0` or a lowered
+  transmit power, are lost when a stranger sends `AT+RESET`, and their `AT+SAVECONFIG` saves values that the owner
+  was only trying.
+- A command of the owner wins over the trial of a stranger. A save on the web page, and a setting command or
+  `AT+SAVECONFIG` over serial, Bluetooth or MQTT, ends that trial and restores the old values first, and then does
+  its work (`OwnerActs`). A signed trial goes on.
+- The reply is like the signed one but without `#00A` in front, for example `2/2 OK^1`. It is sent once, without
+  a message number, because it is not known who asked.
+- Commands of the trial group use the same `Session`. The device replies `TRIAL, CONFIRM WITH AT!7 WITHIN 10 MIN`,
+  changes the values, and replies `CONFIRM WITH AT!7: 1/1 OK` with the new values. Confirm with the four character
+  message `AT!7`. The digit changes on every trial, so an old confirmation that arrives late does not confirm a
+  new trial. Any station can confirm it, but cannot confirm a signed trial.
+- The same message from the same sender runs once. With the same message number it counts as a duplicate for
+  10 minutes. Without a number it counts for 2 minutes. A duplicate message with a number gets an ack again.
 
-| สิ่งที่จำกัด | ทำได้ทันที | หลังจากนั้น | เมื่อเกิน |
+| what is limited | at once | after that | when exceeded |
 |---|---:|---:|---|
-| ข้อความคำสั่งและคำตอบ | 6 | 1 ต่อ 2 นาที | ไม่รัน ไม่ตอบ ไม่ ack โปรแกรมของผู้ส่งจึงส่งซ้ำเอง |
-| เขียน flash (`AT+SAVECONFIG` และการทดลอง) | 3 | 1 ต่อ 20 นาที | ไม่รันทั้งข้อความ ตอบ `NOT DONE, TRY AGAIN IN 17 MIN` |
-| เริ่มเครื่องใหม่ (`AT+RESET` และการทดลอง) | 1 | 1 ต่อ 60 นาที | เหมือนกัน การทดลองที่ยืนยันแล้วไม่นับ |
+| command messages and replies | 6 | 1 per 2 minutes | not run, no reply, no ack, so the program of the sender sends again by itself |
+| flash writes (`AT+SAVECONFIG` and trials) | 3 | 1 per 20 minutes | the whole message is not run, reply `NOT DONE, TRY AGAIN IN 17 MIN` |
+| restarts (`AT+RESET` and trials) | 1 | 1 per 60 minutes | the same. A confirmed trial does not count |
 
-ตัวเลขเลือกให้ปรับค่าหลายอย่างติดกันได้ แต่คนแปลกหน้าทำได้ไม่เกิน 72 ครั้งเขียนและ 24 ครั้งเริ่มใหม่ต่อวัน
-จำลองผู้ส่งที่สั่งทุกอย่างที่อนุญาตต่อเนื่องสิบวันได้ 208 ครั้งเริ่มใหม่และ 334 ครั้งเขียน (`MEASURED` บน host)
-ก่อนการเริ่มใหม่หรือการทดลองที่ข้อความไม่ลงลายเซ็นสั่ง เครื่องเขียนเครื่องหมาย `ordered` ใน NVS และลบเมื่อยืนยันหรือเลิกทดลอง
-ถ้าเขียนไม่ได้ ตอบ `NOT DONE, FLASH FAILED` และไม่ทำ หลังเริ่มใหม่ สองแถวล่างเริ่มจากศูนย์เมื่อพบเครื่องหมายนี้ หรือเมื่ออ่าน NVS ไม่ได้จึงบอกไม่ได้ว่ามีหรือไม่
-การเริ่มใหม่จากหน้าเว็บ การอัปเดต หรือชุดที่ลงลายเซ็นจึงไม่ทำให้ต้องรอ เปิดไฟหรือปุ่ม reset ก็ไม่ต้องรอ
-มีสามกรณีที่ต้องรอแม้ไม่มีเครื่องหมาย คือเครื่องค้างหรือ crash (คำสั่งอาจเป็นต้นเหตุและทำซ้ำได้)
-ไฟตก (brownout ซึ่งการส่งบ่อยทำให้เกิดได้เมื่อแบตเตอรี่อ่อน) และตื่นจาก deep sleep
-(ไม่อย่างนั้นคนแปลกหน้าเริ่มใหม่ได้หนึ่งครั้งและเขียน flash ได้สามครั้งทุกครั้งที่เครื่องตื่น)
-tracker ที่ตื่นจาก deep sleep สั้นกว่า 20 นาทีจึงบันทึกด้วยวิธีนี้ไม่ได้ คำสั่งที่ลงลายเซ็นและหน้าเว็บไม่ถูกจำกัด
+The numbers are chosen so that several values can be adjusted one after another, while a stranger can make no more
+than 72 writes and 24 restarts a day. A simulation of a sender that orders everything allowed without a pause for
+ten days gave 208 restarts and 334 writes (`MEASURED` on the host).
+Before a restart or a trial that is ordered by an unsigned message, the device writes the `ordered` marker in NVS,
+and deletes it when the trial is confirmed or dropped. If it cannot write it, it replies
+`NOT DONE, FLASH FAILED` and does nothing. After a restart, the two lower rows start from zero when this marker is
+found, or when NVS cannot be read, so it cannot be told whether the marker is there.
+So a restart from the web page, an update or a signed batch causes no wait. Power on or the reset button causes no
+wait either. Three cases wait even without the marker: a hang or a crash (a command may be the cause and can do it
+again), a power dip (brownout, which frequent transmission can cause when the battery is weak), and a wake from
+deep sleep (otherwise a stranger could restart once and write flash three times every time the device wakes).
+So a tracker that wakes from a deep sleep shorter than 20 minutes cannot save in this way.
+Signed commands and the web page are not limited.
 
-การออกจากโหมดนี้บันทึกค่าทั้งหมดที่ใช้อยู่ รวมถึงค่าที่คนแปลกหน้าแก้แต่ไม่ได้บันทึก ยกเว้นการทดลองที่ยังไม่ยืนยันซึ่งถูกเลิก
-ถ้าเริ่มเครื่องใหม่ก่อนออกจากโหมดนี้ ค่าที่ไม่ได้บันทึกจะหายไป เหลือเฉพาะที่คนแปลกหน้าบันทึกไว้แล้ว
-เครื่องไม่เก็บสำเนาก่อนการแก้เหล่านั้น จึงแยกจากค่าที่เจ้าของแก้เองไม่ได้ หน้าเว็บบอกให้ตรวจการตั้งค่าทุกหน้า หรือโหลดไฟล์ตั้งค่าที่เชื่อถือได้
+Leaving this mode saves all values in use, including values that a stranger changed but did not save, except an
+unconfirmed trial, which is dropped. If the device restarts before you leave this mode, the unsaved values are
+lost, and only what the stranger already saved remains. The device keeps no copy from before those changes, so it
+cannot tell them apart from the changes of the owner. The web page says to check every settings page, or to load a
+trusted settings file.
 
-### ปริมาณการส่งที่คนแปลกหน้าสั่งได้
+### How much a stranger can make the device transmit
 
-คำสั่งเหล่านี้ต้องลงลายเซ็น เพราะกำหนดว่าเครื่องส่งบ่อยเพียงใด เปิดผู้ส่งเพิ่ม หรือพารายงานที่เจ้าของส่งเฉพาะ APRS-IS ออกอากาศ
+These commands need a signature, because they set how often the device transmits, turn on more senders, or put on
+air reports that the owner sends to APRS-IS only.
 
-- ทุกคำสั่งที่ลงท้ายด้วย `INTERVAL`
+- Every command that ends in `INTERVAL`
 - `INET2RF`, `INET2RFFILTER`, `IGATE_FILTER`
-- `TRK_EN`, `TRK_GPS`, `TRK_SMARTBEACON`, `TRK_HSPEED`, `TRK_LSPEED`, `TRK_MINANGLE` เพราะ SmartBeacon ของเครื่องที่กำลังเคลื่อนที่ส่งได้ทุก 7 วินาทีขณะเลี้ยว
-- `TLM0_EN` และ `WX_EN`
-- `DIGI_EN` และ `DIGI_AUTO` เพราะเปิด digipeater ที่เจ้าของปิดไว้ แล้วเครื่องทวนสัญญาณของสถานีอื่น
+- `TRK_EN`, `TRK_GPS`, `TRK_SMARTBEACON`, `TRK_HSPEED`, `TRK_LSPEED`, `TRK_MINANGLE`, because SmartBeacon of a
+  moving device can transmit every 7 seconds while turning
+- `TLM0_EN` and `WX_EN`
+- `DIGI_EN` and `DIGI_AUTO`, because they turn on a digipeater that the owner turned off, and then the device
+  repeats the signals of other stations
 - `IGATE_LOC2RF`, `DIGI_LOC2RF`, `TRK_LOC2RF`, `WX_2RF`, `TLM0_2RF`
 
-จำนวนเฟรมวิทยุใน 10 นาที (`MEASURED` บน host ด้วยคิวส่งจริงและแบบจำลองกำหนดเวลาของ `taskAPRS` ลองทุกชุดคำสั่งที่พอดี 67 ตัวอักษร
-IGate มี beacon ทางวิทยุและ sensor ใน beacon ค่า interval จากโรงงาน คิว 10 ช่อง เฟรมละ 0.7 วินาที)
+Number of radio frames in 10 minutes (`MEASURED` on the host with the real transmit queue and a model of the
+scheduling of `taskAPRS`. Every set of commands that fits in 67 characters was tried. The IGate has a radio beacon
+and sensors in the beacon, factory default intervals, a queue of 10 slots, 0.7 seconds per frame.)
 
-| คำสั่งที่ไม่ต้องลงลายเซ็น | ข้อความเดียวที่แย่ที่สุด |
+| commands that need no signature | worst single message |
 |---|---:|
-| ทุกคำสั่งก่อนแก้ | 300 |
-| เมื่อ `TLM0_*INTERVAL` ต้องลงลายเซ็น | 210 |
-| เมื่อทุก `INTERVAL` ต้องลงลายเซ็น | 111 (`TRK_EN` บนรถที่เลี้ยวตลอด) |
-| และ `TRK_*` ข้างบน | 30 (`TLM0_EN`) |
-| และ `TLM0_EN` | 21 (`WX_EN`) |
-| และ `WX_EN` | 20 (`DIGI_EN`, `DIGI_BCN`, บันทึก แล้วเริ่มใหม่) |
-| ปัจจุบัน และ `DIGI_EN` | 9 (บันทึก แล้วเริ่มใหม่) |
+| all commands before the fix | 300 |
+| when `TLM0_*INTERVAL` must be signed | 210 |
+| when every `INTERVAL` must be signed | 111 (`TRK_EN` on a vehicle that keeps turning) |
+| and the `TRK_*` above | 30 (`TLM0_EN`) |
+| and `TLM0_EN` | 21 (`WX_EN`) |
+| and `WX_EN` | 20 (`DIGI_EN`, `DIGI_BCN`, save, then restart) |
+| now, and `DIGI_EN` | 9 (save, then restart) |
 
-- เครื่องที่ไม่มีคำสั่งใดเข้ามาส่ง 5 เฟรมในแบบจำลองเดียวกัน การเริ่มใหม่ทำให้เครื่องส่งรายงานทุกอย่างซ้ำอีกรอบ ทำได้ชั่วโมงละครั้ง
-- `AT+RESET` ไม่ต้องลงลายเซ็นและยังเป็นอย่างนั้น เครื่องที่เจ้าของเปิดทั้ง IGate, digipeater, WX และ telemetry เองส่ง 15 เฟรมโดยไม่มีใครสั่ง
-  และ 30 เฟรมเมื่อมีคนสั่ง `AT+RESET` จำนวนนี้มาจากค่าที่เจ้าของตั้งเอง ถ้ามากไป ให้ปิดรายงานที่ไม่ใช้หรือใช้โหมด Require signed
-- ค่าโรงงาน SF12/125 kHz ใช้เวลาออกอากาศ 2.6–3.9 วินาทีต่อเฟรมขนาด 60–100 ไบต์ (คำนวณ, CR 4/5, preamble 8)
-  9 เฟรมจึงใช้ 24–35 วินาทีจาก 10 นาที (4–6%) และ 30 เฟรมใช้ 79–118 วินาที (13–20%) โดยถือว่าทุกเฟรมยาวเท่านี้
-- คนแปลกหน้าเลือกโหมดที่ช้ากว่าได้ ที่ SF12/10.4 kHz/CR 4/8 เฟรม 60 ไบต์ใช้ 46 วินาที และ 100 ไบต์ใช้ 71 วินาที
-  แพ็กเก็ตที่รอเกิน 60 วินาทีถูกทิ้ง ในแบบจำลองจึงออกได้ไม่เกิน 4 เฟรมขนาด 60 ไบต์ หรือราว 31% ของเวลา
-- คำตอบไม่รวมในตาราง มีได้อีกไม่เกิน 11 ข้อความใน 10 นาที กับ ack หนึ่งครั้งต่อข้อความที่มีหมายเลข
-- ถ้าเจ้าของเปิด digipeater ไว้ คนแปลกหน้าขยาย `DIGIFILTER` ให้ทวนแพ็กเก็ตมากขึ้นได้ จำนวนขึ้นกับสถานีรอบข้าง
-- วิทยุที่เปิดไว้แต่หยุดรอเพราะค่าไม่เข้ากัน เริ่มส่งเมื่อคนแปลกหน้าแก้ `RF_BW`, `RF_SF` หรือ `RF_FREQ` ให้เข้ากัน
+- A device that receives no command sends 5 frames in the same model. A restart makes the device send every report
+  again. This can be done once an hour.
+- `AT+RESET` needs no signature and stays that way. A device where the owner turned on IGate, digipeater, WX and
+  telemetry sends 15 frames with nobody giving a command, and 30 frames when someone sends `AT+RESET`. This number
+  comes from the settings of the owner. If it is too much, turn off the reports you do not use, or use Require
+  signed mode.
+- The factory default SF12/125 kHz takes 2.6-3.9 seconds of air time per frame of 60-100 bytes (calculated,
+  CR 4/5, preamble 8). So 9 frames take 24-35 seconds out of 10 minutes (4-6%), and 30 frames take 79-118 seconds
+  (13-20%), assuming that every frame has this length.
+- A stranger can choose a slower mode. At SF12/10.4 kHz/CR 4/8 a frame of 60 bytes takes 46 seconds and one of
+  100 bytes takes 71 seconds. A packet that waits more than 60 seconds is dropped, so in the model no more than
+  4 frames of 60 bytes go out, or about 31% of the time.
+- Replies are not in the table. There can be at most 11 more messages in 10 minutes, and one ack per message that
+  has a number.
+- If the owner has the digipeater on, a stranger can widen `DIGIFILTER` so that more packets are repeated. The
+  number depends on the stations around.
+- A radio that is turned on but waits because its values do not fit together starts to transmit when a stranger
+  changes `RF_BW`, `RF_SF` or `RF_FREQ` so that they fit.
 
-### คำเตือน
+### Warning
 
-เครื่องเตือนตลอดเวลาที่อยู่ในโหมดนี้ และไม่เตือนในอีกสองโหมด ทุกจุดอ่านจาก `config.message_commands` โดยตรง
+The device warns all the time while it is in this mode, and does not warn in the other two modes. Every place
+reads `config.message_commands` directly.
 
-| ที่ | สิ่งที่เห็น |
+| where | what is seen |
 |---|---|
-| หน้าเว็บ | แถบแดงที่ปิดไม่ได้พร้อมลิงก์ไปหน้าตั้งค่า ตามค่า `commands_insecure` ใน `GET /api/v1/state` ที่หน้าเว็บถามทุก 10 วินาที |
-| จอ | เครื่องหมาย `AT!` มุมขวาบน (จอ 72x40 เป็น `!`) `flushDisplay()` วาดทับทุกหน้าและ popup ตอนพักจอและตอนประหยัดพลังงานเครื่องแสดงเครื่องหมายนี้บนพื้นดำ ส่วนอีกสองโหมดปิดจอ เมื่อปิดจอในการตั้งค่าหรือปิดเครื่อง จอดับทุกโหมด คำเตือนที่หน้าเว็บและ log ยังอยู่ |
-| จอตอนเริ่มเครื่อง | ข้อความเต็ม 5 วินาที ไม่แสดงเมื่อตื่นจาก deep sleep |
-| พอร์ต serial | หนึ่งบรรทัดเมื่อเริ่มและทุก 10 นาที กับหนึ่งบรรทัดต่อคำสั่งที่รันพร้อมชื่อผู้ส่ง อักขระควบคุมเปลี่ยนเป็น `.` |
+| Web page | A red bar that cannot be closed, with a link to the settings page, following `commands_insecure` in `GET /api/v1/state`, which the web page asks every 10 seconds |
+| Screen | The mark `AT!` at the top right (`!` on a 72x40 screen). `flushDisplay()` draws it over every page and popup. During screen rest and power saving the device shows this mark on a black background, while the other two modes turn the screen off. When the screen is turned off in the settings or the device is turned off, the screen is dark in every mode. The warnings on the web page and in the log remain |
+| Screen at start | The full text for 5 seconds. Not shown on a wake from deep sleep |
+| Serial port | One line at start and every 10 minutes, and one line for each command run with the name of the sender. Control characters are changed to `.` |
 
-บรรทัดที่พอร์ต serial ออกทาง `consoleStream()` คือ USB CDC ถ้า build ใช้ ไม่อย่างนั้นคือ UART0 เมื่อเปิดไว้และไม่มีงานอื่นใช้
-นอกจากนั้นไปที่ log ซึ่ง build ที่ปิด log ไม่แสดง
+The lines of the serial port go out through `consoleStream()`, which is USB CDC if the build uses it, otherwise
+UART0 when it is turned on and no other job uses it. Otherwise they go to the log, which a build with the log off
+does not show.
 
-บอร์ดที่ไม่มีจอ (`lora-tracker`, `ht-ct62`, `ttgo-t1`, `NAWS4-ESP32S3`) เตือนที่หน้าเว็บและพอร์ต serial เท่านั้น
-ค่าโรงงานเปิด UART0 เฉพาะ `NAWS4-ESP32S3` อีกสามบอร์ดปิด UART0 และปิด log จึงเตือนที่หน้าเว็บอย่างเดียวจนกว่าจะเปิด UART0
-ไม่ประกาศโหมดนี้ทางอากาศ เพราะเท่ากับเชิญคนแปลกหน้า
+Boards without a screen (`lora-tracker`, `ht-ct62`, `ttgo-t1`, `NAWS4-ESP32S3`) warn only on the web page and the
+serial port. The factory default turns on UART0 only on `NAWS4-ESP32S3`. The other three boards have UART0 off and
+the log off, so they warn only on the web page until UART0 is turned on.
+This mode is not announced on air, because that would invite strangers.
 
-## ลายเซ็น
+## Signature
 
-ใช้ LMS (RFC 8554) ชุด `LMS_SHA256_M24_H10` กับ `LMOTS_SHA256_N24_W8` (RFC 9858)
-ซึ่งเป็นชุดพารามิเตอร์ที่ NIST SP 800-208 อนุมัติ แต่โครงการนี้ไม่ได้ทำตามข้อกำหนดทั้งหมดของ
-SP 800-208 เช่น เรื่องอุปกรณ์เก็บ key ทน quantum computer และตรวจด้วย SHA-256 อย่างเดียว
-key หนึ่งชุดลงลายเซ็นได้ 1,024 ครั้ง ชุด H5 ลงได้ 32 ครั้งและสั้นลง 2 ข้อความ
+It uses LMS (RFC 8554) with the set `LMS_SHA256_M24_H10` and `LMOTS_SHA256_N24_W8` (RFC 9858).
+This is a parameter set approved by NIST SP 800-208, but this project does not follow all requirements of
+SP 800-208, for example about the device that holds the key. The signature resists a quantum computer and is verified with
+SHA-256 only. One key can sign 1,024 times. The H5 set can sign 32 times and is 2 messages shorter.
 
-ข้อมูลที่ลงลายเซ็นมี 6 บรรทัด คั่นด้วย LF ไม่มี LF ปิดท้าย
+The signed data has 6 lines, separated by LF, with no LF at the end.
 
 ```text
 ESP32APRS signed AT 3
-<ID ของเครื่องปลายทาง>
-<callsign ของสถานีที่ส่ง>
-<index ฐานสิบ>
-<ชั่วโมงที่หมดอายุ นับจากปี 1970 ฐานสิบ>
-<คำสั่ง คั่นด้วย ^>
+<ID of the destination device>
+<callsign of the sending station>
+<index, decimal>
+<expiry hour counted from the year 1970, decimal>
+<commands, separated by ^>
 ```
 
-- ID คือ MAC จากโรงงาน (efuse) เป็นเลขฐานสิบหกตัวพิมพ์ใหญ่ 12 หลัก ไม่เป็นความลับ ไม่ซ้ำกัน
-  และไม่เปลี่ยนตามการตั้งค่า ชุดที่ทำให้เครื่องหนึ่งจึงใช้กับอีกเครื่องไม่ได้ แม้ใช้ key เดียวกันหรือสลับ callsign
-- callsign ของผู้ส่งเป็นตัวพิมพ์ใหญ่และตัด `-0` ออก สถานีอื่นคัดลอกไปส่งในชื่อตัวเองไม่ได้
-  คำตอบจึงกลับไปหาผู้สั่งจริง
-- เครื่องที่รู้เวลาไม่รันชุดที่หมดอายุ แต่นับว่า index ถูกใช้แล้ว ค่าเริ่มต้นคือ 24 ชั่วโมงหลังลงลายเซ็น ปัดขึ้น
-- เครื่องที่ยังไม่รู้เวลาไม่รันชุดที่มีวันหมดอายุ ตอบ `NO CLOCK` และนับว่า index ถูกใช้แล้วเช่นกัน
-- เครื่องที่ไม่มีทางรู้เวลาใช้ชุดที่ลงลายเซ็นด้วย `--no-expiry` (ชั่วโมงที่หมดอายุเป็น 0) ชุดนี้ใช้ได้จนกว่า index นี้หรือสูงกว่าถูกใช้
-  ถ้าส่งไม่ถึง ผู้ที่บันทึกไว้ส่งซ้ำภายหลังได้ จึงควรส่งชุดใหม่ที่มีแค่ `AT` ให้หมดค่า
+- The ID is the factory MAC (efuse) as 12 upper case hexadecimal digits. It is not secret, is unique, and does not
+  change with the settings. So a batch made for one device cannot be used on another, even with the same key or a
+  swapped callsign.
+- The callsign of the sender is in upper case with `-0` removed. Another station cannot copy the batch and send it
+  under its own name, so the reply goes back to the real sender of the command.
+- A device that knows the time does not run an expired batch, but counts the index as used. The default is
+  24 hours after signing, rounded up.
+- A device that does not know the time yet does not run a batch with an expiry. It replies `NO CLOCK` and also
+  counts the index as used.
+- A device that has no way to know the time uses batches signed with `--no-expiry` (expiry hour 0). Such a batch
+  stays valid until this index or a higher one is used. If it did not arrive, someone who recorded it can send it
+  later. So you should send a new batch with only `AT` to use it up.
 
-## รูปแบบข้อความ
+## Message format
 
-ข้อความหนึ่งยาวไม่เกิน 67 ตัวอักษร: `#`, index เป็นฐาน 32 (`0`–`9`, `A`–`V`) 3 หลัก,
-ตัวบอกชิ้น 1 ตัว และเนื้อหาไม่เกิน 62 ตัว
+One message is at most 67 characters: `#`, the index in base 32 (`0`-`9`, `A`-`V`) with 3 digits, 1 part
+identifier, and at most 62 characters of content.
 
-| ตัวบอกชิ้น | เนื้อหา |
+| part identifier | content |
 |---|---|
-| `a` `b` `c` | คำสั่งชิ้นที่ 1–3 ที่ไม่ใช่ชิ้นสุดท้าย เป็นข้อความอ่านได้ |
-| `0`–`3` | คำสั่งชิ้นสุดท้าย ตัวเลขคือจำนวนชิ้นก่อนหน้า |
-| `A`–`R` | ลายเซ็นเป็น Ascii85 (`!` ถึง `u` ไม่ใช้ตัวย่อ `z`) ชุด H5 ใช้ถึง `P` |
+| `a` `b` `c` | command parts 1-3 that are not the last part, as readable text |
+| `0`-`3` | the last command part. The digit is the number of parts before it |
+| `A`-`R` | the signature in Ascii85 (`!` to `u`, without the `z` short form). The H5 set goes up to `P` |
 
-ชิ้นแรกของคำสั่งขึ้นต้นด้วยชั่วโมงที่หมดอายุ 4 หลักฐาน 32 และ checksum 6 หลักฐาน 32
-แล้วจึงเป็นคำสั่ง คำสั่งทั้งชุดยาวได้ 238 ตัว checksum คือ 30 บิตแรกของ SHA-256 ของ
-ชั่วโมงที่หมดอายุ + คำสั่ง + ข้อความลายเซ็น ใช้หาว่าชิ้นใดเข้าชุดกันเท่านั้น ไม่ได้ให้ความปลอดภัย
+The first command part starts with the expiry hour as 4 base 32 digits and a checksum of 6 base 32 digits, and
+then the commands. All commands of a batch can be 238 characters long. The checksum is the first 30 bits of the
+SHA-256 of expiry hour + commands + signature text. It is only used to find which parts belong to one batch. It
+gives no security.
 
-ลายเซ็นที่ส่งตัด index และ type สองช่องของ RFC 8554 ออก เพราะเครื่องรู้ค่าอยู่แล้ว
-เหลือ 888 ไบต์ เป็น 18 ข้อความ รวมคำสั่งสั้นๆ อีก 1 ข้อความ
+The signature that is sent leaves out the index and the two type fields of RFC 8554, because the device already
+knows them. 888 bytes remain, which makes 18 messages, plus 1 more message for short commands.
 
-ควรส่งแบบไม่มีหมายเลขข้อความ (`{12`) เพื่อไม่ให้เครื่องตอบ ack ทุกชิ้น
-ถ้าโปรแกรมใส่หมายเลขเอง เครื่องตอบ ack เฉพาะชิ้นที่รับไว้ ชิ้นที่ไม่มีที่เก็บไม่ได้ ack
+Send the messages without a message number (`{12`), so that the device does not ack every part.
+If the program adds numbers by itself, the device acks only the parts that it accepted. A part that could not be
+stored gets no ack.
 
-| คำตอบ | ความหมาย |
+| reply | meaning |
 |---|---|
-| `#00A 2/2 OK^1` | รันสำเร็จ 2 จาก 2 คำสั่ง ตามด้วยคำตอบของแต่ละคำสั่ง ตัดที่ 67 ตัว |
-| `#00A 1/3 OK^ERR` | ชุดที่มีแต่คำถามหยุดที่คำสั่งแรกที่ไม่สำเร็จ |
-| `#00A NOT DONE, ERR: AT+DIGI_EN=9` | คำสั่งนี้ไม่สำเร็จ ยกเลิกทั้งชุดแล้ว |
-| `#00A NOT DONE, Failed to Save Configuration` | บันทึกไม่ได้ ค่าใน RAM กลับเป็นค่าเดิม ถ้าไฟล์ `/last.cfg` เขียนเสร็จแล้วแต่ `/default.cfg` เขียนและลบไม่ได้ การเริ่มครั้งหน้าอาจใช้ค่าใหม่จาก `/last.cfg` |
-| `#00A ANOTHER TRIAL IS RUNNING` | มีการทดลองอยู่แล้ว ข้อความที่ไม่ลงลายเซ็นได้คำตอบนี้ (ไม่มี `#00A`) เมื่อสั่งเริ่มใหม่ระหว่างการทดลองที่ลงลายเซ็นด้วย |
-| `#00A 0/2 NOT ALLOWED` | มีคำสั่งที่ไม่อยู่ในรายการ มีอักขระควบคุม หรือมีคำสั่งอื่นนอกจากเริ่มใหม่หลัง `AT+SAVECONFIG` จึงไม่รันทั้งชุด |
-| `#00A NOT DONE, digi_beacon interval out_of_range` | หน้าเว็บก็ไม่รับค่านี้ ยกเลิกทั้งชุดแล้ว บอกกลุ่ม ชื่อ และเหตุผลของค่าแรกที่ไม่ผ่าน |
-| `#00A NOT DONE, NO MEMORY` | ไม่มีที่เก็บสำเนาค่าเดิม จึงไม่รันทั้งชุด |
-| `#00A?BDz` | ขาดชิ้น B, D และคำสั่งชิ้นสุดท้าย (`z`) |
-| `#00A?*` | ครบแต่มีบางชิ้นผิด ให้ส่งใหม่ทั้งชุด |
-| `#00A WRONG SIGNATURE` | ลายเซ็นไม่ตรงกับ key, ID, callsign ของผู้ส่ง หรือเนื้อหา |
-| `#00A EXPIRED` | หมดอายุแล้ว index นี้ใช้ไม่ได้อีก |
-| `#00A NO CLOCK, SIGN WITHOUT EXPIRY` | เครื่องยังไม่รู้เวลา index นี้ใช้ไม่ได้อีก |
-| `#00A NOT STORED` | เขียน flash ไม่สำเร็จ จึงไม่รัน ส่งชุดเดิมซ้ำได้ |
-| `#00A TRIAL, CONFIRM WITHIN 10 MIN` | กำลังจะทดลองค่าใหม่ ดูหัวข้อการทดลองค่า |
-| `#00A NOT STARTED, UNSAVED SETTINGS, SEND AT+RESET` | มีค่าที่อยู่เฉพาะใน RAM จึงไม่เริ่มทดลอง ส่ง `AT+RESET` ที่ลงลายเซ็นก่อน ดู[การทดลองค่า](#การทดลองค่าที่อาจตัดการติดต่อ) |
-| `#00A CONFIRMED` | บันทึกค่าที่ทดลองลง flash แล้ว |
-| `#00A NOT SAVED YET, TRYING AGAIN` | ได้รับการยืนยันแล้วแต่เขียน flash ไม่สำเร็จ เครื่องลองใหม่เองทุก 30 วินาที |
-| `#00A NOT CONFIRMED` | ข้อความยืนยันไม่ถูกต้อง หรือไม่มีการทดลองนั้นอยู่ |
+| `#00A 2/2 OK^1` | 2 of 2 commands ran successfully, followed by the reply of each command, cut at 67 characters |
+| `#00A 1/3 OK^ERR` | A batch with only queries stops at the first command that fails |
+| `#00A NOT DONE, ERR: AT+DIGI_EN=9` | This command failed. The whole batch has been cancelled |
+| `#00A NOT DONE, Failed to Save Configuration` | The save failed and the values in RAM are back to the old ones. If the file `/last.cfg` was written but `/default.cfg` could not be written or deleted, the next start may use the new values from `/last.cfg` |
+| `#00A ANOTHER TRIAL IS RUNNING` | A trial is already running. An unsigned message also gets this reply (without `#00A`) when it orders a restart during a signed trial |
+| `#00A 0/2 NOT ALLOWED` | There is a command that is not in the list, there is a control character, or there is a command other than a restart after `AT+SAVECONFIG`. So the whole batch is not run |
+| `#00A NOT DONE, digi_beacon interval out_of_range` | The web page does not accept this value either. The whole batch has been cancelled. It gives the group, name and reason of the first value that fails |
+| `#00A NOT DONE, NO MEMORY` | There is no room to keep a copy of the old values, so the whole batch is not run |
+| `#00A?BDz` | Parts B, D and the last command part (`z`) are missing |
+| `#00A?*` | All parts are there but some are wrong. Send the whole batch again |
+| `#00A WRONG SIGNATURE` | The signature does not match the key, ID, callsign of the sender, or content |
+| `#00A EXPIRED` | The batch has expired. This index can no longer be used |
+| `#00A NO CLOCK, SIGN WITHOUT EXPIRY` | The device does not know the time yet. This index can no longer be used |
+| `#00A NOT STORED` | The flash write failed, so nothing ran. The same batch can be sent again |
+| `#00A TRIAL, CONFIRM WITHIN 10 MIN` | New values are about to be tried. See the section on the trial of values |
+| `#00A NOT STARTED, UNSAVED SETTINGS, SEND AT+RESET` | Some values are only in RAM, so the trial does not start. Send a signed `AT+RESET` first. See [trial of values](#trial-of-values-that-can-cut-the-contact) |
+| `#00A CONFIRMED` | The tried values have been saved to flash |
+| `#00A NOT SAVED YET, TRYING AGAIN` | The confirmation was received but the flash write failed. The device tries again by itself every 30 seconds |
+| `#00A NOT CONFIRMED` | The confirmation message is wrong, or there is no such trial |
 
-คำตอบที่ยังไม่ผ่านการตรวจ (`?`, `WRONG SIGNATURE` และ `NOT CONFIRMED`) ส่งครั้งเดียวโดยไม่มีหมายเลข
-จำกัด 30 ครั้งต่อชั่วโมงต่อกลุ่มผู้ส่ง และนับ `NOT CONFIRMED` แยกจากอีกสองแบบ คำตอบอื่นส่งซ้ำจนได้ ack ถ้า index ถูกใช้ไปแล้ว เครื่องไม่ตอบ
+Replies to input that has not passed the check (`?`, `WRONG SIGNATURE` and `NOT CONFIRMED`) are sent once without
+a message number. They are limited to 30 per hour per group of senders, and `NOT CONFIRMED` is counted apart from
+the other two. The other replies are sent again until they get an ack. If the index has already been used, the
+device does not reply.
 
-## การรับและข้อจำกัด
+## Receiving and limits
 
-- รับเฉพาะ index ที่ยังไม่ถูกใช้ เมื่อรัน index n แล้ว index ที่ต่ำกว่าหรือเท่ากับ n ใช้ไม่ได้อีก
-  ถ้าลงลายเซ็นไว้หลายชุด ต้องส่งตามลำดับ
-- เก็บ index ถัดไปลง flash ก่อนรันคำสั่ง ถ้าไฟดับระหว่างนั้น ชุดนั้นอาจไม่ได้รัน แต่ไม่รันซ้ำ
-  เขียน flash หนึ่งครั้งต่อชุดที่ลายเซ็นถูกต้อง คนอื่นทำให้ flash สึกไม่ได้
-- `KeyBook` จำ index ถัดไปของทุก key ที่เคยใช้ สูงสุด 16 key และไม่ลืม อัปโหลด key A, B แล้วกลับมา A
-  ชุดเก่าของ A จึงรันซ้ำไม่ได้ เมื่อเต็มจะปฏิเสธ key ใหม่ ถ้าอ่าน flash ไม่สำเร็จให้ปฏิเสธ ห้ามถือว่าว่าง
-- การกลับไปค่าโรงงาน (หน้าเว็บ, ปุ่มตอนเริ่มเครื่อง, หรือไม่มีไฟล์ตั้งค่า) เลิกใช้ key แต่เก็บ ID ของ key และ index ถัดไปไว้ใน NVS
-  เจ้าของเดิมจึงสั่งเครื่องของเจ้าของใหม่ไม่ได้ และชุดเก่าใช้ไม่ได้แม้อัปโหลด key เดิมอีก ไม่มีคำสั่ง AT สำหรับค่าโรงงาน
-- มีที่รวมชิ้นส่วน 4 ชุด แยกตามผู้ส่งกับ index สองชุดแรกให้เฉพาะ callsign เดียวกับเครื่อง (SSID ใดก็ได้)
-  ชุดที่มีชิ้นใหม่ภายใน 60 วินาทีไม่ถูกแย่งที่ นอกนั้นชุดที่มีชิ้นน้อยที่สุดออกก่อน
-- ชิ้นเดียวกันที่เนื้อหาต่างกันเก็บไว้คู่กันได้ รวมไม่เกิน 6 ชิ้นต่อชุด ลองได้ไม่เกิน 64 แบบด้วย checksum
-  แล้วจึงตรวจลายเซ็นหนึ่งครั้ง เว้น 5 วินาทีหลังไม่พบแบบที่เข้ากัน และ 10 วินาทีหลังลายเซ็นผิด
-- ขอชิ้นที่ขาดเมื่อเงียบไป 30 วินาทีและได้ลายเซ็นอย่างน้อยครึ่งหนึ่ง ถ้าไม่มีชิ้นใหม่จะเว้น 60, 120 และ 240 วินาที
-  สูงสุด 6 ครั้งต่อชุด ทิ้งชุดเมื่อไม่มีชิ้นใหม่ 10 นาทีหรือครบ 60 นาที
-- ตัวรับใช้ heap 8.9 kB เฉพาะตอนเปิดใช้และมี key
+- Only an index that has not been used is accepted. After index n has run, an index lower than or equal to n can
+  no longer be used. If you signed several batches, you must send them in order.
+- The next index is stored in flash before the commands run. If the power fails in between, that batch may not
+  have run, but it does not run again. There is one flash write per batch with a correct signature, so others
+  cannot wear the flash.
+- `KeyBook` remembers the next index of every key that has been used, up to 16 keys, and never forgets. If you
+  upload key A, then B, then go back to A, the old batches of A cannot run again. When it is full, it refuses a new
+  key. If reading flash fails, it must refuse, and never treat it as empty.
+- A return to factory defaults (web page, button at start, or no settings file) stops using the key, but keeps the
+  ID of the key and the next index in NVS. So the former owner cannot command the device of a new owner, and old
+  batches do not work even if the same key is uploaded again. There is no AT command for factory defaults.
+- There are 4 places for assembling parts, kept apart by sender and index. The first two are only for the same
+  callsign as the device (any SSID). A batch that got a new part within 60 seconds does not lose its place.
+  Otherwise the batch with the fewest parts is removed first.
+- Copies of the same part with different content can be kept side by side, at most 6 parts in total per batch. Up
+  to 64 combinations are tried with the checksum, and then the signature is verified once. There is a pause of
+  5 seconds after no fitting combination is found, and of 10 seconds after a wrong signature.
+- It asks for missing parts after 30 seconds of silence, when it has at least half of the signature. If no new part
+  arrives, it waits 60, 120 and 240 seconds, at most 6 times per batch. A batch is dropped after 10 minutes without
+  a new part, or after 60 minutes.
+- The receiver uses 8.9 kB of heap only while it is turned on and has a key.
 
-ผู้ที่ปลอม callsign ยังขัดขวางการส่งได้ เหมือนกวนสัญญาณ แต่สั่งงานเครื่องไม่ได้
-ผลจำลองจำนวน packet ที่ผู้ขัดขวางต้องส่ง (`MEASURED` บน host ไม่ใช่บนอากาศ)
+Someone who fakes the callsign can still block the sending, like jamming, but cannot command the device.
+Result of a simulation of the number of packets that the blocker has to send (`MEASURED` on the host, not on air).
 
-| วิธีขัดขวาง | เดิม | ปัจจุบัน |
+| way of blocking | before | now |
 |---|---:|---:|
-| ปลอม callsign ของผู้ส่งเพื่อยึดที่ | 6 ต่อชั่วโมง | 240 ต่อชั่วโมง |
-| สถานีใดก็ได้ เมื่อเจ้าของใช้ callsign ต่างจากเครื่อง | ประมาณ 40 ต่อชั่วโมง | ประมาณ 120 ต่อชั่วโมง |
-| ปลอมชิ้นส่วนใน index เดียวกัน | 1 ต่อการส่งหนึ่งครั้ง | 7 ต่อการส่งหนึ่งครั้ง |
+| fake the callsign of the sender to take a place | 6 per hour | 240 per hour |
+| any station, when the owner uses a callsign different from the device | about 40 per hour | about 120 per hour |
+| fake parts with the same index | 1 per sending | 7 per sending |
 
-แถวสุดท้ายคือข้อจำกัดที่ยอมรับ ชิ้นปลอม 7 ชิ้นที่มาทันทีหลังชิ้นจริงดันชิ้นจริงออกจากที่เก็บ 6 ชิ้น ชุดนั้นจึงไม่ได้รัน
-ถ้ามี 6 ชิ้นหรือน้อยกว่ายังรันได้ทุกครั้ง ผลเหมือนการกวนสัญญาณและไม่มีคำสั่งผิดใดรัน แก้ด้วยการส่งชุดเดิมซ้ำ
+The last row is an accepted limit. 7 fake parts that arrive right after a real part push the real part out of the
+store of 6 parts, so that batch does not run. With 6 or fewer it still runs every time. The effect is like
+jamming, and no wrong command runs. The fix is to send the same batch again.
 
-ข้อความจาก APRS-IS ที่ IGate ส่งออกอากาศเป็น third-party packet ผู้ส่งจริงอยู่ด้านใน
-`parseMessage()` แกะชั้นนอกหนึ่งชั้นตาม APRS101 หน้า 86 ลายเซ็นจึงเทียบกับผู้ส่งจริง
+A message from APRS-IS that an IGate puts on air is a third-party packet, with the real sender inside.
+`parseMessage()` removes one outer layer according to APRS101 page 86, so the signature is compared with the real
+sender.
 
-## คำสั่งที่อนุญาต
+## Allowed commands
 
-อนุญาตเฉพาะที่อยู่ในรายการของ `signed_commands.cpp` คำสั่งใหม่จึงใช้ไม่ได้จนกว่าจะมีคนเพิ่ม
-สคริปต์มีรายการเดียวกัน และการทดสอบเทียบทั้งสองฝั่งกับทุกคำสั่งใน source
+Only the commands in the list of `signed_commands.cpp` are allowed. So a new command cannot be used until someone
+adds it. The script has the same list, and a test compares both sides with every command in the source.
 
-| กลุ่ม | ผล | เหตุผล |
+| group | result | reason |
 |---|---|---|
-| คำถามที่ลงท้ายด้วย `?` | รัน | อ่านอย่างเดียว รหัสผ่านและ key ตอบ `***` |
-| `AT`, `AT+SAVECONFIG`, `AT+RESET`, `AT+RESTART` | รัน | จำเป็นต่อการใช้งาน การเริ่มใหม่ต้องอยู่ท้ายสุดและรอให้คำตอบออกก่อน |
-| `IGATE_*`, `DIGI_*`, `TRK_*`, `WX_*`, `TLM0_*` ด้าน beacon, ตำแหน่ง, path, filter และ telemetry | รัน | งานประจำของสถานี แก้กลับด้วยช่องทางเดิมได้ |
-| `RF2INET`, `INET2RF`, `*FILTER`, `DISP*`, `*_DISPLAY`, `TITLE`, `TIMEZONE`, `H_UP` | รัน | ไม่กระทบการเข้าถึงเครื่อง |
-| [คำสั่งที่เพิ่มการส่ง](#ปริมาณการส่งที่คนแปลกหน้าสั่งได้)จากสองกลุ่มข้างบน | รันเมื่อลงลายเซ็น | ทำให้เครื่องส่งจนเต็มช่องสัญญาณได้ |
-| `CONTRAST`, `DIM`, `DISP_BRIGHTNESS`, `OLED_ENABLE`, `OLED_TIMEOUT` | รันเมื่อลงลายเซ็น | ทำให้คำเตือนบนจอมืดหรือหายไปได้ |
-| `RF_*`, `RF1_*` ด้านความถี่และการมอดูเลต | **ทดลอง** | ค่าที่ผิดทำให้วิทยุติดต่อไม่ได้ |
-| `RF_EN`, `RF_MODE`, `RF_POWER`, `RF_LNA` และ `RF1_*` ชื่อเดียวกัน | **ทดลอง** เมื่อลงลายเซ็น | การเปิดเครื่องส่ง โหมดที่ส่งได้ และกำลังส่งเป็นความรับผิดชอบของเจ้าของ |
-| `IGATE_EN`, `TX_TIMESLOT` | **ทดลอง** | ตัดทาง APRS-IS หรือทำให้ตอบไม่ได้ |
-| `WIFI_MODE`, `WIFI_POWER`, `WIFI0EN`–`WIFI4EN` | **ทดลอง** เมื่อลงลายเซ็น | ตัด APRS-IS และหน้าเว็บของเจ้าของ |
-| รหัสผ่าน, SSID, key, `HTTP_*`, `BT_PIN` | ไม่อนุญาต | ทุกสถานีอ่านข้อความได้ และเปลี่ยนผู้ที่เข้าถึงเครื่อง |
-| `*_MYCALL`, `*_SSID`, `IGATE_MONICALL`, `HOST_NAME` | ไม่อนุญาต | เป็นตัวตนของสถานีและบัญชี APRS-IS |
-| `IGATE_HOST`, `APRS_PORT`, `NTP_HOST`, `GNSS_TCP_*`, `MQTT_*`, `EN_MQTT` | ไม่อนุญาต | server ปลายทางใหม่อาจได้รหัสผ่านที่เก็บไว้ หรือส่งคำสั่งเข้าเครื่องได้ |
-| `VPN`, `WG_*`, `PPP_*` | ไม่อนุญาต | เปลี่ยนเส้นทางเครือข่ายและบัญชี |
-| `AT_CMD_*`, `BT_*`, `UART*`, `EXT_TNC_*`, `GNSS_*` | ไม่อนุญาต | เป็นช่องทางรับคำสั่ง AT หรือส่งคำสั่งต่อไปยังอุปกรณ์อื่น |
-| `*_GPIO`, `*_PIN`, `*_ACTIVE`, `I2C*`, `MODBUS_*`, `ONEWIRE_*`, `COUNTER*`, `RF_TYPE`, `RF1_TYPE`, `TML0_DATA_CHANNEL` | ไม่อนุญาต | ผูกกับวงจรของบอร์ด ค่าที่ผิดอาจทำให้วงจรเสียหายหรือเครื่องไม่เริ่มทำงาน |
-| `PWR_*`, `RESET_TIMEOUT`, `STARTUP` | ไม่อนุญาต | ทำให้เครื่องหลับหรือเริ่มใหม่จนติดต่อไม่ได้ |
-| `TIME`, `SYNCTIME` | ไม่อนุญาต | เวลาใช้ตัดสินวันหมดอายุ |
-| `WIFI_AP_CH` | ไม่อนุญาต | มีผลหลังเริ่มใหม่เท่านั้น จึงทดลองไม่ได้ |
-| `LOG`, `LOGREAD`, `WIFI_SCAN`, `MODEM` | ไม่อนุญาต | คำตอบไม่พอดีหนึ่งข้อความ หรือใช้เฉพาะตอนต่อสาย |
+| queries that end in `?` | run | read only. Passwords and keys answer `***` |
+| `AT`, `AT+SAVECONFIG`, `AT+RESET`, `AT+RESTART` | run | needed for use. A restart must be last and waits for the reply to go out first |
+| `IGATE_*`, `DIGI_*`, `TRK_*`, `WX_*`, `TLM0_*` for beacon, position, path, filter and telemetry | run | daily work of the station. Can be changed back through the same channel |
+| `RF2INET`, `INET2RF`, `*FILTER`, `DISP*`, `*_DISPLAY`, `TITLE`, `TIMEZONE`, `H_UP` | run | do not affect access to the device |
+| [Commands that add transmissions](#how-much-a-stranger-can-make-the-device-transmit) from the two groups above | run when signed | can make the device transmit until the channel is full |
+| `CONTRAST`, `DIM`, `DISP_BRIGHTNESS`, `OLED_ENABLE`, `OLED_TIMEOUT` | run when signed | can make the warning on the screen dark or make it disappear |
+| `RF_*`, `RF1_*` for frequency and modulation | **trial** | a wrong value makes the radio unreachable |
+| `RF_EN`, `RF_MODE`, `RF_POWER`, `RF_LNA` and the `RF1_*` of the same names | **trial** when signed | turning on the transmitter, the modes that can transmit and the transmit power are the responsibility of the owner |
+| `IGATE_EN`, `TX_TIMESLOT` | **trial** | cuts the APRS-IS path or makes replies impossible |
+| `WIFI_MODE`, `WIFI_POWER`, `WIFI0EN`-`WIFI4EN` | **trial** when signed | cuts the APRS-IS and web page of the owner |
+| passwords, SSID, keys, `HTTP_*`, `BT_PIN` | not allowed | every station can read the message, and it changes who can access the device |
+| `*_MYCALL`, `*_SSID`, `IGATE_MONICALL`, `HOST_NAME` | not allowed | they are the identity of the station and the APRS-IS account |
+| `IGATE_HOST`, `APRS_PORT`, `NTP_HOST`, `GNSS_TCP_*`, `MQTT_*`, `EN_MQTT` | not allowed | a new destination server may get the stored password, or send commands into the device |
+| `VPN`, `WG_*`, `PPP_*` | not allowed | changes the network route and accounts |
+| `AT_CMD_*`, `BT_*`, `UART*`, `EXT_TNC_*`, `GNSS_*` | not allowed | they are channels that take AT commands, or forward commands to other devices |
+| `*_GPIO`, `*_PIN`, `*_ACTIVE`, `I2C*`, `MODBUS_*`, `ONEWIRE_*`, `COUNTER*`, `RF_TYPE`, `RF1_TYPE` | not allowed | tied to the board circuit. A wrong value may damage the circuit or stop the device from starting |
+| `PWR_*`, `RESET_TIMEOUT`, `STARTUP` | not allowed | makes the device sleep or restart so that it cannot be reached |
+| `TIME`, `SYNCTIME` | not allowed | the time is used to decide the expiry |
+| `WIFI_AP_CH` | not allowed | takes effect only after a restart, so it cannot be tried |
+| `LOG`, `LOGREAD`, `WIFI_SCAN`, `MODEM` | not allowed | the reply does not fit in one message, or they are used only with a cable |
 
-ชุดที่แก้ค่าถูกรับหรือยกเลิกทั้งชุด ไม่ว่าจะลงลายเซ็นหรือไม่ คำสั่ง AT รับตัวเลขใดก็ได้ แต่ `AT+DIGI_INTERVAL=0` ทำให้เครื่องส่งไม่หยุด
-เครื่องจึงเก็บสำเนาก่อนรัน และเมื่อรันแล้วตรวจด้วย `fw::settings::checkChange()` ซึ่งใช้ตารางเดียวกับหน้าเว็บ ก่อนบันทึก เริ่มใหม่ หรือเริ่มทดลอง
-ค่าที่ผิดอยู่ก่อนแล้วและชุดนี้ไม่ได้แตะไม่นับ แต่ค่าที่เพิ่งมีผลเพราะชุดนี้เปิดสวิตช์นับด้วย หลัง `AT+SAVECONFIG` มีได้แค่คำสั่งเริ่มใหม่ เพราะสิ่งที่บันทึกแล้วยกเลิกไม่ได้
+A batch that changes values is accepted or cancelled as a whole, signed or not. AT commands accept any number, but
+`AT+DIGI_INTERVAL=0` makes the device transmit without stopping. So the device keeps a copy before it runs the
+commands, and after that checks with `fw::settings::checkChange()`, which uses the same table as the web page,
+before it saves, restarts or starts a trial. A value that was already wrong and that this batch did not touch does
+not count, but a value that only now takes effect because this batch turns on a switch does count. After
+`AT+SAVECONFIG` only a restart command may follow, because what has been saved cannot be cancelled.
 
-การเปลี่ยนโหมดและ public key ทำได้จากหน้าเว็บเท่านั้น ไม่มีคำสั่ง AT สำหรับโหมด `setMode()` และ `uploadKey()` ปฏิเสธ
-ขณะที่รหัสผ่านเว็บยังเป็นค่าโรงงานหรือว่าง ระวังว่า Bluetooth และ MQTT ตั้ง `AT+HTTP_PASSWORD` ได้
-ความปลอดภัยจึงเท่ากับช่องทางที่อ่อนที่สุดที่เปิดไว้
+The mode and the public key can be changed only from the web page. There is no AT command for the mode.
+`setMode()` and `uploadKey()` refuse while the web password is still the factory default or empty. Note that
+Bluetooth and MQTT can set `AT+HTTP_PASSWORD`, so the security equals that of the weakest channel that is open.
 
-ไฟล์ตั้งค่าที่อัปโหลดเข้ามาไม่เปิดช่องทางนี้ เครื่องตั้งโหมดในไฟล์เป็น Off ก่อนนำไปใช้เสมอ แม้เป็น backup ของเครื่องเอง
-และบอกผู้ใช้ให้เปิดใหม่ที่หน้าเว็บ key ไม่อยู่ในไฟล์ตั้งค่า
-การอัปโหลดปิดโหมดใน RAM ด้วย ไม่อย่างนั้นการบันทึกครั้งต่อไปจะเขียนโหมดเดิมทับไฟล์ใหม่ และปิดโหมดใน `/last.cfg` ด้วย เพราะเครื่องใช้ไฟล์นี้เมื่อ `/default.cfg` หายหรืออ่านไม่ได้ ส่วนการบันทึกด้วยโหมด Off เขียนทั้งสองไฟล์อยู่แล้ว
+An uploaded settings file does not open this channel. The device always sets the mode in the file to Off before it
+applies it, even for a backup of the same device, and tells the user to turn it on again on the web page. The key
+is not in the settings file.
+The upload also turns the mode off in RAM, otherwise the next save would write the old mode over the new file. It
+turns the mode off in `/last.cfg` too, because the device uses this file when `/default.cfg` is missing or cannot
+be read. A save with mode Off already writes both files.
 
-ปุ่มค่าโรงงานบนเครื่องเปลี่ยนเฉพาะ RAM ค่าใน flash กลับมาเมื่อเริ่มใหม่ แต่โหมดไม่กลับ ถ้าโหมดที่โหลดมาไม่ใช่ Off
-`checkFactoryResetButton()` บันทึกค่าที่โหลดมาพร้อมโหมด Off ก่อนใช้ค่าโรงงาน ถ้าบันทึกไม่ได้จะมีข้อความใน log และเป็น Off จนถึงการเริ่มใหม่
+The factory button on the device changes only RAM. The values in flash come back after a restart, but the mode does
+not. If the loaded mode is not Off, `checkFactoryResetButton()` saves the loaded values with mode Off before it
+applies the factory defaults. If the save fails, there is a message in the log and the mode is Off until the
+restart.
 
-## การทดลองค่าที่อาจตัดการติดต่อ
+## Trial of values that can cut the contact
 
-สถานะอยู่ใน `Session` และใช้ `include/core/fsm.h`
+The state is in `Session` and uses `include/core/fsm.h`.
 
-| สถานะ | สิ่งที่เกิด | ออกเมื่อ |
+| state | what happens | leaves when |
 |---|---|---|
-| `Idle` | รันชุดธรรมดา | มีชุดที่มีคำสั่งกลุ่มทดลอง |
-| `Announced` | ห้ามบันทึกการตั้งค่า แจ้ง `TRIAL` ด้วยค่าเดิม | คำตอบออกจากคิวแล้ว หรือครบ 60 วินาที |
-| `Applying` | รันคำสั่ง เก็บสำเนาค่าใหม่ไว้บันทึก แล้วรอให้วิทยุทุกตัวใช้ค่าใหม่ | วิทยุพร้อม หรือวิทยุไม่รับค่าหรือครบ 60 วินาที ซึ่งเริ่มใหม่ด้วยค่าเดิม |
-| `OnTrial` | ใช้ค่าใหม่จาก RAM และตอบผลด้วยค่าใหม่ | ได้ข้อความยืนยันที่ถูกต้อง หรือครบ 10 นาที |
-| `Saving` | เขียน flash แล้วเลิกห้ามบันทึก ถ้าไม่สำเร็จลองใหม่ทุก 30 วินาที | สำเร็จ หรือครบ 10 นาทีเดิม |
-| `Restarting` | รอให้คำตอบออก แล้วเริ่มใหม่ด้วยค่าจาก flash | |
+| `Idle` | runs ordinary batches | there is a batch with a command of the trial group |
+| `Announced` | saving settings is forbidden. Announces `TRIAL` with the old values | the reply has left the queue, or after 60 seconds |
+| `Applying` | runs the commands, keeps a copy of the new values for saving, then waits for every radio to use the new values | the radios are ready. Or a radio refuses the values or 60 seconds pass, which restarts with the old values |
+| `OnTrial` | uses the new values from RAM and replies the result with the new values | a correct confirmation message is received, or after 10 minutes |
+| `Saving` | writes flash, then allows saving again. If it fails, tries again every 30 seconds | success, or the same 10 minutes pass |
+| `Restarting` | waits for the reply to go out, then restarts with the values from flash | |
 
 ```mermaid
 stateDiagram-v2
@@ -328,165 +392,208 @@ stateDiagram-v2
     Restarting --> [*]: starts with the values in flash
 ```
 
-เจ้าของจบการทดลองที่ไม่ลงลายเซ็นได้จากทุกสถานะ แล้วกลับไป `Idle` โดยไม่เริ่มใหม่ (`OwnerActs`)
+The owner can end an unsigned trial from any state, and it goes back to `Idle` without a restart (`OwnerActs`).
 
-- ถ้าค่าใหม่ทำให้ taskAPRS ค้าง ตัวจับเวลาของ `esp_timer` เริ่มเครื่องใหม่เอง 3 นาทีหลังรับชุด หรือ 11 นาทีหลังเปลี่ยนค่า
-  ตัวจับเวลาหยุดเมื่อยืนยันสำเร็จหรือเลิกทดลอง ไม่ตัดการเขียน config และให้ taskAPRS ทำงานก่อนหลังตื่นจาก light sleep
-- การทดลองไม่ตั้งชิปวิทยุเอง `src/radio/setup.cpp` ทำให้เหมือนผู้แก้ค่ารายอื่น ชิปจึงตรงกับ `config` เสมอ
-  แม้มีคนแก้ค่ากลับทันที หน้าเว็บแสดง `Applying` เหมือน `Announced`
-- flash มีแต่ค่าเดิมตลอดการทดลอง ไฟดับหรือเริ่มใหม่ด้วยเหตุใดก็ได้ค่าเดิมกลับมา
-- การเริ่มทดลองไม่เขียน flash และเริ่มได้เมื่อค่าที่ใช้อยู่ตรงกับ flash เท่านั้น ค่าที่อยู่เฉพาะใน RAM เกิดได้จาก
-  คำสั่ง AT ที่ยังไม่ได้ `AT+SAVECONFIG`, ปุ่ม Factory บนเว็บหรือปุ่มบนเครื่องที่ยังไม่ได้บันทึก และการบันทึกที่ล้มเหลว
-  ถ้าเริ่มทดลองทั้งที่มีค่าเหล่านี้ ค่าจะหายเมื่อเริ่มใหม่หรือกลายเป็นค่าถาวร จึงต้องให้เจ้าของเลือกก่อน
-  ทางออกคือส่ง `AT+RESET` ที่ลงลายเซ็น ซึ่งทิ้งค่าที่ยังไม่บันทึก แล้วลงลายเซ็นชุดทดลองใหม่ ในโหมด Insecure ค่าที่ค้างอาจมาจากคนแปลกหน้า
-  `AT+SAVECONFIG` จะเก็บค่าเหล่านั้นไว้ถาวร จึงใช้เฉพาะเมื่อแน่ใจว่าทุกค่าที่ค้างเป็นของเจ้าของเอง
-- ระหว่างทดลองชุดที่ลงลายเซ็น ไม่มีส่วนใดบันทึกการตั้งค่าได้ รวมถึงหน้าเว็บและ `AT+SAVECONFIG` เพราะเป็นชุดของเจ้าของเอง
-- เจ้าของไม่ต้องรอการทดลองที่ไม่ลงลายเซ็น การเปลี่ยนโหมด บันทึก อัปโหลดหรือลบไฟล์ตั้งค่า และอัปเดต firmware ที่หน้าเว็บ
-  จบการทดลองทันทีด้วย `OwnerActs` (`src/messaging/owner_acts.h`) ค่าเดิมกลับมาโดยไม่เริ่มใหม่ แล้วจึงทำงานนั้นต่อ
-  ถ้าหน้าที่บันทึกกำลังแสดงค่าของคนแปลกหน้า ได้คำตอบ 412 พร้อมค่าเดิม และต้องกดบันทึกอีกครั้ง ไม่มีคำตอบทางวิทยุ
-  ระหว่างที่ `OwnerActs` มีอยู่ taskAPRS ข้าม `service()` จึงไม่มีคำสั่งใดรันแทรก `AT+RESET` ที่ตอบไปแล้วยังเริ่มเครื่องใหม่
-- การยืนยันบันทึกเฉพาะค่าที่ชุดทดลองเปลี่ยน เครื่องเก็บสำเนา 3.6 kB สองชุดก่อนรันคำสั่ง (ถ้าไม่มีหน่วยความจำ การทดลองไม่เริ่ม)
-  และเก็บใหม่ในที่เดิมทันทีหลังรัน ค่าที่คนอื่นแก้หลังจากนั้นอยู่ใน RAM
-  และต้องบันทึกเองหลังการทดลอง ถ้ามีคนแก้ก่อนเปลี่ยนค่า การทดลองจะไม่เริ่ม เหลือช่วงไม่กี่มิลลิวินาทีขณะรันคำสั่งที่แยกไม่ได้
-- การทดลองกับการอัปเดต firmware ทำพร้อมกันไม่ได้ ใครเริ่มก่อนได้ก่อน อีกฝ่ายถูกปฏิเสธพร้อมเหตุผล (`src/app/firmware_update.cpp`) ยกเว้นการทดลองที่ไม่ลงลายเซ็น ซึ่งจบเมื่อเจ้าของเริ่มอัปเดต
-- ข้อความที่มี `AT+RESET` หรือ `AT+RESTART` ก็เช่นกัน ระหว่างอัปเดตได้คำตอบ `NOT DONE, FIRMWARE UPDATE RUNS` และไม่มีคำสั่งใดในข้อความนั้นรัน
-  เมื่อรับแล้ว การอัปเดตเริ่มไม่ได้จนเครื่องเริ่มใหม่ คำสั่งทาง serial และหน้าเว็บไม่เปลี่ยน
-- ชุดที่ลงลายเซ็นไม่ต้องรอการทดลองที่ไม่ลงลายเซ็นเช่นกัน ถ้าชุดนั้นแก้ค่า บันทึก ทดลอง หรือเริ่มใหม่ การทดลองของคนแปลกหน้าจบก่อน
-  แล้วชุดจึงรัน (`readyForSigned()`) ลายเซ็นจึงไม่เสียเปล่า ชุดที่มีแต่คำถามรันโดยไม่จบการทดลอง
-- ชุดทดลองมี `AT+SAVECONFIG` หรือ `AT+RESET` ไม่ได้ และเริ่มทดลองซ้อนการทดลองที่ลงลายเซ็นไม่ได้
-- ถ้าคำสั่งใดไม่สำเร็จหรือค่าใดไม่ผ่านการตรวจ ค่าเดิมกลับมาทันทีและการทดลองจบโดยไม่เริ่มใหม่ ถ้าวิทยุไม่รับค่า เครื่องเริ่มใหม่ด้วยค่าเดิม
-  คำตอบอาจออกทางวิทยุนั้นไม่ได้
+- If the new values make taskAPRS hang, a timer of `esp_timer` restarts the device by itself 3 minutes after the
+  batch is received, or 11 minutes after the values are changed. The timer stops when the confirmation succeeds or
+  the trial is dropped. It does not cut a config write, and it lets taskAPRS run first after a wake from light
+  sleep.
+- The trial does not set up the radio chip itself. `src/radio/setup.cpp` does it, the same as for any other change
+  of values. So the chip always matches `config`, even if someone changes a value back at once. The web page shows
+  `Applying` the same as `Announced`.
+- Flash holds only the old values during the whole trial. A power cut or a restart for any reason brings the old
+  values back.
+- Starting a trial does not write flash, and it can start only when the values in use match flash. Values that are
+  only in RAM can come from an AT command without `AT+SAVECONFIG`, a Factory button on the web or the button on the
+  device that has not been saved, and a save that failed. If a trial started with such values, they would be lost
+  at a restart or would become permanent. So the owner has to choose first. The way out is to send a signed
+  `AT+RESET`, which throws away the unsaved values, and then to sign a new trial batch. In Insecure mode the
+  unsaved values may come from a stranger. `AT+SAVECONFIG` would keep those values permanently, so use it only when
+  you are sure that all unsaved values are your own.
+- During a signed trial, nothing can save the settings, including the web page and `AT+SAVECONFIG`, because it is
+  the owner's own batch.
+- The owner does not have to wait for an unsigned trial. Changing the mode, saving, uploading or deleting a
+  settings file, and updating the firmware on the web page end the trial at once with `OwnerActs`
+  (`src/messaging/owner_acts.h`). The old values come back without a restart, and then that work goes on.
+  If the page being saved shows the values of a stranger, the answer is 412 with the old values, and you must press
+  save again. No reply goes out on the radio. While `OwnerActs` exists, taskAPRS skips `service()`, so no command
+  runs in between. An `AT+RESET` that has already been answered still restarts the device.
+- A confirmation saves only the values that the trial batch changed. The device takes two copies of 3.6 kB before
+  it runs the commands (without the memory the trial does not start), and takes a new one in the same place right
+  after they run. Values that others change after that are in RAM and they have to save them themselves after the
+  trial. If someone changes a value before the values are changed, the trial does not start. A window of a few
+  milliseconds remains, while the commands run, in which the changes cannot be told apart.
+- A trial and a firmware update cannot run at the same time. The one that starts first wins, and the other is
+  refused with a reason (`src/app/firmware_update.cpp`). The exception is an unsigned trial, which ends when the
+  owner starts an update.
+- The same applies to a message with `AT+RESET` or `AT+RESTART`. During an update it gets the reply
+  `NOT DONE, FIRMWARE UPDATE RUNS`, and no command in that message runs. Once it has been accepted, an update
+  cannot start until the device has restarted. Commands over serial and the web page do not change.
+- A signed batch does not wait for an unsigned trial either. If the batch changes values, saves, runs a trial or
+  restarts, the trial of the stranger ends first and then the batch runs (`readyForSigned()`), so the signature is
+  not wasted. A batch with only queries runs without ending the trial.
+- A trial batch cannot contain `AT+SAVECONFIG` or `AT+RESET`, and a trial cannot start on top of a signed trial.
+- If a command fails or a value does not pass the check, the old values come back at once and the trial ends
+  without a restart. If the radio refuses the values, the device restarts with the old values. The reply may not be
+  able to go out on that radio.
 
-### ยืนยันด้วยข้อความเดียว
+### Confirm with one message
 
-สคริปต์สุ่มค่าลับ 160 บิตต่อการทดลองหนึ่งครั้ง และใส่ hash ไว้หน้าคำสั่งในชุดที่ลงลายเซ็น
+The script draws a random secret of 160 bits for each trial, and puts its hash in front of the commands in the
+signed batch.
 
 ```text
-AT+TRIAL=<hash 39 หลักฐาน 32>^AT+RF_FREQ=433.775
+AT+TRIAL=<hash, 39 base 32 digits>^AT+RF_FREQ=433.775
 ```
 
-hash คือ SHA-256 ที่ตัดเหลือ 192 บิต ของข้อความ 5 บรรทัด คั่นด้วย LF ไม่มี LF ปิดท้าย
+The hash is SHA-256 cut to 192 bits, of a text of 5 lines separated by LF with no LF at the end.
 
 ```text
 ESP32APRS confirm trial 3
-<ID ของ key เป็นเลขฐานสิบหกตัวพิมพ์เล็ก 32 หลัก>
-<ID ของเครื่องปลายทาง>
-<index ฐานสิบ>
-<ค่าลับฐาน 32 จำนวน 32 หลัก>
+<ID of the key as 32 lower case hexadecimal digits>
+<ID of the destination device>
+<index, decimal>
+<secret, 32 base 32 digits>
 ```
 
-ข้อความยืนยันคือ `#00A!<ค่าลับ>` ยาว 37 ตัวอักษร ส่วนหัวนี้ใช้ 49 ตัว ชุดทดลองจึงมีคำสั่งได้ 189 ตัว
-ชุดทดลองที่ไม่มีส่วนหัวนี้ หรือชุดธรรมดาที่มี ได้คำตอบ `NOT ALLOWED`
+The confirmation message is `#00A!<secret>`, 37 characters long. This header takes 49 characters, so a trial batch
+can hold 189 characters of commands. A trial batch without this header, or an ordinary batch with it, gets the
+reply `NOT ALLOWED`.
 
-- ลายเซ็นคลุม hash และผูกกับเครื่อง key และ index อยู่แล้ว ตัว hash ก็รวมสามค่านี้ด้วย
-- รับเฉพาะตอนที่ค่าใหม่ใช้งานอยู่ (`OnTrial`) ข้อความที่มาก่อนนั้นไม่มีผล เพราะเจ้าของยังไม่มีทางเห็นว่าค่าใหม่ใช้ได้
-- มีผลครั้งเดียว ส่งซ้ำกี่ครั้งก็ได้ ได้ ack และคำตอบ `CONFIRMED` อีก แต่ไม่บันทึกซ้ำ
-- ข้อความที่ผิดใช้ SHA-256 หนึ่งครั้ง ไม่เปลี่ยนสถานะ ไม่ได้ ack และไม่กันข้อความที่ถูก ไม่ว่ามามากเท่าใด
-- เมื่อส่งแล้วทุกสถานีเห็นค่าลับ แต่ใช้ได้แค่ยืนยันสิ่งที่เจ้าของยืนยันไปแล้ว การทดลองครั้งใหม่ใช้ค่าใหม่
-- ผู้ที่กวนสัญญาณกันข้อความยืนยันไม่ให้ถึงได้ เครื่องจะกลับไปใช้ค่าเดิม
+- The signature covers the hash and is already tied to the device, key and index. The hash includes these three
+  values too.
+- It is accepted only while the new values are in use (`OnTrial`). A message that arrives before that has no
+  effect, because the owner has no way yet to see that the new values work.
+- It takes effect once. It can be sent again any number of times, and gets an ack and the `CONFIRMED` reply again,
+  but nothing is saved again.
+- A wrong message costs one SHA-256, does not change the state, gets no ack, and does not block the correct
+  message, however many arrive.
+- Once it is sent, every station sees the secret, but it can only confirm what the owner has already confirmed. A
+  new trial uses a new secret.
+- Someone who jams the signal can stop the confirmation from arriving. The device then goes back to the old values.
 
-**ส่งข้อความยืนยันหลังได้ยินตัวเครื่องเองด้วยค่าใหม่แล้วเท่านั้น** เช่น beacon ของเครื่อง การยืนยันเร็วเกินไปทำให้ค่าที่ติดต่อไม่ได้กลายเป็นค่าถาวร
+**Send the confirmation only after you have heard the device itself with the new values**, for example its beacon.
+Confirming too early makes values that cannot be reached permanent.
 
-- คำตอบไม่มีหลักฐานว่าใครส่ง สถานีใดก็ปลอม `#00A 1/1 OK` ในชื่อของเครื่องได้ คำตอบอย่างเดียวจึงไม่พอ
-- `BatchSender` ปฏิเสธการยืนยันจนกว่าจะมีคำตอบอื่นนอกจาก `TRIAL ...` เพราะข้อความที่ส่งซ้ำจะไปยืนยันค่าใหม่ทันทีที่เปลี่ยน
-- ถ้าได้ยินเครื่องด้วยค่าใหม่แต่พลาดคำตอบ ส่งบรรทัดยืนยันเป็นข้อความแชตธรรมดาที่ไม่เข้ารหัสถึงเครื่องนั้นได้
+- A reply has no proof of who sent it. Any station can fake `#00A 1/1 OK` under the name of the device. So a reply
+  alone is not enough.
+- `BatchSender` refuses a confirmation until there is a reply other than `TRIAL ...`, because a message that is
+  sent again and again would confirm the new values as soon as they change.
+- If you hear the device with the new values but miss the reply, you can send the confirmation line as an ordinary
+  unencrypted chat message to that device.
 
-## หน้าเว็บ
+## Web page
 
-หน้า Signed commands อยู่ต่อจาก Messages ทุก route ใต้ `/api/v1/commands` ต้อง login รวมทั้งการอ่าน
+The Signed commands page is after Messages. Every route under `/api/v1/commands` needs a login, including reads.
 
-- การ์ด This device แสดง ID ของเครื่อง key จำนวนลายเซ็นที่ใช้ ชุดถัดไป และการทดลองที่กำลังทำอยู่ มีตัวเลือกโหมดและช่องใส่ key ใหม่
-  ถ้ารหัสผ่านเว็บยังเป็นค่าโรงงาน จะเลือกโหมดอื่นนอกจาก Off หรือเก็บ key ไม่ได้ ก่อนเข้า Insecure หน้าเว็บถามอีกครั้งพร้อมบอกผลที่ตามมา
-- การ์ด Send a batch ส่งชุดคำสั่งไปเครื่องอื่น ใช้ได้แม้เครื่องนี้ไม่มี key
-- ช่องยืนยันอยู่แยกจากช่องวางชุดคำสั่ง ปรากฏเมื่อชุดเป็นการทดลองและมีคำตอบอื่นนอกจาก `TRIAL ...` แล้ว
-  ปุ่มใช้ได้เมื่อผู้ใช้ทำเครื่องหมายว่าได้ยินตัวเครื่องด้วยค่าใหม่ หน้าเว็บไม่ยืนยันเอง
+- The This device card shows the ID of the device, the key, the number of signatures used, the next batch and the
+  trial that is running. It has the mode choice and a field for a new key. While the web password is still the
+  factory default, no mode other than Off can be chosen and no key can be stored. Before it enters Insecure, the
+  web page asks again and tells what follows from it.
+- The Send a batch card sends a batch of commands to another device. It works even if this device has no key.
+- The confirmation field is separate from the field where the batch is pasted. It appears when the batch is a trial
+  and there is already a reply other than `TRIAL ...`. The button works when the user ticks that they heard the
+  device itself with the new values. The web page does not confirm by itself.
 
-## ส่งชุดคำสั่งจากหน้าเว็บ
+## Sending a batch from the web page
 
-`BatchSender` รับผลลัพธ์ของ `signed_at.py sign` ที่วางทั้งชุด แนะนำให้ใช้ `--tnc2`
-เพราะมี callsign ผู้ส่งและปลายทางให้ตรวจก่อนส่ง ลายเซ็นผูกกับ callsign ผู้ส่ง
-จึงต้องใส่ `--from` เป็น callsign ข้อความของเครื่องที่จะส่ง
+`BatchSender` takes the whole pasted output of `signed_at.py sign`. `--tnc2` is recommended, because it has the
+callsigns of the sender and destination to check before sending. The signature is tied to the callsign of the
+sender, so `--from` must be the message callsign of the device that will send.
 
-- ปฏิเสธก่อนส่งถ้าไม่ครบ มีหลายชุดปน ชิ้นซ้ำที่ไม่เหมือนกัน checksum ผิด หรือผู้ส่งกับปลายทางไม่ตรง
-- ส่งทีละข้อความเมื่อคิวส่งว่าง เว้นอย่างน้อย 2–25 วินาที ค่าเริ่มต้น 10 วินาที แล้วรอคำตอบ
-- ส่งซ้ำเฉพาะชิ้นที่ปลายทางขอ ถ้าไม่มีคำตอบใดภายใน 100 วินาทีจึงส่งใหม่ทั้งชุด ไม่เกิน 3 รอบ
-- หยุดเมื่อส่งครบ 4 เท่าของจำนวนชิ้น ครบ 45 นาที หรือผู้ใช้ยกเลิก
-- ข้อความยืนยันส่งซ้ำทุก 30 วินาทีจนได้ `CONFIRMED` ไม่เกิน 10 ครั้ง
+- It refuses before sending if the batch is incomplete, several batches are mixed, a repeated part differs, the
+  checksum is wrong, or the sender and destination do not match.
+- It sends one message at a time when the transmit queue is empty, with a gap of at least 2-25 seconds (default
+  10 seconds), and then waits for the reply.
+- It sends again only the parts that the destination asks for. If there is no reply at all within 100 seconds, it
+  sends the whole batch again, at most 3 rounds.
+- It stops after sending 4 times the number of parts, after 45 minutes, or when the user cancels.
+- A confirmation message is sent again every 30 seconds until `CONFIRMED` is received, at most 10 times.
 
-ผลจำลองทั้งสองฝั่ง 400 รอบ ช่องสัญญาณเดียวที่ SF12/125 kHz เว้น 10 วินาที สุ่มหายเท่ากันทั้งสองทิศทาง
-ไม่มี digipeater ชุดธรรมดามี 19 ข้อความ (`MEASURED` บน host)
+Result of a simulation of both sides, 400 rounds, a single channel at SF12/125 kHz, a gap of 10 seconds, random
+loss equal in both directions, no digipeater. An ordinary batch has 19 messages (`MEASURED` on the host).
 
-| หายต่อข้อความ | ได้คำตอบ | ข้อความที่ส่ง เฉลี่ย (95%) | เวลา เฉลี่ย (95%) |
+| loss per message | got a reply | messages sent, average (95%) | time, average (95%) |
 |---:|---:|---:|---:|
-| 0% | 400/400 | 19.0 (19) | 187 วินาที (187) |
-| 10% | 400/400 | 21.4 (24) | 245 วินาที (329) |
-| 20% | 399/400 | 25.3 (38) | 318 วินาที (506) |
+| 0% | 400/400 | 19.0 (19) | 187 seconds (187) |
+| 10% | 400/400 | 21.4 (24) | 245 seconds (329) |
+| 20% | 399/400 | 25.3 (38) | 318 seconds (506) |
 
-ทั้งกระบวนการทดลอง คือชุด 20 ข้อความ คำตอบสองครั้ง ข้อความยืนยัน และ `CONFIRMED`
-โดยผู้ใช้กดยืนยันทันทีที่เห็นคำตอบ เวลาที่ผู้ใช้ตัดสินใจต้องบวกเพิ่ม
+The whole trial process is a batch of 20 messages, two replies, a confirmation message and `CONFIRMED`, with the
+user pressing confirm as soon as the reply is seen. The time the user takes to decide has to be added.
 
-| หายต่อข้อความ | สำเร็จ | ข้อความที่ส่ง เฉลี่ย (95%) | เวลาทั้งหมด เฉลี่ย (95%) | ยืนยันเสร็จหลังเปลี่ยนค่า เฉลี่ย (95%, มากสุด) |
+| loss per message | success | messages sent, average (95%) | total time, average (95%) | confirmation done after the value change, average (95%, max) |
 |---:|---:|---:|---:|---:|
-| 0% | 400/400 | 21.0 (21) | 211 วินาที (211) | 10 วินาที (10, 10) |
-| 10% | 399/400 | 23.8 (27) | 277 วินาที (359) | 19 วินาที (40, 100) |
-| 20% | 399/400 | 28.2 (43) | 361 วินาที (556) | 33 วินาที (100, 220) |
+| 0% | 400/400 | 21.0 (21) | 211 seconds (211) | 10 seconds (10, 10) |
+| 10% | 399/400 | 23.8 (27) | 277 seconds (359) | 19 seconds (40, 100) |
+| 20% | 399/400 | 28.2 (43) | 361 seconds (556) | 33 seconds (100, 220) |
 
-รอบที่ไม่สำเร็จกลับไปใช้ค่าเดิม กำหนด 10 นาทีเริ่มนับเมื่อเปลี่ยนค่า จึงเหลือเวลาอย่างน้อยหกนาทีในทุกรอบที่สำเร็จ
+The rounds that did not succeed went back to the old values. The limit of 10 minutes is counted from the value
+change, so at least six minutes were left in every successful round.
 
-ระยะเว้น 10 วินาทีนับจากต้นข้อความถึงต้นข้อความ ที่ SF12 หนึ่งข้อความใช้ 4.1 วินาที เวลา 187 วินาทีของชุดธรรมดา
-จึงเป็นการออกอากาศของชุด 77 วินาที ช่วงเงียบ 18 ช่วงรวม 106 วินาที และคำตอบ 3 วินาที
-ช่วงเงียบเว้นไว้ให้ digipeater ทวนข้อความ (อีก 4.1 วินาที) และให้สถานีอื่นใช้ช่อง
+The gap of 10 seconds is counted from the start of one message to the start of the next. At SF12 one message takes
+4.1 seconds. So the 187 seconds of an ordinary batch are 77 seconds of batch on air, 18 silent gaps of 106 seconds
+in total, and 3 seconds of reply. The silent gaps leave room for a digipeater to repeat the message (another
+4.1 seconds) and for other stations to use the channel.
 
-| โหมด | ระยะเว้น | ช่องถูกใช้ โดยไม่มี / มี digipeater หนึ่งตัว | ทั้งกระบวนการ ไม่มีการสูญหาย |
+| mode | gap | channel use, without / with one digipeater | whole process, no loss |
 |---|---:|---:|---:|
-| SF12 | 10 วินาที | 41% / 82% | 211 วินาที |
-| SF12 | 6 วินาที | 68% / ชนกับ digipeater | 135 วินาที |
-| SF9 | 2 วินาที | 29% / 57% | 43 วินาที |
+| SF12 | 10 seconds | 41% / 82% | 211 seconds |
+| SF12 | 6 seconds | 68% / collides with the digipeater | 135 seconds |
+| SF9 | 2 seconds | 29% / 57% | 43 seconds |
 
-ที่ SF12 จึงไม่ควรลดระยะเว้น ยกเว้นช่องที่ไม่มีสถานีอื่นและไม่มี digipeater ส่วนโหมดที่เร็วกว่าลดได้
-โดยใช้ประมาณ 2.5 เท่าของเวลาออกอากาศหนึ่งข้อความ และไม่ต่ำกว่า 2 วินาที
+So at SF12 you should not reduce the gap, except on a channel with no other station and no digipeater. Faster modes
+can reduce it, using about 2.5 times the air time of one message, and not less than 2 seconds.
 
-## ใช้สคริปต์
+## Using the script
 
 ```sh
 tools/signed_at.py keygen --key ~/aprs.key
-tools/signed_at.py export --key ~/aprs.key          # บรรทัด SAT1:... สำหรับอัปโหลด
+tools/signed_at.py export --key ~/aprs.key          # the SAT1:... line to upload
 tools/signed_at.py sign --key ~/aprs.key --from N0CALL-7 --to N0CALL-10 --tnc2 \
     --device A1B2C3D4E5F6 "AT+DIGI_EN=1" "AT+SAVECONFIG"
 tools/signed_at.py resend --key ~/aprs.key 00A BDz
-tools/signed_at.py confirm --key ~/aprs.key 00A --tnc2   # หลังเห็นคำตอบด้วยค่าใหม่แล้วเท่านั้น
+tools/signed_at.py confirm --key ~/aprs.key 00A --tnc2   # only after a reply with the new values
 tools/signed_at.py status --key ~/aprs.key
 ```
 
-สคริปต์แสดงเครื่องปลายทาง เวลาหมดอายุ และคำสั่งทีละบรรทัด แล้วถามก่อนลงลายเซ็น ใช้ `--yes` ในสคริปต์อื่น
-จำ `--device` ไว้ตาม callsign ปลายทาง จึงใส่ครั้งแรกครั้งเดียว `--valid` กำหนดอายุเป็นชั่วโมง ส่วน `--no-expiry` ใช้กับเครื่องที่ไม่มีนาฬิกาเท่านั้น
-สคริปต์ไม่ส่งเอง ทุกคำสั่ง `sign` ใช้ index หนึ่งค่า
+The script shows the destination device, the expiry time and the commands line by line, and then asks before it
+signs. Use `--yes` in other scripts. It remembers `--device` for each destination callsign, so you give it only the
+first time. `--valid` sets the lifetime in hours. `--no-expiry` is only for a device without a clock.
+The script does not send by itself. Every `sign` command uses one index.
 
-ค่าลับของการทดลองเขียนลงไฟล์ key ในครั้งเดียวกับ index ก่อนสร้างลายเซ็น `sign` ไม่แสดงค่านี้
-`confirm` ถามก่อนว่าเห็นคำตอบด้วยค่าใหม่แล้วหรือยัง พิมพ์ซ้ำได้ตราบที่ยังเป็นหนึ่งใน 8 ชุดล่าสุด
+The secret of a trial is written to the key file together with the index, before the signature is made. `sign` does
+not show this value. `confirm` first asks whether you have seen a reply with the new values. It can be printed
+again as long as it is one of the latest 8 batches.
 
-**การใช้ index ซ้ำทำให้คนอื่นปลอมคำสั่งได้** สคริปต์จึงเก็บ index ใหม่ลงดิสก์ก่อนสร้างลายเซ็น
-และจดไว้อีกที่ใน `~/.local/state/esp32aprs-signed-at/` แยกตาม ID ของ key
+**Using an index twice lets others fake commands.** So the script stores the new index on disk before it makes the
+signature, and also records it in another place, `~/.local/state/esp32aprs-signed-at/`, by the ID of the key.
 
-- ถ้าไม่มีบันทึกของ key นั้นบนเครื่องนี้ สคริปต์ไม่ลงลายเซ็นและไม่ export การคัดลอกไฟล์ key ไปเครื่องอื่นจึงใช้ไม่ได้
-- lock ตาม ID ของ key ไฟล์สำเนาสองชื่อจึงใช้พร้อมกันไม่ได้
-- `takeover` ย้าย key ไปเครื่องใหม่แบบถาวร ต้องบอกเลขชุดสุดท้าย พิมพ์ `MOVE` และข้าม index ไปหนึ่งในสี่ของ key
-  ห้ามใช้ key นั้นบนเครื่องเดิมอีก ถ้าไม่แน่ใจให้สร้าง key ใหม่
-- ถ้ากู้ไฟล์จาก backup บนเครื่องเดิม สคริปต์จะหยุดและบอกค่าที่ต้องใช้กับ `skip`
-  ถ้ากู้ทั้งดิสก์ บันทึกจะเก่าตามไปด้วยและสคริปต์ไม่มีทางรู้ ให้สร้าง key ใหม่
-- หลังล้าง NVS ให้ `export` ใหม่ก่อนอัปโหลด บรรทัดที่ export มี index ถัดไป
-  ถ้าใช้บรรทัดเก่า ผู้ที่บันทึกข้อความเก่าไว้จะส่งซ้ำได้
+- If there is no record of that key on this machine, the script does not sign and does not export. So copying the
+  key file to another machine does not work.
+- The lock is by the ID of the key, so two copies of the file with different names cannot be used at the same time.
+- `takeover` moves the key to a new machine permanently. You must give the number of the last batch and type
+  `MOVE`, and it skips a quarter of the indexes of the key. You must never use that key on the old machine again.
+  If you are not sure, create a new key.
+- If you restore the file from a backup on the same machine, the script stops and tells the value to use with
+  `skip`. If you restore the whole disk, the record is old too and the script has no way to know. Create a new key.
+- After NVS is erased, run `export` again before you upload. The exported line holds the next index. If you use an
+  old line, someone who recorded old messages can send them again.
 
-## ส่วนขยายที่เป็นไปได้: คำตอบที่ปลอมไม่ได้
+## Possible extension: replies that cannot be faked
 
-ยังไม่ทำ เครื่องมีแค่ public key จึงพิสูจน์คำตอบของตัวเองไม่ได้ คำตอบปลอมทำให้เจ้าของยืนยันค่าที่ติดต่อไม่ได้
-แต่ทำให้คำสั่งของคนอื่นรันไม่ได้ หน้าเว็บและสคริปต์จึงเตือน และปฏิเสธการยืนยันก่อนมีคำตอบด้วยค่าใหม่
+Not done yet. The device has only the public key, so it cannot prove its own replies. A fake reply can make the
+owner confirm values that cannot be reached, but cannot make a command of someone else run. So the web page and the
+script warn, and refuse a confirmation before there is a reply with the new values.
 
-1. `export` แนบ answer key 128 บิตไปกับ public key และหน้าเว็บเก็บทั้งสองค่า
-2. คำตอบสุดท้ายปิดด้วย MAC 40 บิต (ฐาน 32 จำนวน 8 หลัก) ของ index และคำตอบ ตรวจด้วย `signed_at.py check`
-3. ใช้ NVS 16 B ต่อ key, Flash ราว 400 B (`INFERRED`) และ 8 ตัวอักษรของคำตอบ บรรทัดที่ export จะเป็นความลับ
+1. `export` adds a 128 bit answer key to the public key, and the web page stores both values.
+2. The last reply ends with a MAC of 40 bits (8 base 32 digits) over the index and the reply, checked with
+   `signed_at.py check`.
+3. It uses 16 B of NVS per key, about 400 B of Flash (`INFERRED`) and 8 characters of the reply. The exported line
+   would be secret.
 
-## สิ่งที่ยังเหลือ
+## What is left
 
-`REQUIRES HARDWARE MEASUREMENT`: เวลาตรวจลายเซ็น, stack watermark ของ taskAPRS ตอนบันทึก, ไฟดับระหว่างเขียน NVS
-และการเปลี่ยนวิทยุกับ Wi-Fi ระหว่างทดลอง ผลรวม stack frame แบบ static อยู่ใน `include/main.h`
+`REQUIRES HARDWARE MEASUREMENT`: the time to verify a signature, the stack watermark of taskAPRS while saving, a
+power cut during an NVS write, and the change of radio and Wi-Fi during a trial. The static sum of the stack frames
+is in `include/main.h`.

@@ -1,26 +1,28 @@
-# Product line: ใครเป็นเจ้าของอะไร
+# Product line: who owns what
 
-เป้าหมายคือเพิ่ม hardware, เลือก optional driver ของ product หรือเพิ่ม provider หลัง contract เดิม
-ได้โดยไม่แก้ application logic ที่ไม่เกี่ยว เอกสารนี้เป็นกติกาของการจัดวางนั้น รายละเอียดของ domain
-อยู่ใน [โครงสร้างเฟิร์มแวร์](architecture.md)
-ขั้นตอนเพิ่ม board, product, sensor และ network provider อยู่ใน [การเพิ่มของใหม่](extending.md)
+[ภาษาไทย](product-line_TH.md)
 
-## เจ้าของข้อมูล
+The goal is to add hardware, choose an optional driver of a product, or add a provider behind an existing
+contract, without editing unrelated application logic. This document gives the rules of that layout. Domain
+details are in [Firmware structure](architecture.md).
+The steps to add a board, product, sensor and network provider are in [Adding new things](extending.md).
 
-| เรื่อง | เจ้าของรายเดียว |
+## Data owners
+
+| Subject | Single owner |
 |---|---|
-| Board facts: สิ่งที่บัดกรีบนบอร์ด, ขา, ค่าเริ่มต้นของเครื่องใหม่ | `include/board/profiles/<board>.h` |
-| เลขของ sensor input (`PORT_*`) ซึ่งถูกบันทึกถาวร | `include/sensor.h` |
-| Product choices: board, feature, sensor, ชื่อ firmware | `custom_*` ของแต่ละ env ใน `platformio.ini` |
-| Build decisions: requires, conflicts, sources, libs, defines, registration | `product/catalog.toml` ตัดสินโดย `tools/product.py` |
-| ตัวตนของ sensor family: port และความหมายของ address | `ports`, `address` ของ part ใน catalog |
-| ตัวตนของ sensor family: ชนิดที่อุปกรณ์หนึ่งตัวอ่านได้, address ตายตัว, register map | header ของ family (`quantities`, `deviceAddress`) |
-| การเอาแผนไปใช้กับ PlatformIO | `tools/build_parts.py` |
-| แปลง define เป็นค่า C++ | `include/core/features.h`, `include/display/present.h`, `include/board/profile.h` |
-| Driver state: vendor object, buffer, retry, อายุ resource | adapter ของ domain เช่น `src/sensors/i2c/`, `src/network/`, `src/drivers/` |
-| Runtime settings: ค่าที่ผู้ใช้ตั้งและบันทึก | `Configuration`, `src/config/`, `src/settings/` ไม่ขึ้นกับ catalog |
-| Telemetry และค่าที่อ่านข้าม task | owner ของ domain เผยแพร่ snapshot; APRS telemetry อยู่กับ `aprs/telemetry_owner.cpp` |
-| Lifecycle: boot, sleep, wake, restart, task | `src/app/` และลำดับการเรียกใน `src/main.cpp` |
+| Board facts: what is soldered on the board, pins, default values of a new device | `include/board/profiles/<board>.h` |
+| Sensor input numbers (`PORT_*`), which are saved permanently | `include/sensor.h` |
+| Product choices: board, feature, sensor, firmware name | `custom_*` of each env in `platformio.ini` |
+| Build decisions: requires, conflicts, sources, libs, defines, registration | `product/catalog.toml`, decided by `tools/product.py` |
+| Identity of a sensor family: port and the meaning of the address | `ports`, `address` of the part in the catalog |
+| Identity of a sensor family: types that one device can read, fixed address, register map | header of the family (`quantities`, `deviceAddress`) |
+| Applying the plan to PlatformIO | `tools/build_parts.py` |
+| Converting defines into C++ values | `include/core/features.h`, `include/display/present.h`, `include/board/profile.h` |
+| Driver state: vendor object, buffer, retry, resource lifetime | adapter of the domain, such as `src/sensors/i2c/`, `src/network/`, `src/drivers/` |
+| Runtime settings: values that the user sets and saves | `Configuration`, `src/config/`, `src/settings/`; does not depend on the catalog |
+| Telemetry and values read across tasks | the owner of the domain publishes a snapshot; APRS telemetry is with `aprs/telemetry_owner.cpp` |
+| Lifecycle: boot, sleep, wake, restart, task | `src/app/` and the call order in `src/main.cpp` |
 
 ```mermaid
 flowchart LR
@@ -39,54 +41,60 @@ flowchart LR
     USER["settings of the user"] -.->|at run time| FW
 ```
 
-แยกสี่เรื่องนี้เสมอ: compile ไว้, มี hardware จริง, ผู้ใช้เปิดใช้ และสถานะขณะทำงาน
-การ compile ไม่ได้แปลว่ามีอุปกรณ์ และ sensor ภายนอกเสียบได้ทุกบอร์ด product ที่ส่งมอบจึงใช้
-`custom_sensors = all` เป็นค่าเริ่มต้น
+Always keep these four things separate: compiled in, hardware really present, enabled by the user, and state at
+run time. Compiled in does not mean that the device is there, and external sensors can be plugged into every
+board. So shipped products use `custom_sensors = all` as the default.
 
-### Catalog กับ board profile พบกันอย่างไร
+### How the catalog and the board profile meet
 
-Profile บอกว่าบอร์ดมีอะไรด้วย `FW_HAS_...` ส่วน part ใน catalog บอกด้วย `board = "FW_HAS_..."` ว่า
-ต้องใช้ library หรือ source ใด resolver อ่าน macro จาก header ของ profile จึงไม่มีรายชื่อบอร์ดชุดที่สอง
-part ที่เป็น `board_only` เลือกหรือถอดจาก product ไม่ได้
+The profile says what the board has with `FW_HAS_...`. A part in the catalog says with `board = "FW_HAS_..."`
+which library or source it needs. The resolver reads the macros from the profile header, so there is no second
+list of board names. A part that is `board_only` cannot be selected or removed from a product.
 
-### ข้อมูลใน board profile มีสี่ชนิด
+### The data in a board profile is of four kinds
 
-| ชนิด | field | ใครเปลี่ยนได้ |
+| Kind | field | Who can change it |
 |---|---|---|
-| Board facts: บัดกรีหรือต่อสายมาแล้ว | ชิปและขาวิทยุ, `drive` (PA, curve), `gnssSoldered`, `pmu`, `rails`, `battery`, `fan`, `leds`, `pixels`, `panel`, `sd`, `encoder`, ขา power/reset, `wired`, mask ของขา, `FW_HAS_...` | ไม่มี ต้องทำ profile ใหม่ |
-| Board defaults: ค่าของเครื่องใหม่ | `accessPoint`, `radio.on`, `drive.factory`, gain/offset, `uart0/1`, `gnss`, `i2c`, `i2c1`, `display`, `atPort`, `bmeAddress` | ผู้ใช้ บนหน้าเว็บ |
-| Optional expansion: สิ่งที่ผู้ใช้ต่อเพิ่ม | `header`, `unsetI2c`, sensor ภายนอก (`custom_sensors = all`), จอที่เสียบเพิ่ม | product และผู้ใช้ ตรวจตอน runtime |
-| Model overrides: เลือกแบบของค่าเริ่มต้น | `Modem::Sim7000` (ชนิด module บนบอร์ด), `Preset::LoraTracker`, `Preset::Naws4`, `Preset::NoRadioBus` (ค่าเริ่มต้นของการใช้งานบอร์ดนั้น) | profile เลือก ค่าอยู่ใน `config/board_defaults.cpp` |
+| Board facts: already soldered or wired | radio chips and pins, `drive` (PA, curve), `gnssSoldered`, `pmu`, `rails`, `battery`, `fan`, `leds`, `pixels`, `panel`, `sd`, `encoder`, power/reset pins, `wired`, pin masks, `FW_HAS_...` | No one; a new profile must be made |
+| Board defaults: values of a new device | `accessPoint`, `radio.on`, `drive.factory`, gain/offset, `uart0/1`, `gnss`, `i2c`, `i2c1`, `display`, `atPort`, `bmeAddress` | The user, on the web page |
+| Optional expansion: things that the user adds | `header`, `unsetI2c`, external sensors (`custom_sensors = all`), an added display | product and user; checked at runtime |
+| Model overrides: choosing the style of defaults | `Modem::Sim7000` (module type on the board), `Preset::LoraTracker`, `Preset::Naws4`, `Preset::NoRadioBus` (defaults for the use of that board) | selected by the profile; the values are in `config/board_defaults.cpp` |
 
-`pixels.announces` บอกว่า pixel แสดงสถานะ (ขาวตอนเริ่ม, น้ำเงินเมื่อได้ตำแหน่ง GNSS) หรือใช้แค่ TX/RX
+`pixels.announces` says whether the pixel shows status (white at start, blue when a GNSS position is found) or
+is used only for TX/RX.
 
-### Role ของ buoy กับ carrier
+### The buoy role and the carrier
 
-`custom_features = buoy` คือ role: access policy (เปิด AP เสมอ), ปุ่ม BOOT เป็น LED Morse, ตัดไฟเมื่อแบตหมด,
-ค่าเริ่มต้นใน `board_defaults.cpp` และไม่รับ update จาก server (`board::firmwareFile` ว่าง) role นี้พาการต่อสายของ
-carrier มาด้วย (`include/board/profiles/buoy_carrier.h`: ขา GNSS, power, วงจรแบต) ซ้อนบน profile ของบอร์ดใดก็ได้
-`ht-ct62` กับ `ht-ct62-buoy` จึงใช้ `custom_board = ht_ct62` ตัวเดียวกัน ส่วน code อื่นถาม `fw::feature::buoy`
-หรือ `FW_IS_BUOY` ของ `board/profile.h` เท่านั้น
+`custom_features = buoy` is a role: access policy (the AP is always on), the BOOT button is a Morse LED, power
+is cut when the battery is empty, default values in `board_defaults.cpp`, and no update from the server
+(`board::firmwareFile` is empty). This role brings the wiring of the carrier with it
+(`include/board/profiles/buoy_carrier.h`: GNSS pins, power, battery circuit), layered on the profile of any
+board. So `ht-ct62` and `ht-ct62-buoy` use the same `custom_board = ht_ct62`. Other code asks only
+`fw::feature::buoy` or `FW_IS_BUOY` of `board/profile.h`.
 
-### การ build ใช้แผนอย่างไร
+### How the build uses the plan
 
-`tools/build_parts.py` เป็น pre script ที่บางที่สุด: หา plan ของ env แล้ว
+`tools/build_parts.py` is the thinnest possible pre script: it gets the plan of the env and then
 
-- ใส่ `CPPDEFINES` (รวม `FW_BOARD`) ก่อนที่ใครจะ clone env จึงถึง framework และ library ใน `lib/` ด้วย
-- ไม่คอมไพล์ source ใน `plan.excluded`
-- ตั้ง `lib_deps`, `lib_extra_dirs`, `lib_ignore` ใน project config ก่อน library finder ทำงาน
-  PlatformIO ติดตั้งตัวที่ยังขาดเองตอน build แรก รอบต่อไปไม่ใช้ network สิ่งที่ env ของผู้ใช้เขียนเองยังอยู่
-  PlatformIO 6.2 ลบ library ทั้งหมดของ env ที่ไม่มี `lib_deps` ใน ini ก่อน build ทุกครั้ง `[env]` จึงมี `lib_deps = SPI`
-  ซึ่งเป็น library ของ framework และไม่ทำให้ติดตั้งอะไรเพิ่ม ห้ามลบบรรทัดนี้
-- เขียน `$BUILD_DIR/generated/` คือ `plan.txt` และ header ของ composition เฉพาะเมื่อเนื้อหาเปลี่ยน และใส่
-  folder นี้ใน `CPPPATH` แถวใหม่ใน `HEADERS` ของ `tools/product.py` คือ header ใหม่หนึ่งไฟล์ host test สร้างชุด
-  เดียวกันด้วย `python3 tools/product.py generate ENV DIR [-c INI]`
-- `copy_firmware.py` ใช้ชื่อ firmware จากแผน
+- puts `CPPDEFINES` (including `FW_BOARD`) before anyone clones env, so they also reach the framework and the
+  libraries in `lib/`
+- does not compile the sources in `plan.excluded`
+- sets `lib_deps`, `lib_extra_dirs`, `lib_ignore` in the project config before the library finder runs.
+  PlatformIO installs the missing ones itself at the first build; later builds do not use the network. What the
+  user's env wrote itself stays.
+  PlatformIO 6.2 deletes all libraries of an env that has no `lib_deps` in ini before every build. So `[env]`
+  has `lib_deps = SPI`, which is a framework library and installs nothing more. This line must never be removed.
+- writes `$BUILD_DIR/generated/`, that is `plan.txt` and the composition headers, only when the content changes,
+  and puts this folder into `CPPPATH`. A new row in `HEADERS` of `tools/product.py` is one new header file.
+  Host tests build the same set with `python3 tools/product.py generate ENV DIR [-c INI]`
+- `copy_firmware.py` uses the firmware name from the plan
 
-`platformio.ini` จึงไม่มีชื่อ library ของ product ใน `lib_deps` ผลคือ `pio pkg install` ไม่ดึง library ของ product (build แรกหรือการทำ index
-ของ IDE ดึงให้) เลือกแบบนี้แทนการเก็บรายการรวมใน ini ซึ่งจะเป็นรายการที่สองคู่กับ catalog
-PlatformIO ไม่ถอน library ที่เลิกใช้ออกจาก `.pio/libdeps` ให้แล้ว แผนจึงใส่ชื่อ library ทุกตัวของ catalog
-ที่ product ไม่เลือกลง `lib_ignore` เพื่อไม่ให้ library finder หยิบของเก่ามา build
+So `platformio.ini` has no product library name in `lib_deps`. As a result `pio pkg install` does not fetch
+product libraries (the first build or the indexing of the IDE fetches them). This was chosen instead of keeping
+a combined list in ini, which would be a second list next to the catalog.
+PlatformIO does not remove unused libraries from `.pio/libdeps`, so the plan puts the name of every
+catalog library that the product does not select into `lib_ignore`, so that the library finder does not pick up
+and build an old one.
 
 ```sh
 python3 tools/product.py explain ht-ct62
@@ -94,219 +102,244 @@ python3 tools/product.py explain reduced_sensors -c tests/product/reduced.ini
 pio run -c tests/product/reduced.ini -e reduced_sensors
 ```
 
-### สิ่งที่ resolver ปฏิเสธ
+### What the resolver rejects
 
-ID ที่ไม่รู้จัก, source/define/port มีเจ้าของสองราย, dependency วน, capability ไม่มี provider,
-conflict, capability ชนิด `one` (panel, pmu) มีสอง provider, ถอด part ที่ part อื่นต้องใช้,
-platform ที่ไม่รู้จัก, `build_flags` ที่ตั้ง macro ของ catalog หรือ `FW_BOARD` เอง ข้อความบอก env และสายของ dependency
-ส่วน `uplink` มีหลาย provider ได้
-การชนของขาหรือ UART ที่ผู้ใช้เลือกเองยังตรวจตอน runtime เหมือนเดิม
+Unknown ID, a source/define/port with two owners, dependency cycle, capability with no provider,
+conflict, a capability of the `one` kind (panel, pmu) with two providers, removing a part that another part
+needs, unknown platform, and `build_flags` that set a catalog macro or `FW_BOARD` themselves. The message
+names the env and the dependency chain.
+`uplink` can have several providers.
+Clashes of pins or UARTs that the user selects are still checked at runtime as before.
 
-## Composition และ lifecycle
+## Composition and lifecycle
 
-part ที่ `src/main.cpp` ต้องเรียกบอก `header` และ `hooks = { stage = "function" }` ใน catalog ชื่อ stage มาจาก
-`STAGES` ของ `tools/product.py` แต่ละ stage เป็นฟังก์ชันใน `product_parts.h` ที่เรียก part ของ product ตรง ๆ
-stage ที่ไม่มี part เป็นฟังก์ชันว่าง จึงไม่มี table, function pointer, array หรือ `#if` ส่วน `main.cpp` ยังเป็นผู้
-กำหนดว่าแต่ละ stage อยู่ตรงไหนระหว่างขั้นคงที่ เพิ่ม stage เมื่อมีจุดเรียกใหม่จริงเท่านั้น
+A part that `src/main.cpp` must call declares `header` and `hooks = { stage = "function" }` in the catalog. The
+stage names come from `STAGES` of `tools/product.py`. Each stage is a function in `product_parts.h` that calls
+the parts of the product directly. A stage with no part is an empty function. So there is no table, function
+pointer, array or `#if`. `main.cpp` still decides where each stage sits between the fixed steps. Add a stage
+only when there is really a new call point.
 
-| Stage | จุดเรียก | part ตอนนี้ |
+| Stage | Call point | Parts now |
 |---|---|---|
-| `startStorage` | `setup()` หลัง `PowerOn()` ก่อน `logBootDiagnostics()` | `sd` |
-| `restoreClock` | `setup()` หลังไฟแสดงการเริ่ม ก่อน `initBoardPins()` | `pcf85063` |
-| `serviceScreen` | `loop()` หลัง `serviceInput()` | `display` |
-| `serviceStorage` | `loop()` ก่อน `servicePowerLifecycle()` | `sd` |
+| `startStorage` | `setup()` after `PowerOn()`, before `logBootDiagnostics()` | `sd` |
+| `restoreClock` | `setup()` after the start indication light, before `initBoardPins()` | `pcf85063` |
+| `serviceScreen` | `loop()` after `serviceInput()` | `display` |
+| `serviceStorage` | `loop()` before `servicePowerLifecycle()` | `sd` |
 
-ลำดับของ lifecycle
+Order of the lifecycle
 
-| ช่วง | ลำดับและกติกา |
+| Phase | Order and rules |
 |---|---|
-| Start | บัสและไฟของบอร์ดก่อน, storage และเวลา, จอ, UART และ owner ของ input, ท้ายสุดคือ task; service ของเครือข่ายเริ่มใน `taskNetwork` ซึ่งเป็น owner |
-| Start ล้ม | part เก็บสถานะล้มของตัวเองและคืนสิ่งที่จองไว้ part อื่นและ boot ไปต่อ: การ์ดไม่ mount, นาฬิกายังไม่ตั้ง, หรือทำงานแบบไม่มีจอ |
-| Retry | อยู่ใน `service...` ของ part เอง: SD ตาม card switch (บอร์ดที่ไม่มี switch ลองครั้งเดียว), จอตาม `panel_state`; RTC ไม่ลองใหม่และถูกเขียนเมื่อ NTP หรือ GNSS ได้เวลา |
-| Sleep | `app/power_lifecycle.cpp` หยุดผู้ใช้ก่อนแล้วคืนย้อนลำดับ: network task และ `mqttLink.parked()`, `darkenDisplay()`, sensor task, วิทยุ, rails; SD และ RTC ไม่มีขั้นของตัวเอง |
-| Wake | light sleep คืน rails, วิทยุ และ task แล้ว `serviceScreen` วาดจอใหม่; deep sleep คือ boot ใหม่ |
-| Shutdown และ restart | shutdown ใช้ `darkenDisplay(true)` ก่อน deep sleep; `systemRestart()` พักการเขียน settings และพักวิทยุ ไม่มี part อื่นต้องคืนอะไร |
+| Start | Board buses and power first, then storage and time, display, UART and the input owners, and tasks last; the network service starts in `taskNetwork`, which is its owner |
+| Start fails | The part keeps its own failed state and releases what it reserved; other parts and boot continue: the card is not mounted, the clock is not set yet, or it runs without a display |
+| Retry | Is in the `service...` of the part itself: SD follows the card switch (a board without a switch tries once), the display follows `panel_state`; the RTC is not retried and is written when NTP or GNSS gets the time |
+| Sleep | `app/power_lifecycle.cpp` stops the users first and then releases in reverse order: network task and `mqttLink.parked()`, `darkenDisplay()`, sensor task, radio, rails; SD and RTC have no step of their own |
+| Wake | light sleep brings back rails, radio and tasks, then `serviceScreen` draws the screen again; deep sleep is a new boot |
+| Shutdown and restart | shutdown uses `darkenDisplay(true)` before deep sleep; `systemRestart()` pauses settings writes and rests the radio; no other part has to release anything |
 
-sleep, wake และ shutdown ยังเรียกตรง เพราะมี part เดียวที่มีขั้นนี้และลำดับเทียบกับวิทยุและ rails สำคัญ
-encoder, พัดลม, pixel และ Bluetooth มีผู้ทำรายเดียวต่อขั้น จึงเรียกตรงโดยไม่มีเงื่อนไขของ build ที่ผู้เรียก: encoder และพัดลมถาม
-board fact ด้วย `if constexpr` (`app/encoder.h`, `sensors/worker.cpp`), pixel อยู่หลัง `LED_Status()` ของ `board/led.cpp`
-และ `commands/bt.h` มีฟังก์ชันว่างเมื่อไม่ได้ build Bluetooth
-บริการของเครือข่ายไม่ใช้ hooks: `taskNetwork` เรียก `mqttLink.service()`, `vpnClockSet()`,
-`vpnRenewAt()` และ `vpnService()` ตรง (`app/` เรียกเพิ่มแค่ `mqttLink.parked()` ก่อนพัก task)
+sleep, wake and shutdown are still direct calls, because only one part has this step and the order relative to
+radio and rails matters.
+encoder, fan, pixel and Bluetooth have one implementer per step, so they are called directly with no build
+condition at the caller: encoder and fan ask the board fact with `if constexpr` (`app/encoder.h`,
+`sensors/worker.cpp`), pixel is behind `LED_Status()` of `board/led.cpp`,
+and `commands/bt.h` has empty functions when Bluetooth is not built.
+Network services do not use hooks: `taskNetwork` calls `mqttLink.service()`, `vpnClockSet()`,
+`vpnRenewAt()` and `vpnService()` directly (`app/` only also calls `mqttLink.parked()` before it parks the
+task).
 
-## Sensor: ตัวตนและ driver
+## Sensor: identity and driver
 
-`tools/product_sensors.py` สร้างสอง header จาก catalog แยกกันตามสิ่งที่ต้อง link
+`tools/product_sensors.py` generates two headers from the catalog, split by what must be linked.
 
-| Header | มีอะไร | ใครใช้ |
+| Header | What it has | Who uses it |
 |---|---|---|
-| `sensor_families.h` | `Family` และ `families[]` ของ **ทุก** family รวมตัวที่ product ไม่เลือก เป็นข้อมูลล้วน | `inputs.h`, `binding.cpp`, settings |
-| `sensor_drivers.h` | `selected::<part>` และ table `addressedDrivers`, `i2cDrivers`, `modbusDrivers` ที่ชี้เฉพาะ driver ที่เลือก | dispatch ใน `src/sensors/` |
+| `sensor_families.h` | `Family` and `families[]` of **every** family, including those that the product does not select; plain data | `inputs.h`, `binding.cpp`, settings |
+| `sensor_drivers.h` | `selected::<part>` and the tables `addressedDrivers`, `i2cDrivers`, `modbusDrivers` that point only to the selected drivers | dispatch in `src/sensors/` |
 
-ชนิดของ address ใน catalog บอกด้วยว่า family ต้องมี descriptor แบบใด: `i2c` เป็น `AddressedDriver` (create, destroy,
-begin, read โดย `i2c/addressed.cpp` ถือ slot), `fixed`/`probed`/`channel` เป็น `I2cDriver` (initialize, read,
-invalidate ต่อ controller), `unit`/`register` เป็น `ModbusDriver` (query, measurement) ส่วน `pin` และ `unused` คือ
-input ในเครื่อง ซึ่งมีตัวละหนึ่งและต่างกันจริง จึงเรียกตรงภายใต้ `selected::<part>` แทน table
+The address kind in the catalog also says which descriptor the family must have: `i2c` is `AddressedDriver`
+(create, destroy, begin, read, where `i2c/addressed.cpp` holds the slot), `fixed`/`probed`/`channel` is
+`I2cDriver` (initialize, read, invalidate per controller), `unit`/`register` is `ModbusDriver` (query,
+measurement). `pin` and `unused` are local inputs, of which there is one each and which really differ, so they
+are called directly under `selected::<part>` instead of a table.
 
-การเพิ่ม sensor บน I2C หรือ Modbus ที่ใช้ชนิดค่าที่มีอยู่จึงมีสามอย่าง: `PORT_*` ใน `include/sensor.h`, header กับ
-`.cpp` ของ family และ part ใน catalog ไม่ต้องแก้ dispatch (ตัวที่ให้เลขดิบต้องเพิ่มใน `sensors/raw_inputs.h` ด้วย
-และหน้าเว็บยังต้องการชื่อใน `web/text.js`)
+So adding a sensor on I2C or Modbus that uses existing value types has three items: `PORT_*` in
+`include/sensor.h`, the header and `.cpp` of the family, and the part in the catalog. The dispatch does not
+need to be edited (one that gives raw numbers must also be added in `sensors/raw_inputs.h`, and the web page
+still needs a name in `web/text.js`).
 
-family ที่ไม่ได้เลือกยังรักษา port และความหมายของ address ค่าตั้งของแถวไม่ถูกแก้ `portSupported(port)`
-ใน `include/sensors/support.h` ตอบ false สำหรับ port ของ family ที่ไม่ได้เลือกและเลข port ที่ firmware ไม่รู้จัก
-แถวนั้น worker ไม่ init และไม่อ่าน จึงไม่จองบัสหรือขา ไม่ retry และไม่มีค่า แถวดาวเทียมก็ไม่เติมค่าให้ สถานะนี้
-ต่างจากแถวที่ปิด (`enable`), ค่าเก่าค้าง (`missing`) และการอ่านล้มเหลวหรือไม่มีอุปกรณ์ (ยัง retry และไม่มีค่า)
-port UART, I2C ทั่วไป และ DS1820 ไม่มี family จึงทำงานอย่างเดิม
-host test สร้าง header ทั้งสองด้วย `python3 tools/product_sensors.py DIR [SENSOR ...]`
+A family that is not selected still keeps its port and the meaning of the address, and the row settings are not
+edited. `portSupported(port)` in `include/sensors/support.h` answers false for a port of a family that is not
+selected and for a port number that the firmware does not know. The worker does not init or read that row. So
+it reserves no bus or pin, does not retry and has no value, and the satellite rows do not fill in a value
+either. This state differs from a closed row (`enable`), a stale old value (`missing`), and a read failure or
+missing device (still retries and has no value).
+UART ports, general I2C and DS1820 have no family, so they work as before.
+Host tests generate both headers with `python3 tools/product_sensors.py DIR [SENSOR ...]`
 
-## จาก selection ถึงผู้ใช้
+## From selection to the user
 
-ทุกแถวเริ่มจาก plan เดียวของ `tools/product.py` (`python3 tools/product.py explain ENV` แสดงเหตุผลของแต่ละ part)
-env `NAWS4-ESP32S3` ครอบคลุม PPP, BME280, ไม่มีจอ และ RF2 พร้อมกัน
+Every row starts from a single plan of `tools/product.py` (`python3 tools/product.py explain ENV` shows the
+reason of each part). The env `NAWS4-ESP32S3` covers PPP, BME280, no display and RF2 at once.
 
-| เลือก | เข้า build | ลงทะเบียน | Settings และเว็บ | ผู้ใช้ปลายทาง |
+| Selection | Goes into the build | Registration | Settings and web | End consumer |
 | --- | --- | --- | --- | --- |
-| `custom_features` มี `ppp` | `PPPOS`, `network/ppp*.cpp` | `taskNetwork` เป็น owner; `listenToEvents()` ครั้งเดียว; `modemClaim()` จองสายก่อน `initUarts()` | กลุ่ม `modem` จาก `from(feature::pppos)`; หน้าเว็บแสดงเมื่อ `system.modem` | `uplink_policy.h`, APRS-IS, สถานะ `ppp` และข้อมูล modem |
-| `custom_sensors` มี `bme280` | `sensors/i2c/bme280.cpp` กับ library; ชื่อใน `sensor_drivers.h` | table `i2cDrivers` ที่ `sensors/i2c/adapter.cpp` อ่าน | แถว sensor ที่ใช้ `PORT_BME280_*`; เว็บแสดง port ที่ `portSupported()` เป็นจริง | snapshot ของ sensor แล้วจึงเป็น WX, telemetry, จอ, เว็บ และ MQTT |
-| product ไม่มีจอ | `fw::display::present` เป็น false, source ของจอไม่เข้า build | `serviceScreen` ว่าง, ไม่มีคิว popup | `from(display::present)` ตัดกลุ่มจอ; `system.display` เป็น false | boot กะพริบ LED, `darkenDisplay()` เป็น stub |
-| `custom_features` มี `rf2` | `RF2`, `radio_rf2.cpp` | `radioPorts` มี `rf2Port`; จำนวนคือ `feature::radios` | แถว `from(feature::rf2)` ของ `rf1*` และ `radio2_pins`; เว็บแสดงเมื่อ `system.radio2` | คิว TX ด้วย `RF2_CHANNEL`, รับ packet และหน้า dashboard |
+| `custom_features` has `ppp` | `PPPOS`, `network/ppp*.cpp` | `taskNetwork` is the owner; `listenToEvents()` once; `modemClaim()` reserves the line before `initUarts()` | group `modem` from `from(feature::pppos)`; the web page shows it when `system.modem` | `uplink_policy.h`, APRS-IS, the `ppp` status and modem data |
+| `custom_sensors` has `bme280` | `sensors/i2c/bme280.cpp` and its library; name in `sensor_drivers.h` | table `i2cDrivers` that `sensors/i2c/adapter.cpp` reads | sensor rows that use `PORT_BME280_*`; the web shows ports for which `portSupported()` is true | the sensor snapshot, and then WX, telemetry, display, web and MQTT |
+| product without a display | `fw::display::present` is false; display sources are not in the build | `serviceScreen` is empty, no popup queue | `from(display::present)` removes the display group; `system.display` is false | boot blinks the LED, `darkenDisplay()` is a stub |
+| `custom_features` has `rf2` | `RF2`, `radio_rf2.cpp` | `radioPorts` has `rf2Port`; the count is `feature::radios` | the `from(feature::rf2)` rows of `rf1*` and `radio2_pins`; the web shows them when `system.radio2` | TX queue with `RF2_CHANNEL`, packet receive and the dashboard page |
 
-## Resource ของ hardware
+## Hardware resources
 
-"ขอ" คือ setting หรือ claim ที่ยังไม่ได้อะไร "จอง" คือ owner ยืนยันแล้วและผู้อื่นถูกปฏิเสธ
-ค่าในกลุ่มที่ปิดอยู่ไม่จองอะไร รายละเอียดของ I2C อยู่ใน[สถาปัตยกรรม bus และ sensor](bus-sensor.md#ใครถืออะไร)
-ส่วน lock ของวิทยุอยู่ใน[โครงสร้างเฟิร์มแวร์](architecture.md#lock-และข้อมูลข้าม-task)
+"Request" is a setting or claim that has not received anything yet. "Reserved" means that the owner has
+confirmed and others are rejected. Values in a disabled group reserve nothing. I2C details are in
+[Bus and sensor architecture](bus-sensor.md#who-holds-what),
+and the radio locks are in [Firmware structure](architecture.md#locks-and-data-across-tasks).
 
-| Resource | Owner | ใครขอได้ | อายุของการจอง และการคืน |
+| Resource | Owner | Who can ask | Lifetime of the reservation, and release |
 |---|---|---|---|
-| UART controller | `src/bus/uart.cpp` | `serialPort()` ของ AT, TNC, GNSS | จองตอน boot (GNSS จองตอนเริ่มใช้ครั้งแรกได้) ถึง reboot แม้ start ล้ม การเปลี่ยนค่าได้ `PendingReboot` |
-| UART ของ driver นอก bus | เดียวกัน | claim `ExternalUart` ที่มี `reserve` (ตอนนี้คือ modem) | จองก่อนพอร์ตอื่นถึง reboot ถ้าขาไม่ว่างตอน boot ไม่จอง driver ถาม `externalUartApproved()` ก่อนแตะขา start ล้มแล้วคืนขาของ library แต่ยังถือ controller |
-| Modbus และขา DE | `ModbusLease` | ผู้อ่าน sensor | ต่อ transaction คืนใน destructor |
-| USB CDC | core | AT, TNC ผ่าน route | ไม่จอง |
-| Wire, Wire1 | `src/bus/i2c.cpp` | `I2cDevice` | ขาที่อนุมัติตอน boot ถึง reboot; สิทธิ์ใช้บัสต่อ transaction (lease) การกู้บัสเปลี่ยน generation |
-| SPI ของวิทยุ, RF1 และ RF2 | `lib/LibAPRS_LoRa` | poll task ใต้ `radioMutex` | ขาตาม settings เมื่อ RF เปิด; สองวิทยุใช้สายร่วม แยก CS |
-| SD บนสายของวิทยุ | `src/storage/sd.cpp` (`SPI` ของ core) | หน้าเว็บ dashboard และ files ผ่าน `storage::Volume`, hooks ของ part `sd` | CS จาก profile; ไม่มี lock ของโครงการ ตรวจ CS ของวิทยุเฉพาะตอน mount บน ESP32 เป็น controller เดียวกับวิทยุ HAL จึงเรียง transaction ให้ |
-| SPI ของจอ ST7735 | `src/display/` (`TFT_SPI`) | task ของจอ | ขาจาก profile ถาวร บน S3 ใช้ controller เดียวกับวิทยุ เรียงคิวด้วย lock ของ HAL |
-| GPIO ของ ADC, pulse, logic | `board/adc.cpp`, `board/digital_input.cpp` | sensor worker | `UartPinSet` ถือจน sensor ปล่อย; `UartPinExclusion` เฉพาะช่วง I/O |
-| GPIO ที่ driver ถือเอง | driver (`PPP_MODEM_RST`, fan PWM) | ตัวเอง | ติด tag ใน periman ของ core |
-| Interrupt | radio slot (DIO0/1), `digital_input` (pulse), `app/encoder.cpp` | owner เท่านั้น | วิทยุถอดเมื่อ configure ใหม่; pulse ถอดเมื่อ sensor ปล่อย; encoder ถาวร; PMU IRQ ใช้เป็น wake |
-| Power pin และ PMU rails | `board/power.cpp`, `board/pmu_rails.cpp`, `board/axp152.cpp` | `app/power_lifecycle.cpp` | เปิดตอน boot ปิดและคืนตามลำดับ sleep/wake; I2C ของ PMU ใช้ lease |
+| UART controller | `src/bus/uart.cpp` | `serialPort()` of AT, TNC, GNSS | Reserved at boot (GNSS can reserve at first use) until reboot, even if start fails. A change of the value gives `PendingReboot` |
+| UART of a driver outside the bus | same | claim `ExternalUart` that has `reserve` (now the modem) | Reserved before other ports until reboot. If the pins are not free at boot, nothing is reserved. The driver asks `externalUartApproved()` before it touches the pins. A failed start releases the library pins but still holds the controller |
+| Modbus and the DE pin | `ModbusLease` | sensor readers | Per transaction; released in the destructor |
+| USB CDC | core | AT, TNC through a route | Not reserved |
+| Wire, Wire1 | `src/bus/i2c.cpp` | `I2cDevice` | Pins approved at boot until reboot; the right to use the bus is per transaction (lease); bus recovery changes the generation |
+| Radio SPI, RF1 and RF2 | `lib/LibAPRS_LoRa` | poll task under `radioMutex` | Pins by settings when RF is on; two radios share the lines with separate CS |
+| SD on the radio lines | `src/storage/sd.cpp` (`SPI` of core) | web pages dashboard and files through `storage::Volume`, hooks of part `sd` | CS from the profile; no project lock; the radio CS is checked only at mount. On ESP32 it is the same controller as the radio, so the HAL orders the transactions |
+| SPI of the ST7735 display | `src/display/` (`TFT_SPI`) | the display task | Pins from the profile, permanent. On S3 it uses the same controller as the radio; the HAL lock orders the access |
+| GPIO of ADC, pulse, logic | `board/adc.cpp`, `board/digital_input.cpp` | sensor worker | `UartPinSet` holds until the sensor lets go; `UartPinExclusion` only during I/O |
+| GPIO that a driver holds itself | driver (`PPP_MODEM_RST`, fan PWM) | itself | Tagged in periman of core |
+| Interrupt | radio slot (DIO0/1), `digital_input` (pulse), `app/encoder.cpp` | owner only | The radio detaches on reconfigure; pulse detaches when the sensor lets go; the encoder is permanent; the PMU IRQ is used as wake |
+| Power pin and PMU rails | `board/power.cpp`, `board/pmu_rails.cpp`, `board/axp152.cpp` | `app/power_lifecycle.cpp` | Turned on at boot; turned off and back on in the sleep/wake order; PMU I2C uses a lease |
 
-การชนของค่าคงที่ปฏิเสธตอน build: catalog (`st7735` กับ `sd`) และ `static_assert` บน profile (ขา SD,
-ขาจอบน SPI, ส่วนของบอร์ดทับขา header) การชนของค่าที่ผู้ใช้ตั้งยังตัดสินตอน boot หรือตอนเริ่มใช้โดย owner
-ของ resource สายบัสร่วมและ CS คนละขาใช้ได้ การบันทึก setting ตรวจเพียงว่าขาใช้ได้กับชิปและไม่ใช่ขาที่บอร์ด
-ต่อสายตายตัว หน้าเว็บบอกว่าใครใช้ขาอยู่แต่ไม่ปฏิเสธ คำสั่ง AT ไม่บอก
+Clashes of constant values are rejected at build time: the catalog (`st7735` with `sd`) and `static_assert` on
+the profile (SD pins, display pins on SPI, board parts over header pins). Clashes of values that the user sets
+are still decided at boot or at first use by the owner of the resource. Shared bus lines with different CS pins
+are allowed. Saving a setting checks only that the pin works with the chip and is not a pin that the board has
+hard-wired. The web page says who uses a pin but does not reject it. The AT command does not say.
 
-## Health ของ uplink
+## Health of the uplink
 
-`taskNetwork` เป็น owner รายเดียวของการ ping และการลองต่อใหม่ กฎอยู่ใน `src/network/uplink_policy.h`
-link, IP, route และ reachability แยกกัน และ access point ไม่ใช่ uplink
+`taskNetwork` is the only owner of ping and reconnect attempts. The rules are in `src/network/uplink_policy.h`.
+link, IP, route and reachability are separate, and the access point is not an uplink.
 
-- ping gateway เฉพาะเมื่อเปิด station และ station มี IP แล้ว ตอนไม่มี IP ไม่มี gateway ให้ถาม
-  station retry ทุก 30 วินาทีต่อใหม่เองโดยไม่พึ่ง ping
-- มีเพียง gateway ที่เงียบที่สร้าง Wi-Fi ใหม่ และ health pass ถัดไปรออย่างน้อย 60 วินาที แม้ NTP ขอให้
-  ดูเร็วขึ้น การ ping ที่อยู่บน Internet ไม่สร้าง Wi-Fi ใหม่
-- product ที่ไม่ compile PPP กับ product ที่ปิด PPP ใน settings ตัดสินเหมือนกัน และไม่ ping ออก Internet
-- ping ที่อยู่ของ modem เองไม่ใช่หลักฐานว่าออก Internet ได้ จึงไม่ ping modem ถูก start ใหม่เมื่อ link หาย
-  หรือเมื่อเป็น uplink เดียว (default route เป็นของมัน) และ Internet ไม่ตอบ ถ้า Wi-Fi ใช้ได้อยู่ด้วย
-  ผล ping เป็นหลักฐานของ route เท่านั้น
-- health pass สั่ง start modem ใหม่ได้ไม่เกินหนึ่งครั้งต่อ 600 วินาที cooldown 30 วินาที, retry เมื่อ settings
-  ไม่ว่าง และการเลื่อน 60 วินาทีหลัง LOST_IP หรือ DISCONNECTED ยังเป็นของ owner เดิม
-- เมื่อ station หลุด VPN ต่อใหม่เฉพาะเมื่อ modem ใช้งานได้อยู่ (ถามสถานะ uplink ไม่ใช่ build flag)
+- Ping the gateway only when station is enabled and the station has an IP. Without an IP there is no gateway to
+  ask. The station retry every 30 seconds reconnects by itself without depending on ping.
+- Only a silent gateway rebuilds Wi-Fi, and the next health pass waits at least 60 seconds, even if NTP asks to
+  look sooner. A ping to an address on the Internet does not rebuild Wi-Fi.
+- A product that does not compile PPP and a product that disables PPP in settings decide the same way, and do
+  not ping out to the Internet.
+- A ping to the modem's own address is not evidence that the Internet can be reached, so it is not pinged. The
+  modem is started again when the link is lost, or when it is the only uplink (the default route is its own) and
+  the Internet does not answer. If Wi-Fi also works, the ping result is evidence about the route only.
+- The health pass can order a modem start at most once per 600 seconds. The 30-second cooldown, the retry when
+  settings are busy, and the 60-second postponement after LOST_IP or DISCONNECTED still belong to the same
+  owner.
+- When the station drops, VPN reconnects only if the modem is still usable (it asks the uplink state, not a
+  build flag).
 
-## Settings: เก็บ, ตรวจ และนำไปใช้
+## Settings: store, check and apply
 
-ไม่มีรายการ field ชุดที่สอง แต่ละเรื่องอ่านจากตารางของมันเอง
+There is no second field list. Each subject is read from its own table.
 
-| เรื่อง | เจ้าของ |
+| Subject | Owner |
 |---|---|
-| ชื่อ key ในไฟล์ และค่าเมื่อไฟล์ไม่มี key | `src/config/json_fields.cpp` |
-| ค่าของเครื่องใหม่ | `src/config/defaults.cpp`, `board_defaults.cpp` |
-| กฎของค่า | `src/settings/*.cpp` ผ่าน `config/groups.cpp`; หน้าเว็บ, คำสั่ง AT และคำสั่งทางข้อความใช้ชุดเดียวกัน |
-| กฎที่ AT มีเพิ่ม เพราะหน้าเว็บไม่มีช่องนั้น | `possible()` ใน `commands/setting_commands.cpp` |
-| ค่าที่ load บังคับ | `fromJson()`: ขาของ memory, interval ต่ำสุด, gain และกำลังของวิทยุ, `pwrSleep`, mask ของ wait |
-| ใครนำค่าไปใช้หลังบันทึก | `effects` ใน `web/api_settings.cpp`; ที่เหลือ owner อ่านเอง |
-| ข้อจำกัดของ product | แถว `from(...)` ในตารางข้างบน |
+| Key names in the file, and the values when the file has no key | `src/config/json_fields.cpp` |
+| Values of a new device | `src/config/defaults.cpp`, `board_defaults.cpp` |
+| Value rules | `src/settings/*.cpp` through `config/groups.cpp`; web page, AT commands and message commands use the same set |
+| Extra rules of AT, because the web page has no such field | `possible()` in `commands/setting_commands.cpp` |
+| Values that load forces | `fromJson()`: memory pins, minimum intervals, radio gain and power, `pwrSleep`, wait mask |
+| Who applies a value after save | `effects` in `web/api_settings.cpp`; for the rest the owner reads it itself |
+| Product limits | the `from(...)` rows in the table above |
 
-product ที่ไม่มี feature ไม่โหลด key ของ feature นั้นเข้า `Configuration` จึงไม่มีอะไรทำงาน แต่ `saveConfiguration()`
-คัดลอก key เหล่านั้นจากไฟล์เดิม (หรือสำเนา) กลับลงไฟล์ใหม่ product ที่มี feature จึงได้ค่าเดิมคืน ไม่ใช้ RAM ค้าง
-การกลับไปค่าโรงงาน (`defaultConfig()`) ไม่คัดลอก รวมถึง password ส่วน key ที่ไม่มี product ใดรู้จักถูกทิ้งเหมือนเดิม
-แถว sensor อยู่ในทุก build จึงรักษา port ที่ไม่มี driver ตามเดิม
+A product without a feature does not load the keys of that feature into `Configuration`, so nothing works, but
+`saveConfiguration()` copies those keys from the old file (or the backup) back into the new file. So a product
+that has the feature gets the old values back, with no standing RAM use. A return to factory settings
+(`defaultConfig()`) does not copy them, including passwords. Keys that no product knows are dropped as before.
+Sensor rows are in every build, so a port with no driver is kept as before.
 
-ช่องว่างที่พบและยังคงไว้ตามเดิม:
+Gaps that were found and are still kept as before:
 
-- load ไม่ตรวจช่วงค่าอื่นนอกจากแถวข้างบน ไฟล์ที่ upload จึงมีค่าที่หน้าเว็บไม่รับได้ (`checkSettings()` รายงานใน log
-  เมื่อเปิด debug เท่านั้น)
-- แถว sensor: ช่วง address ของ I2C (0x08-0x77) และ channel 0-3 ตรวจตอนอ่านค่าเท่านั้น และไม่มีคำสั่ง AT
-- บาง key ถูกเก็บและตั้งด้วย AT ได้ แต่ไม่มี code ใดอ่าน เช่น `WiFiAPCH`, `syncTime`, `pppModel`, `pppFlow`
+- load does not check value ranges other than the rows above, so an uploaded file can have values that the web
+  page does not accept (`checkSettings()` reports them in the log only when debug is on)
+- Sensor rows: the I2C address range (0x08-0x77) and channel 0-3 are checked only when the value is read, and
+  there is no AT command
+- Some keys are stored and can be set by AT, but no code reads them, such as `WiFiAPCH`, `syncTime`,
+  `pppModel`, `pppFlow`
 
-### หน้าเว็บรู้จัก product จากไหน
+### Where the web page learns about the product
 
-ไม่มี catalog ฝั่ง JavaScript หน้าเว็บอ่านจาก firmware ทั้งหมด key เดิมไม่เปลี่ยน มีแต่เพิ่ม
+There is no catalog on the JavaScript side. The web page reads everything from the firmware. Old keys do not
+change; keys are only added.
 
-| คำตอบ | บอกอะไร |
+| Answer | What it says |
 |---|---|
-| `/api/v1/system` | feature ที่ build (`vpn`, `mqtt`, `bluetooth`, `radio2`, `modem`, `log`, `display`); แท็บและส่วนของหน้าที่ไม่มีถูกซ่อน และ group ที่ไม่มีตอบ 404 |
-| `/api/v1/sensor_types` `inputs` | ทุก family ของ catalog: `ports`, `kind`, `address` ที่แถวใหม่ได้, `min`/`max` ที่ตอนอ่านบังคับ, `supported` |
-| `/api/v1/sensors` | แถวที่ firmware ไม่มี driver มี `"supported":false` แถวอื่นไม่มี key นี้ |
-| `/api/v1/state` | สถานะขณะทำงาน (`vpn`, `ppp`, `mqtt`, `aprs_is`) แยกจาก support |
+| `/api/v1/system` | built features (`vpn`, `mqtt`, `bluetooth`, `radio2`, `modem`, `log`, `display`); tabs and page parts that do not exist are hidden, and a group that does not exist answers 404 |
+| `/api/v1/sensor_types` `inputs` | every family of the catalog: `ports`, `kind`, the `address` that a new row gets, `min`/`max` that reading enforces, `supported` |
+| `/api/v1/sensors` | a row for which the firmware has no driver has `"supported":false`; other rows do not have this key |
+| `/api/v1/state` | run-time state (`vpn`, `ppp`, `mqtt`, `aprs_is`), separate from support |
 
-usual address มีเจ้าของเดียว: `usual_address` ของ part ใน catalog และ `bmeAddress` ของ board profile สำหรับ
-family บน I2C ที่ไม่ได้บอก
+The usual address has one owner: `usual_address` of the part in the catalog, and `bmeAddress` of the board
+profile for I2C families that do not state one.
 
-## ทิศทางของ include
+## Include directions
 
-- `include/core/` ไม่ include domain ใด
-- `include/<domain>/` เป็น contract ที่ application ใช้ ใช้ชนิดของโครงการเท่านั้น ไม่มี header ของ vendor
-- `src/<domain>/` include contract ของ domain อื่นได้ ห้าม include header ภายในของ domain อื่น
-- composition และ lifecycle layer คือ `src/main.cpp`, `src/app/` และ `src/board/retained.cpp` (วางข้อมูลใน RTC memory)
-  include header ใน `src/` ของ domain ได้ เพราะมีหน้าที่ต่อ พัก และวาง part เหล่านั้น
-- header ใน `src/` ที่ยังใช้ข้าม domain อยู่ในรายการ `offered` ของ `tests/domain_layout`
-- header ของ vendor อยู่ใน adapter `.cpp` หรือ private header ข้างไฟล์ที่ใช้
-- มีเฉพาะ composition root (`main.cpp` และไฟล์ที่ generate) ที่รู้ว่า product เลือก provider ใด
-- `board/profiles/` include เฉพาะ `profile_types.h` และกันเอง
-- `lib/LibAPRS_LoRa` ไม่ include header ของ application ยกเว้น header ที่ไม่พึ่ง domain ใด: `core/features.h`,
-  `core/fsm.h`, `board/profile.h`, `radio/chips.h`, `radio/rx_info.h` ค่า setting รับเป็น
-  `fw::radio::RadioSettings` (`radio_settings.h`) ที่ `src/radio/chip_settings.cpp` สร้างจาก `Configuration`
-- `src/bus` ไม่รู้จักชื่อ feature (`tests/domain_layout` ตรวจอยู่)
+- `include/core/` includes no domain
+- `include/<domain>/` is the contract that the application uses. It uses project types only, with no vendor
+  header
+- `src/<domain>/` can include the contracts of other domains, and must never include the private headers of
+  another domain
+- The composition and lifecycle layer is `src/main.cpp`, `src/app/` and `src/board/retained.cpp` (it places
+  data in RTC memory). It can include headers in `src/` of domains, because its job is to connect, rest and
+  place those parts
+- Headers in `src/` that are still used across domains are in the `offered` list of `tests/domain_layout`
+- Vendor headers are in the adapter `.cpp` or a private header next to the file that uses them
+- Only the composition root (`main.cpp` and the generated files) knows which provider the product selected
+- `board/profiles/` includes only `profile_types.h` and each other
+- `lib/LibAPRS_LoRa` includes no application header, except headers that depend on no domain: `core/features.h`,
+  `core/fsm.h`, `board/profile.h`, `radio/chips.h`, `radio/rx_info.h`. Setting values are taken as
+  `fw::radio::RadioSettings` (`radio_settings.h`), which `src/radio/chip_settings.cpp` builds from
+  `Configuration`
+- `src/bus` does not know feature names (`tests/domain_layout` checks this)
 
-## Peripheral หนึ่งชนิดต่อ product
+## One peripheral of each kind per product
 
-product มีจอ PMU และนาฬิกาอย่างละไม่เกินหนึ่ง จึงเลือกตอน build ด้วยไฟล์ของชิ้นส่วนใน catalog และเรียกตรง
+A product has at most one display, one PMU and one clock. So each is selected at build time by the part's files
+in the catalog and called directly.
 
-- จอ: `src/display/driver.h` บอกชนิด object และขนาด; `oled.cpp` กับ `st7735.cpp` สร้าง object และมีส่วนที่
-  ต่างกัน หน้าจอกับ popup เรียกชื่อเดียวกัน (`panelDrawable()`, `flushDisplay()`, `wipePanel()`) และรู้เพียง
-  ค่า layout เป็นค่าคงที่
-- PMU: `board/axp2101.cpp` กับ `board/axp152.cpp` สร้าง object และตั้งค่าชิป ผู้เรียกถามความสามารถ
-  (`pmuMeasuresBattery`, `checkPmu()`, `cutPmuRails()`, `enableSwitchedRails()`) ไม่ถามชื่อชิป
-  `board/pmu.h` ที่มีชนิดของ XPowers ใช้เฉพาะใน adapter IP5306 มีเพียง boost output (`drivers/ip5306.cpp`)
-- นาฬิกา: `fw::board::keepTime()` ว่างเมื่อบอร์ดไม่มีชิป
-- ไฟ status: `LED_Status()` ของ `board/led.cpp` เป็น pixel หรือ LED ตามบอร์ด
+- Display: `src/display/driver.h` gives the object type and size; `oled.cpp` and `st7735.cpp` create the object
+  and have the parts that differ. Screens and popups call the same names (`panelDrawable()`, `flushDisplay()`,
+  `wipePanel()`) and know only the layout values as constants
+- PMU: `board/axp2101.cpp` and `board/axp152.cpp` create the object and configure the chip. Callers ask for
+  abilities (`pmuMeasuresBattery`, `checkPmu()`, `cutPmuRails()`, `enableSwitchedRails()`), not the chip name.
+  `board/pmu.h`, which has XPowers types, is used only inside the adapter. IP5306 has only a boost output
+  (`drivers/ip5306.cpp`)
+- Clock: `fw::board::keepTime()` is empty when the board has no chip
+- Status light: `LED_Status()` of `board/led.cpp` is a pixel or an LED, by board
 
-## SDK guard อยู่ได้ที่ไหน
+## Where an SDK guard can be
 
-- header ที่แปลง flag เป็น `constexpr` ในตารางข้างบน และ `include/core/chip.h`
-- compatibility ของชิปหรือ ESP-IDF เช่น `board/sleep_wake.h`, `board/adc_driver.cpp`, `board/tsens.cpp`
-- private adapter ที่ library หรือ symbol ไม่มีบาง target เช่น `display/driver.h`, `commands/bt_port.h`
-- build glue และ guard ทั้งไฟล์ที่ host test ต้องใช้
+- Headers that convert flags to `constexpr` in the table above, and `include/core/chip.h`
+- Chip or ESP-IDF compatibility, such as `board/sleep_wake.h`, `board/adc_driver.cpp`, `board/tsens.cpp`
+- Private adapters where the library or symbol is missing on some targets, such as `display/driver.h`,
+  `commands/bt_port.h`
+- Build glue, and whole-file guards that host tests need
 
-ลำดับเลือกยังตาม[กติกา `#if`](architecture.md#เงื่อนไขของ-build-ใน-if) application policy,
-ตาราง settings และ packet logic ไม่ใช้ `#if` ของ feature ห้ามเปลี่ยน `#if` เป็น stub ว่างหรือ
-switch กลางแบบกลไก `tests/domain_layout` ยอมให้มีเงื่อนไขของ feature และบอร์ดเฉพาะชั้นที่ปรับให้เข้ากับ
-hardware และ library ตามรายการ `may_ask` ของมัน รายการที่ไม่มีใครใช้แล้วต้องลบ
+The order of choice still follows the [`#if` rules](architecture.md#build-conditions-in-if). Application policy,
+settings tables and packet logic do not use `#if` of features. Never turn `#if` mechanically into empty stubs or
+a central switch. `tests/domain_layout` allows feature and board conditions only in the layers that adapt to
+hardware and libraries, as listed in its `may_ask`. An entry that no one uses anymore must be removed.
 
-## Contract ที่มีอยู่แล้วและเก็บไว้
+## Contracts that already exist and are kept
 
 | Domain | Contract |
 |---|---|
-| บัสและ serial | `include/bus/i2c_device.h` (`I2cDevice`, lease), `bus/i2c.h`, `bus/uart.h` (`ExternalUart`, `ModbusLease`, `serialPort()`), `bus/serial_route.h` |
+| Bus and serial | `include/bus/i2c_device.h` (`I2cDevice`, lease), `bus/i2c.h`, `bus/uart.h` (`ExternalUart`, `ModbusLease`, `serialPort()`), `bus/serial_route.h` |
 | Board | `board/power.h`, `board/adc.h`, `board/digital_input.h`, `board/bus_pins.h`, `board/profile.h`, `board/led.h`, `board/rtc.h`, `board/pmu_*.h` |
-| Sensor | `include/sensors/quantity.h`, `sensors/snapshot.h`, `sensors/lifecycle.h`; ภายใน domain คือ `SensorCore`/`Ticket`, `Reading`, `src/sensors/family.h`, `src/sensors/driver.h` |
-| ข้าม task | `include/rtos/latest.h` (`Latest<T>`), `core/snapshot.h`, `core/fsm.h`, `core/table.h` |
+| Sensor | `include/sensors/quantity.h`, `sensors/snapshot.h`, `sensors/lifecycle.h`; inside the domain: `SensorCore`/`Ticket`, `Reading`, `src/sensors/family.h`, `src/sensors/driver.h` |
+| Across tasks | `include/rtos/latest.h` (`Latest<T>`), `core/snapshot.h`, `core/fsm.h`, `core/table.h` |
 | Network | `network/aprs_is.h`, `network/mqtt.h`, `network/ntp.h`, `network/modem.h` (`modemUp()`, `ModemInfo`), `network/ppp_uart.h` (`modemClaim()`), `src/network/link.h`, `src/network/uplink_policy.h` |
 | Storage, log | `include/storage/volume.h`, `storage/log_store.h`, `storage/log.h`, `storage/weather_log.h` |
 | Display | `include/display/queue.h`, `display/runtime.h`, `display/present.h` |
 | Bluetooth | `include/commands/bt.h` |
-| วิทยุ | `lib/LibAPRS_LoRa/LibAPRSesp.h`, `include/radio/`, `src/radio/setup.h` |
+| Radio | `lib/LibAPRS_LoRa/LibAPRSesp.h`, `include/radio/`, `src/radio/setup.h` |
 | Position, weather | `include/position/`, `include/weather/` |
 | Settings, web | `include/settings/schema.h`, `settings/groups.h`, `include/web/` |

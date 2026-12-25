@@ -1,6 +1,8 @@
-# ขอบเขตของ weather
+# Weather boundaries
 
-ดูการส่งข้อมูลข้าม task ที่[การส่งข้อมูล Sensor และ GNSS](weather-data-flow.md)
+[ภาษาไทย](weather_TH.md)
+
+For how data moves between tasks, see [Sensor and GNSS data flow](weather-data-flow.md).
 
 ```mermaid
 flowchart LR
@@ -16,43 +18,45 @@ flowchart LR
     FRAME --> LOG["logWeather"]
 ```
 
-## ส่วนที่แยก
+## Separated parts
 
-| ส่วน | สิ่งที่เป็นเจ้าของ | ขอบเขตที่ไม่ควรข้าม |
+| Part | What it owns | Boundary it should not cross |
 |---|---|---|
-| include/weather/data.h | WeatherData และ bit ของแต่ละ field | เป็นชนิดข้อมูลที่ใช้ได้ใน C++ มาตรฐาน |
-| include/weather/binding.h | Binding, Plan และ fieldCount 26 ช่อง | ข้อมูลธรรมดา ไม่อ่าน config |
-| include/weather/report.h | ReportPlan, ReportFrame และ API ของรอบ WX | taskAPRS เท่านั้นที่ใช้ frame |
-| include/weather/logger.h | LogCell และ logValue ตามกฎ logger เดิม | Sans-I/O ใช้โดย storage |
-| src/weather/core.h และ fields.cpp | readValue จาก Readings, advance, project, Summary และ Cycle | advance ครั้งเดียวต่อ cycle id ส่วน project ไม่เปลี่ยน state |
-| src/weather/rain.cpp | กฎ delta ตาม sourceEpoch, ประวัติ 24 ชั่วโมงและยอดตั้งแต่เที่ยงคืน UTC | ใช้เวลาที่รับมา และพื้นที่ที่ผู้เรียกเป็นเจ้าของ |
-| src/weather/aprs.cpp และ json.cpp | สร้าง payload ลง buffer ที่มี capacity พร้อมคืนความยาว | รับข้อมูลแบบ const ไม่อ่าน clock, config หรือบัส |
-| src/weather/adapter.cpp | History, Summary ล่าสุด, cycle id, ReportFrame, ที่เก็บฝน และ facade เดิม | ไม่ถือ settings guard ระหว่าง copyCurrent, จอง หรือจัดข้อความ |
-| src/aprs/weather_report.cpp | จับ ReportPlan, เลือกตำแหน่ง, TNC2 header และรอบ MQTT average | ไม่มี String หรือ heap ในทางรายงาน |
+| include/weather/data.h | WeatherData and the bit of each field | A data type that works in standard C++ |
+| include/weather/binding.h | Binding, Plan and fieldCount, 26 slots | Plain data, does not read the config |
+| include/weather/report.h | ReportPlan, ReportFrame and the API of the WX cycle | Only taskAPRS uses the frame |
+| include/weather/logger.h | LogCell and logValue, with the old logger rules | Sans-I/O, used by storage |
+| src/weather/core.h and fields.cpp | readValue from Readings, advance, project, Summary and Cycle | advance once per cycle id; project does not change state |
+| src/weather/rain.cpp | Delta rule by sourceEpoch, 24-hour history and total since midnight UTC | Uses the time it is given, and space that the caller owns |
+| src/weather/aprs.cpp and json.cpp | Build the payload into a buffer with a capacity and return the length | Take data as const; do not read clock, config or bus |
+| src/weather/adapter.cpp | History, latest Summary, cycle id, ReportFrame, rain storage and the old facade | Holds no settings guard during copyCurrent, allocation or text formatting |
+| src/aprs/weather_report.cpp | Captures ReportPlan, selects the position, TNC2 header and the MQTT average cycle | No String or heap on the report path |
 
-**แนวทาง abstraction** ใช้โครงสร้างข้อมูลและฟังก์ชันพารามิเตอร์ชัดเจน
-แทนการสร้าง service ต่อ transport หรือเพิ่ม virtual call ต่อ field
-core รับ `SensorSnapshot` ที่คัดลอกแล้ว ประวัติเป็น state ที่ส่งโดย reference
-จึงทดสอบหลายสถานีแยกกันได้ ผู้เรียกใน firmware มีเพียง taskAPRS
-`getRawWx` กับ `getWxJson` เป็น facade แบบ project-only ที่ไม่มีผู้เรียกใน firmware
-คงส่วนประกอบ TNC2 และการส่ง MQTT ไว้ในชั้น APRS ตามเดิม
+**Abstraction approach**: use data structures and functions with explicit parameters,
+instead of one service per transport or an extra virtual call per field.
+The core takes a copied `SensorSnapshot`. The history is state that is passed by reference,
+so several stations can be tested separately. The only caller in the firmware is taskAPRS.
+`getRawWx` and `getWxJson` are project-only facades with no caller in the firmware.
+The TNC2 parts and the MQTT sending stay in the APRS layer as before.
 
-## กฎและการทดสอบ
+## Rules and tests
 
-- ทดสอบทั้ง 26 field ตรวจคาบ
-  average, ค่าความดันเมื่อมีและไม่มีอุณหภูมิ, ลมกระโชกห้ารอบ, ฝน
-  1,440 ช่องและช่วง 86,400 วินาที รวมกรณีจองประวัติไม่ได้
-- คง reference ของ `collect` เดิมไว้ใน `tests/weather_core/legacy.*` เพื่อเทียบ byte
-  ของ APRS และ JSON กับเส้นทางใหม่
-- แยกความแตกต่างเดิมของรายงาน APRS, JSON และ logger คงกฎ WX mask,
-  การใช้ timestamp และกฎเลือกค่าของ logger
-- ทดสอบ Busy, Empty, ConfigChanged, render ซ้ำโดยไม่ advance, ข้อความยาวตามด้วยสั้น
-  ใน `frame.text` และฝนข้าม calibration กับขอบ interval
-- ค่าที่เกินกำหนด (อายุเกินคาบอ่านบวก 30 s ตาม `sampleOverdue`) ไม่อยู่ในรายงาน MQTT และ log
-  แต่ละรูปแบบแสดงเหมือนแถวที่ไม่ valid ฝนที่ตกระหว่างนั้นนับครั้งเดียวเมื่อตัวนับกลับมา
-- sensor ชนิด Current ให้ค่าเป็น A และ Power เป็น W ทุกรุ่น driver แปลงหน่วยของชิปเอง
-  field `I` ของ APRS, `Current` ของ MQTT และหน้า weather เป็น mA โดย `project` แปลงที่เดียว
-  หน้า sensor, จอ และ log แสดงสองชนิดนี้ด้วยทศนิยมสามตำแหน่งตาม `readingDigits`
-  ไฟล์ settings ที่ key `sensorUnits` ต่ำกว่ารุ่นนี้หรือไม่มี ถูกแปลงตอนโหลดโดย `config/normalize.cpp` แล้วบันทึกหนึ่งครั้ง
-  หลังเริ่มระบบ รายการที่ผู้ใช้ต้องตรวจอยู่ใน [release notes](../release-notes.md)
-- ตรวจ formatter โดยไม่มี Arduino และทดสอบ adapter กับ caller จริง
+- Test all 26 fields. Check the averaging
+  period, the pressure value with and without temperature, the five-cycle gust, the rain history of
+  1,440 slots and the 86,400-second range, including the case where the history cannot be allocated.
+- Keep the old `collect` reference in `tests/weather_core/legacy.*`, to compare the bytes
+  of APRS and JSON with the new path.
+- Keep the old differences between the APRS report, JSON and the logger. Keep the WX mask rule,
+  the use of timestamps and the value selection rule of the logger.
+- Test Busy, Empty, ConfigChanged, repeated render without advance, a long text followed by a short one
+  in `frame.text`, and rain across calibration and interval edges.
+- A value that is over its limit (older than the read period plus 30 s, as in `sampleOverdue`) is not in the
+  MQTT report or the log. Each format shows it the same way as a row that is not valid. Rain that falls in
+  between is counted once when the counter comes back.
+- A sensor of type Current gives a value in A, and Power in W, for every model. The driver converts the chip
+  unit itself. The APRS field `I`, the MQTT `Current` and the weather page are in mA; `project` converts in
+  one place. The sensor page, the display and the log show these two types with three decimals, as set by
+  `readingDigits`. A settings file whose `sensorUnits` key is lower than this version, or missing, is
+  converted at load time by `config/normalize.cpp` and then saved once after start-up. The items that the
+  user must check are in the [release notes](../release-notes.md).
+- Check the formatter without Arduino, and test the adapter with the real caller.

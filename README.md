@@ -59,6 +59,16 @@ ESP32APRS_LoRa is a Internet Gateway(IGate)/Dital Repeater(DiGi)/Tracker/Weather
 * [How to config Telemetry on IGate Digi Tracker](https://github.com/nakhonthai/ESP32APRS_LoRa/wiki/How-to-config-Telemetry-on-IGate-Digi-Tracker)
 
 
+## Documentation
+
+| Subject | English | Thai |
+|---|---|---|
+| AT commands | [atCommand.md](docs/atCommand.md) | [atCommand_TH.md](docs/atCommand_TH.md) |
+| Release notes, and what to check after an update | [release-notes.md](docs/release-notes.md) | [release-notes_TH.md](docs/release-notes_TH.md) |
+| Where the settings of the old web pages are | [web-ui-map.md](docs/web-ui-map.md) | [web-ui-map_TH.md](docs/web-ui-map_TH.md) |
+| Signed AT commands by APRS message, step by step | [signed-at-howto.md](docs/signed-at-howto.md) | [signed-at-howto_TH.md](docs/signed-at-howto_TH.md) |
+| Inside the firmware, for developers | [firmware/README.md](docs/firmware/README.md) | [firmware/README_TH.md](docs/firmware/README_TH.md) |
+
 ## Building the firmware
 
 ### What you need
@@ -137,7 +147,7 @@ PLATFORMIO_CORE_DIR=~/.platformio-3.1.3  pio run -e ttgo-lora32-v1
 PLATFORMIO_CORE_DIR=~/.platformio-3.3.13 pio run -e t_beam_s3_1w
 ```
 
-See the [firmware architecture and module ownership guide (Thai)](docs/firmware/architecture.md) before moving
+See the [firmware architecture and module ownership guide](docs/firmware/architecture.md) before moving
 code between modules.
 
 ## Products and boards
@@ -172,7 +182,7 @@ pio run -c tests/product/reduced.ini -e reduced_sensors
 
 ## Building for another board
 
-[docs/firmware/extending.md](docs/firmware/extending.md) (in Thai) has the steps, with examples, for
+[docs/firmware/extending.md](docs/firmware/extending.md) has the steps, with examples, for
 a new board, product, sensor or network provider.
 
 The board profile `include/board/profiles/<name>.h` has the name of the board, the pins that the

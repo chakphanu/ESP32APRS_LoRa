@@ -1,18 +1,21 @@
-# การส่งข้อมูล Sensor และ GNSS → Weather → APRS, MQTT และ log
+# Sending Sensor and GNSS data -> Weather -> APRS, MQTT and log
 
-เอกสารนี้อธิบายการทำงานจริง ขอบเขตไฟล์ของ weather ดูที่[ขอบเขตของ weather](weather.md)
+[ภาษาไทย](weather-data-flow_TH.md)
 
-## ภาพรวม
+This document describes how it really works. For the file boundaries of weather, see
+[Weather boundaries](weather.md).
 
-แต่ละข้อมูลมีผู้เขียนรายเดียวและที่เก็บ **ค่าล่าสุดที่เผยแพร่แล้ว** หนึ่งชุดใน `Latest<T>`
-ผู้อ่านคัดลอกเมื่อถึงรอบของตนเอง ไม่เพิ่ม task, broker, queue ต่อผู้รับ หรือ callback
-จาก sensor ไปยัง network
+## Overview
 
-- taskSensor เป็นเจ้าของแถว `sen[]` ซึ่งประกาศเฉพาะใน `src/sensors/row_table.h`
-  แล้วเผยแพร่ `fw::sensor::SensorSnapshot` (`include/sensors/snapshot.h`)
-- taskGPS เป็นเจ้าของ TinyGPS++ (`gps` ประกาศเฉพาะใน `src/gnss/parser.h`)
-  แล้วเผยแพร่ `PositionData` (`include/position/data.h`, `include/position/gnss.h`)
-- taskAPRS เป็นเจ้าของรอบ WX, ประวัติฝนกับ gust และ `ReportFrame`
+Each kind of data has one writer and one store of the **latest published value** in `Latest<T>`.
+Readers copy it when their own cycle comes. There is no extra task, broker, queue per receiver, or callback
+from sensor to network.
+
+- taskSensor owns the rows `sen[]`, which are declared only in `src/sensors/row_table.h`,
+  and publishes `fw::sensor::SensorSnapshot` (`include/sensors/snapshot.h`)
+- taskGPS owns TinyGPS++ (`gps` is declared only in `src/gnss/parser.h`)
+  and publishes `PositionData` (`include/position/data.h`, `include/position/gnss.h`)
+- taskAPRS owns the WX cycle, the rain and gust history and `ReportFrame`
   (`include/weather/report.h`, `src/weather/adapter.cpp`)
 
 ```mermaid
@@ -38,121 +41,127 @@ flowchart LR
     P -->|copy| U["UI / tracker / IGate / Digi / BUOY"]
 ```
 
-## ยกตัวอย่างหนึ่งรอบ
+## Example of one cycle
 
-สถานีใช้ช่อง 3 วัดอุณหภูมิ ช่อง 4 วัดความชื้น และช่อง 7 เก็บยอดฝนสะสม
-รอบก่อน Weather เห็นยอด 12.0 mm รอบนี้ยอดเป็น 12.6 mm
+A station uses slot 3 to measure temperature, slot 4 to measure humidity, and slot 7 to keep the total rain.
+In the previous cycle Weather saw a total of 12.0 mm. In this cycle the total is 12.6 mm.
 
-| เหตุการณ์ | ผู้ทำงาน | สิ่งที่เปลี่ยน |
+| Event | Who acts | What changes |
 |---|---|---|
-| อุณหภูมิและความชื้นตอบใน transaction เดียว | Sensor | ประกาศสองแถวพร้อมกันเป็น revision 41 |
-| ตัวนับฝนพร้อม | Sensor | ประกาศ revision 42 ช่อง 7 เป็น 12.6 mm แถวอื่นคงเวลาวัดเดิม |
-| ถึงรอบ WX | taskAPRS | จับ plan ใต้ `Read` ครั้งเดียว ปล่อย guard แล้ว `copyCurrent` ได้ revision 42 |
-| เลื่อนประวัติ | Weather | `advance` ครั้งเดียว เพิ่มฝน 0.6 mm และเลื่อนหน้าต่าง gust |
-| สร้าง APRS, MQTT sample และ log | ผู้จัดรูปสามราย | ใช้ frame เดียวกัน เลือก sample หรือ average ตามกฎของตน |
-| JSON average ทุก 600 s หรือ render ซ้ำ | taskAPRS | ใช้ `project` อย่างเดียว ไม่เลื่อนประวัติและไม่นับฝนซ้ำ |
-| มีข้อมูลใหม่ระหว่างจัดข้อความ | Sensor | ประกาศ revision 43 โดยไม่เปลี่ยนค่าใน frame ของรอบนี้ |
+| Temperature and humidity answer in one transaction | Sensor | Publishes two rows together as revision 41 |
+| The rain counter is ready | Sensor | Publishes revision 42: slot 7 is 12.6 mm, other rows keep their old measure time |
+| The WX cycle is due | taskAPRS | Captures the plan under one `Read`, releases the guard, then `copyCurrent` gets revision 42 |
+| Advance the history | Weather | `advance` once: adds 0.6 mm of rain and moves the gust window |
+| Build APRS, MQTT sample and log | Three formatters | Use the same frame; each selects sample or average by its own rule |
+| JSON average every 600 s, or a repeated render | taskAPRS | Uses `project` only: does not advance the history and does not count rain again |
+| New data arrives while the text is being formatted | Sensor | Publishes revision 43 and does not change the values in the frame of this cycle |
 
-revision เดียวกันแปลว่าเป็นภาพที่ประกาศพร้อมกัน แต่ละแถวอาจวัดคนละเวลา
-จึงเก็บเวลารายแถวใน `Observation`
+The same revision means a picture that was published together. Each row may be measured at a different time,
+so the time of each row is kept in `Observation`.
 
-## เจ้าของและขอบเขต
+## Owners and boundaries
 
-| เจ้าของ | เขียนได้ | ผู้อื่นใช้อย่างไร |
+| Owner | Can write | How others use it |
 |---|---|---|
-| Sensor worker | raw input, calibration, sum, counter, sample, average, validity | อ่าน `SensorSnapshot` หรือ `SampleSnapshot` ที่ประกาศแล้ว |
-| GNSS task | parser, `locationSeq`, อายุ fix และ validity bits | อ่าน `PositionData` ผ่าน `copyLatest` หรือ `capturePosition` |
-| Weather ใน taskAPRS | cycle id, `History`, `Summary`, `ReportFrame` | ไม่มีผู้อื่นเขียน frame |
-| APRS adapter | TNC2 header, object, timestamp, การส่งเข้าคิว | คิว TX เป็นเจ้าของสำเนาหลังส่งต่อ |
-| MQTT และ logger | topic, รูปแบบ JSON, คอลัมน์ CSV | อ่านจาก frame หรือ snapshot แล้วคืนสิทธิ์ก่อนทำ I/O |
-| Web, จอ และ telemetry | buffer ผลลัพธ์ของตัวเอง | คัดลอก snapshot ใหม่ทุกครั้งที่ render ไม่เก็บค่าข้ามเฟรม |
+| Sensor worker | raw input, calibration, sum, counter, sample, average, validity | Read the published `SensorSnapshot` or `SampleSnapshot` |
+| GNSS task | parser, `locationSeq`, fix age and validity bits | Read `PositionData` through `copyLatest` or `capturePosition` |
+| Weather in taskAPRS | cycle id, `History`, `Summary`, `ReportFrame` | No one else writes the frame |
+| APRS adapter | TNC2 header, object, timestamp, sending into the queue | The TX queue owns its copy after the handover |
+| MQTT and logger | topic, JSON format, CSV columns | Read from the frame or a snapshot, then release the lease before I/O |
+| Web, display and telemetry | Their own output buffer | Copy a new snapshot on every render; do not keep values across frames |
 
-ข้อยกเว้นเดิมยังอยู่ หลัง worker ที่พักแล้วถูกลบ loop ถอน snapshot ด้วย
-`withdrawSnapshots()` ผู้อ่านจึงได้ `Empty` จนกว่าจะมีผลใหม่ ISR ของ pulse แตะเฉพาะ counter ไม่เรียก Weather หรือ mutex
+The old exception remains. After a worker that was resting is deleted, loop withdraws the snapshots with
+`withdrawSnapshots()`, so readers get `Empty` until there is a new result. The pulse ISR touches only the
+counter. It does not call Weather or a mutex.
 
-## API ที่ใช้จริง
+## APIs in use
 
-| สัญญา | ตำแหน่ง | หน้าที่ |
+| Contract | Location | Role |
 |---|---|---|
-| `Latest<T>` | `include/rtos/latest.h` | static FreeRTOS mutex หนึ่งตัวต่อเจ้าของ ช่องเดียว ผู้อ่านเลือกเวลารอได้ |
-| `ReadStatus { Ok, Empty, Busy, ConfigChanged }`, `Snapshot<T>` | `include/core/snapshot.h` | ค่าพร้อม revision และ `publishedMs` |
-| `copyLatest`, `requestedInputsVersion` | `include/sensors/snapshot.h` | สำเนาทั้งชุด ตรวจ `inputsVersion` ใช้กับหน้าเว็บ |
-| `copyCurrent` | `include/sensors/snapshot.h` | สำเนาเดียวกันโดยไม่มีแถวที่เกินกำหนด ใช้กับทุกอย่างที่ส่งออกหรือลง log |
-| `capturePosition`, `captureFixQuality`, `kPositionReadWaitTicks = 2` | `include/position/gnss.h` | รอไม่เกินสอง tick แล้วคืน Busy |
-| `LocationCursor` | `include/position/data.h` | ผู้อ่านถือ `locationSeq` ที่เห็นล่าสุดเอง |
-| `ReportPlan`, `ReportFrame`, `readSensors`, `advanceCycle`, `renderAprs`, `renderJson` | `include/weather/report.h` | รอบ WX ของ taskAPRS |
-| `advance`, `project`, `Summary`, `Cycle` | `src/weather/core.h` | Sans-I/O ทดสอบบน host |
-| `logValue` | `include/weather/logger.h` | กฎเลือกค่าของ logger เดิม |
+| `Latest<T>` | `include/rtos/latest.h` | One static FreeRTOS mutex per owner, one slot, the reader chooses the wait time |
+| `ReadStatus { Ok, Empty, Busy, ConfigChanged }`, `Snapshot<T>` | `include/core/snapshot.h` | A value with revision and `publishedMs` |
+| `copyLatest`, `requestedInputsVersion` | `include/sensors/snapshot.h` | Copy of the whole set, checks `inputsVersion`, used by the web page |
+| `copyCurrent` | `include/sensors/snapshot.h` | The same copy without rows that are over the limit, used for everything that is sent out or logged |
+| `capturePosition`, `captureFixQuality`, `kPositionReadWaitTicks = 2` | `include/position/gnss.h` | Waits at most two ticks, then returns Busy |
+| `LocationCursor` | `include/position/data.h` | The reader keeps the last `locationSeq` it saw itself |
+| `ReportPlan`, `ReportFrame`, `readSensors`, `advanceCycle`, `renderAprs`, `renderJson` | `include/weather/report.h` | The WX cycle of taskAPRS |
+| `advance`, `project`, `Summary`, `Cycle` | `src/weather/core.h` | Sans-I/O, tested on the host |
+| `logValue` | `include/weather/logger.h` | Value selection rule of the old logger |
 
-ขนาดบนเป้าหมายที่วัดได้ `Readings` 328 B, `SensorSnapshot` 336 B, `Samples` 96 B
-และ `PositionData` 64 B
+Sizes measured on the target: `Readings` 328 B, `SensorSnapshot` 336 B, `Samples` 96 B
+and `PositionData` 64 B.
 
-## หนึ่งรอบ WX
+## One WX cycle
 
-1. **จับ plan** `captureWeatherPlan` ถือ `fw::settings::Read` ครั้งเดียว คัดลอก binding 26 ช่อง,
-   `requestedInputsVersion()`, `wx_interval`, ตำแหน่งคงที่, mycall/ssid/path, comment, object,
-   timestamp, ช่องทางส่ง, MQTT, `LOG_WX` และคอลัมน์ของ logger ถ้า `Read` ล้มเหลวขณะ
-   `editsAvailable()` ให้ข้ามรอบและลองใหม่ใน 10 s
-2. **ปล่อย guard ก่อนทุกอย่าง** `copyCurrent`, `time()`, การจอง, การจัดข้อความ และ I/O
-   ทำหลังปล่อย `Read` รายงานไม่เขียนค่าใดกลับลง `config` object มีเวลาเสมอตาม plan
-   โดยไม่เปลี่ยนค่าที่ผู้ใช้ตั้ง
-3. **อ่าน sensor** `readSensors` คัดลอกลง frame เฉพาะ `Ok` ที่ version ตรงกับ plan
-4. **เลือกตำแหน่ง** ตำแหน่งคงที่ใช้ค่าจาก plan โหมด GNSS ใช้ `capturePosition`
-   ความสูงเปลี่ยนเมื่อ SAT > 5 และ HDOP < 5 จาก publication เดียวกันเท่านั้น
-5. **เลื่อนประวัติ** `advanceCycle` สร้าง `Cycle{++id, time(), utcDay, rainStorage()}`
-   แล้วเรียก `advance` ครั้งเดียว id ซ้ำหรือ id 0 ไม่เปลี่ยน state
-6. **render** `formatWeatherReport` เขียน TNC2 ลง `frame.text[500]` ด้วยตัวต่อที่มีขอบเขต
-   ถ้าเกินความจุคืนความยาว 0 จากนั้น logger ใช้ frame เดียวกัน และ MQTT sample
-   render ทับ `frame.text` เดิม
+1. **Capture the plan.** `captureWeatherPlan` holds `fw::settings::Read` once and copies the 26 slot bindings,
+   `requestedInputsVersion()`, `wx_interval`, the fixed position, mycall/ssid/path, comment, object,
+   timestamp, send channels, MQTT, `LOG_WX` and the columns of the logger. If `Read` fails while
+   `editsAvailable()`, skip the cycle and try again in 10 s.
+2. **Release the guard before everything else.** `copyCurrent`, `time()`, allocation, text formatting and I/O
+   are done after `Read` is released. The report writes no value back into `config`. An object always has a
+   time as the plan says, without changing the value that the user set.
+3. **Read the sensors.** `readSensors` copies into the frame only an `Ok` whose version matches the plan.
+4. **Select the position.** A fixed position uses the values from the plan. GNSS mode uses `capturePosition`.
+   The altitude changes only when SAT > 5 and HDOP < 5 from the same publication.
+5. **Advance the history.** `advanceCycle` builds `Cycle{++id, time(), utcDay, rainStorage()}`
+   and calls `advance` once. A repeated id or id 0 does not change the state.
+6. **Render.** `formatWeatherReport` writes the TNC2 text into `frame.text[500]` with a bounded appender.
+   If it exceeds the capacity, it returns length 0. Then the logger uses the same frame, and the MQTT sample
+   renders over the same `frame.text`.
 
-รอบ MQTT average ทุก 600 s จับ plan และ snapshot ของตนเอง แล้วใช้ `renderJson(average)`
-อย่างเดียว ไม่เรียก `advance`
+The MQTT average cycle every 600 s captures its own plan and snapshot, then uses only `renderJson(average)`.
+It does not call `advance`.
 
-## สถานะการอ่านและการลองใหม่
+## Read status and retry
 
-| สถานะ | ผล |
+| Status | Effect |
 |---|---|
-| `Ok` และแถว valid | ใช้เป็นข้อมูลใหม่ |
-| `Empty`, `Busy` | ไม่เลื่อนประวัติ ไม่ render ไม่บันทึก ลองใหม่ใน 10 s |
-| `ConfigChanged` หรือ version ไม่ตรง | เหมือน Busy และจับ plan ใหม่รอบถัดไป ไม่ผสมหน่วยใหม่กับ sample เก่า |
-| GNSS `Busy`, `Empty` หรือไม่มี fix | ไม่ส่ง APRS ไม่บันทึก ไม่เลื่อนประวัติ ลองใหม่ใน 10 s ไม่ใช้พิกัดเก่า |
-| แถว SAT/HDOP เมื่อ `captureFixQuality` คืน `Empty` | แถวเป็น invalid และล้าง sample, average กับหน้าต่างเฉลี่ย ลองใหม่ใน 30 s ค่าแรกหลังกลับมาเริ่ม average ใหม่ |
-| แถว SAT/HDOP เมื่อ `Busy` หรือ sensor อื่นอ่านไม่สำเร็จ | คงค่าเดิมไว้และลองใหม่ใน 30 s |
-| ค่าอายุเกินคาบอ่านบวก 30 s (`sampleOverdue`) | หน้าเว็บยังแสดงและบอกว่าเก่า จอแสดง `--` ส่วน APRS, position telemetry, MQTT และ log ถือว่าแถวไม่ valid ถ้าไม่เหลือค่าเลย รายงานออกเหมือนไม่มี sensor ที่ valid ค่าใหม่ทำให้แถวกลับมาเอง คาบที่ใช้คือคาบตอนอ่านค่านั้น ถ้าขาดช่วงนานกว่าหน้าต่างเฉลี่ย ค่าก่อนหน้าไม่ร่วมใน average ส่วนฝนคงยอดสะสมไว้ |
-| จองประวัติฝนไม่ได้ | ไม่นับฝนรอบนั้น แล้วลองจองใหม่ |
+| `Ok` and the row is valid | Used as new data |
+| `Empty`, `Busy` | No history advance, no render, no record. Try again in 10 s |
+| `ConfigChanged` or version does not match | Same as Busy, and capture a new plan in the next cycle. New units are not mixed with old samples |
+| GNSS `Busy`, `Empty` or no fix | No APRS sending, no record, no history advance. Try again in 10 s. Old coordinates are not used |
+| SAT/HDOP row when `captureFixQuality` returns `Empty` | The row becomes invalid; sample, average and averaging window are cleared. Try again in 30 s. The first value after it comes back starts a new average |
+| SAT/HDOP row when `Busy`, or another sensor fails to read | Keep the old value and try again in 30 s |
+| Value older than the read period plus 30 s (`sampleOverdue`) | The web page still shows it and says that it is old. The display shows `--`. APRS, position telemetry, MQTT and log treat the row as not valid. If no value is left, the report goes out as if there is no valid sensor. A new value brings the row back by itself. The period used is the period at the time the value was read. If the gap is longer than the averaging window, the earlier values do not take part in the average. Rain keeps its total |
+| The rain history cannot be allocated | Rain is not counted in that cycle; allocation is tried again |
 
-การอ่านที่ถูกปฏิเสธไม่แตะ frame เดิม ทุกครั้งที่ลองใหม่เป็นรอบใหม่ที่จับ plan และ snapshot ใหม่
+A rejected read does not touch the old frame. Every retry is a new cycle that captures a new plan and
+snapshot.
 
-## ฝนและลมกระโชก
+## Rain and gust
 
-- ฝนผูกกับ `sourceEpoch` ของแถว ถ้าช่องหรือ epoch เปลี่ยน ให้ตั้งฐานใหม่เฉพาะแถวนั้นจาก
-  ค่าที่ valid ครั้งแรก ไม่นับก้าวกระโดดนั้น และคงประวัติ 1,440 ช่องกับยอดตั้งแต่เที่ยงคืน
-- epoch เดิมคงฐานเดิม ยอดสะสมที่ผู้ผลิตเก็บข้าม calibration จึงนับเฉพาะ pulse ใหม่
-- แหล่งแรกหลังเริ่ม `History` ใหม่นับจาก 0 ตามกฎเดิม
-- `advance` ไม่ใช้ `wx_interval` จึงไม่นับยอดสะสมซ้ำที่ขอบช่วง ฟิลด์ `r` ยังเป็นค่าแถวดิบ
-- gust คือค่าสูงสุดห้ารอบที่ advance จริง รอบที่ Busy และการ render ไม่นับ
-- `project` แสดง gust และฝนจาก `Summary` เมื่อ `summary.matches(input)` เท่านั้น
-  และ clamp ความชื้น 99 เฉพาะมุมมอง APRS
+- Rain is bound to the `sourceEpoch` of the row. If the slot or epoch changes, set a new base for that row only,
+  from the first valid value. That jump is not counted. The 1,440-slot history and the total since midnight
+  are kept.
+- The same epoch keeps the same base. So a total that the producer keeps across calibration counts only
+  new pulses.
+- The first source after a new `History` starts counts from 0, by the old rule.
+- `advance` does not use `wx_interval`, so the total is not counted twice at the interval edge. The field `r`
+  is still the raw row value.
+- gust is the maximum of five cycles that really advanced. Busy cycles and renders do not count.
+- `project` shows gust and rain from `Summary` only when `summary.matches(input)`,
+  and clamps humidity to 99 only in the APRS view.
 
 ## Logger
 
-`logWeather(const WeatherLog&)` ใช้ frame เดียวกับรายงาน และเลือกค่าด้วย `logValue`
-ซึ่งคงกฎเดิมของ logger โดยตั้งใจ
+`logWeather(const WeatherLog&)` uses the same frame as the report and selects values with `logValue`,
+which keeps the old logger rule on purpose.
 
 ~~~text
 sample  if (binding.average && averagerate <= samplerate) || !hasAverage(row)
 average otherwise, including when binding.average is false
 ~~~
 
-กฎนี้ต่างจาก APRS และ JSON
-log ของ tracker, IGate และ Digi ใช้ `copyCurrent` กับกฎ `*_tlm_avg` เดิม
-(เลือก average เมื่อ `averagedMs > 0`) ถ้าแถวไม่ valid หรือ snapshot ไม่พร้อม ช่องนั้นว่าง
-โดยจำนวนคอลัมน์และ header คงเดิม กฎนี้ใช้กับ log ทุกไฟล์แทนค่า `0.00` เดิม ถ้า `Read` ไม่ว่างจะใช้สำเนา plan
-ล่าสุดของไฟล์นั้น (3 x 112 B ใน `.bss`)
+This rule differs from APRS and JSON.
+The tracker, IGate and Digi logs use `copyCurrent` with the old `*_tlm_avg` rule
+(select average when `averagedMs > 0`). If the row is not valid or the snapshot is not ready, the cell is
+empty, and the number of columns and the header stay the same. This rule applies to all log files, in place
+of the old `0.00` value. If `Read` is not free, the latest copy of the plan of that file is used
+(3 x 112 B in `.bss`).
 
-`getRawWx` กับ `getWxJson` เป็น facade แบบ project-only ที่ไม่มีผู้เรียกใน firmware
+`getRawWx` and `getWxJson` are project-only facades with no caller in the firmware.
 
-## ข้อจำกัดที่รู้แล้ว
+## Known limits
 
-- topic ของ MQTT sample ยังอ่าน `config.mqtt_topic` โดยไม่ถือ guard
-- ยังไม่ได้วัด stack high-water, เวลา และ heap ของรอบจริงบนบอร์ด
+- The topic of the MQTT sample still reads `config.mqtt_topic` without holding the guard.
+- Stack high-water, time and heap of a real cycle are not yet measured on a board.

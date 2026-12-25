@@ -1,13 +1,16 @@
-# โครงสร้างเฟิร์มแวร์ ESP32APRS LoRa
+# Firmware structure of ESP32APRS LoRa
 
-เอกสารนี้บอกว่าแต่ละงานอยู่ที่ใด ใครเป็นเจ้าของข้อมูล และกติกาที่ต้องรักษาเมื่อแก้โค้ด
-เอกสารอื่นในโฟลเดอร์นี้ดูที่ [รายการเอกสาร](README.md)
+[ภาษาไทย](architecture_TH.md)
 
-## ภาพรวม
+This document tells where each job is, who owns the data, and the rules that must be kept when the code is
+changed. For the other documents in this folder see the [document list](README.md).
 
-### Task และการส่งข้อมูล
+## Overview
 
-ข้อมูลข้าม task เป็นสำเนาเสมอ แต่ละคิวและ snapshot มีเจ้าของรายเดียว รูปแรกคือเส้นทางของ packet
+### Tasks and data flow
+
+Data that crosses tasks is always a copy. Each queue and snapshot has a single owner. The first figure is the
+path of a packet.
 
 ```mermaid
 flowchart TB
@@ -25,7 +28,7 @@ flowchart TB
     IS --> NET
 ```
 
-รูปที่สองคือผู้ผลิตข้อมูลและผู้อ่าน
+The second figure shows the producers and the readers of the data.
 
 ```mermaid
 flowchart LR
@@ -41,21 +44,21 @@ flowchart LR
     LOOP --> FS[("settings file")]
 ```
 
-| Task | สร้างที่ | Priority | Core | มีเมื่อ |
+| Task | Created in | Priority | Core | Exists when |
 |---|---|---|---|---|
-| `taskAPRS` | `app/task_lifecycle.cpp` | 2 | 0 | ทุกเครื่อง |
-| `taskAPRSPoll` | `app/task_lifecycle.cpp` | 3 | 0 | ทุกเครื่อง |
-| `taskNetwork` | `app/task_lifecycle.cpp` | 0 (Xtensa), 1 (RISC-V) | 1 (Xtensa), 0 (RISC-V) | ทุกเครื่อง หยุดระหว่าง Mode B |
-| `taskSensor` | `app/task_lifecycle.cpp` | 1 (Xtensa), 4 (RISC-V) | 1 (Xtensa), 0 (RISC-V) | ทุกเครื่อง |
-| `taskGPS` | `gnss/task.cpp` | 5 | 0 | เปิด GNSS |
-| `taskSerial` | `app/task_lifecycle.cpp` | 6 | 0 | เปิด external TNC |
-| FIFO worker | `radio_init.cpp` ของ library | 5 | 0 | SX127x ที่ใช้ FIFO mode |
-| `web_job` | `web/job.cpp` | 5 | ไม่กำหนด | ระหว่างงานเว็บที่นาน เช่น format |
-| `loop()` | Arduino core | ตาม Arduino core | ตาม Arduino core | ทุกเครื่อง |
+| `taskAPRS` | `app/task_lifecycle.cpp` | 2 | 0 | every device |
+| `taskAPRSPoll` | `app/task_lifecycle.cpp` | 3 | 0 | every device |
+| `taskNetwork` | `app/task_lifecycle.cpp` | 0 (Xtensa), 1 (RISC-V) | 1 (Xtensa), 0 (RISC-V) | every device, stopped during Mode B |
+| `taskSensor` | `app/task_lifecycle.cpp` | 1 (Xtensa), 4 (RISC-V) | 1 (Xtensa), 0 (RISC-V) | every device |
+| `taskGPS` | `gnss/task.cpp` | 5 | 0 | GNSS is enabled |
+| `taskSerial` | `app/task_lifecycle.cpp` | 6 | 0 | external TNC is enabled |
+| FIFO worker | `radio_init.cpp` of the library | 5 | 0 | SX127x that uses FIFO mode |
+| `web_job` | `web/job.cpp` | 5 | not set | during long web jobs, for example format |
+| `loop()` | Arduino core | as the Arduino core sets | as the Arduino core sets | every device |
 
-ขนาด stack และที่มาของตัวเลขอยู่ใน `include/main.h`
+The stack sizes and where the numbers come from are in `include/main.h`.
 
-### ชั้นของโค้ด
+### Layers of the code
 
 ```mermaid
 flowchart TB
@@ -73,70 +76,74 @@ flowchart TB
     GEN -.-> HW
 ```
 
-ทิศทางการพึ่งพาที่ห้ามย้อนอยู่ใน [product line](product-line.md) และ `tests/domain_layout` ตรวจทุกครั้ง
+The dependency directions that must never be reversed are in [product line](product-line.md), and
+`tests/domain_layout` checks them every time.
 
-## จุดเริ่มอ่าน
+## Where to start reading
 
-การเลือก feature และ driver ต่อ product ดู [product line](product-line.md)
+For the selection of features and drivers per product see [product line](product-line.md).
 
-`src/main.cpp` เป็นจุดประกอบระบบ เริ่มอ่านจาก `setup()` เมื่อตรวจ startup และ
-`loop()` เมื่อตรวจงานตามเวลา ไฟล์นี้มีเพียงสองฟังก์ชันนั้น global object อยู่กับโมดูลเจ้าของ
-ส่วนตัวแปรใน RTC memory รวมอยู่ใน `src/board/retained.cpp` ไฟล์เดียว เพื่อให้ลำดับใน memory
-ไม่ขึ้นกับการแบ่งไฟล์
+`src/main.cpp` is where the system is put together. Start reading at `setup()` to check the startup, and at
+`loop()` to check the timed work. This file has only these two functions. Global objects stay with the module
+that owns them. The variables in RTC memory are all in one file, `src/board/retained.cpp`, so that their order
+in memory does not depend on how the files are split.
 
-ตารางนี้ใช้ path จาก `src/` ส่วน API ที่ใช้ข้าม domain อยู่ใน `include/`
-header ภายในโมดูลอยู่ข้างไฟล์ที่ใช้
+This table uses paths from `src/`. APIs that are used across domains are in `include/`.
+Headers that are internal to a module are next to the files that use them.
 
-| งาน | จุดเริ่มอ่าน | สิ่งที่ต้องรักษา |
+| Job | Where to start reading | What must be kept |
 |---|---|---|
-| พลังงานและบอร์ด | `board/boot.cpp`, `board/i2c.cpp`, `board/battery.cpp`, `board/power.cpp`, `board/pmu_rails.cpp`, `board/axp2101.cpp`, `board/axp152.cpp`, `board/pmu_bus.cpp`, `board/pmu_state.cpp`, `board/battery_state.cpp`, `board/battery_voltage.cpp`, `board/led.cpp`, `drivers/ip5306.cpp`, `drivers/pcf85063.cpp` | แยกการอ่านแบตเตอรี่และการควบคุมไฟจากนโยบายพักระบบ คง GPIO และลำดับเปิดรางไฟตามรุ่น |
-| Storage | `storage/log.cpp`, `storage/log_store.cpp`, `storage/log_ring.cpp`, `storage/log_format.cpp`, `storage/internal_volume.cpp`, `storage/card_volume.cpp`, `storage/sd.cpp`, `config/boot.cpp` | log อยู่ใน RAM และหายเมื่อ reboot, deep sleep หรือไฟดับ เขียน flash เฉพาะเมื่อเปิด `LOG_FLASH` ดู[บันทึก log ใน RAM](log.md) เริ่ม SD และตรวจการเสียบถอดในส่วน storage ส่วนการโหลด settings ใช้ LittleFS ระหว่าง boot |
-| งานตามรอบ | `app/maintenance.cpp`, `app/input.cpp`, `app/encoder.cpp`, `app/statistics.cpp`, `display/runtime.cpp` | เริ่มจาก `loop()` คงจุดรับงานบันทึกก่อนและหลังงานที่อาจต้องรอ |
-| อายุของ task และการเริ่มใหม่ | `app/task_lifecycle.cpp`, `app/power_fsm.h`, `app/power_lifecycle.cpp`, `app/power_activity.cpp`, `app/restart.cpp`, `app/diag.cpp` | การเริ่ม network และ sensor หลังตื่นใช้พารามิเตอร์ชุดเดียวกับตอน boot ตรวจการคืนสิทธิ์เมื่อเข้า sleep ไม่ได้ restart ที่ตั้งใจทุกทางใช้ `systemRestart()` ซึ่งรอเฟรมบนอากาศและพักวิทยุก่อน ไม่เกิน 10 วินาที เฟรม LoRa ที่ยาวกว่านั้นจะถูกตัด เช่น 255 ไบต์ที่ SF12, 125 kHz, CR 4/8 ซึ่งใช้ 14 วินาที |
-| Serial และ Bluetooth | `commands/serial.cpp`, `commands/bt.cpp`, `commands/text.cpp`, `commands/setting_commands.cpp`, `commands/radio_commands.cpp`, `commands/log_commands.cpp` | parser ของ KISS ในแต่ละ stream อยู่แยกกัน ตัวจัดการ AT กลางอยู่ใน `commands/at_command.cpp` ส่วนคำสั่งที่อ่านหรือแก้ค่าตั้งหนึ่งค่าอยู่ในตารางเดียวใน `commands/setting_commands.cpp` |
-| GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/clock.cpp`, `gnss/parser.h` | taskGPS เป็นเจ้าของ TinyGPS++ เพียงรายเดียว (`gps` ประกาศใน `gnss/parser.h` และนิยามใน `gnss/task.cpp`) ตรวจการเลือก UART, การเริ่ม TCP และ NMEA ภายใน task นี้ ส่วนการส่งไปหน้าเว็บดู `web/live.cpp` |
-| ตำแหน่งที่เผยแพร่ | `include/position/data.h`, `include/position/gnss.h`, `include/position/ui.h`, `position/ui.cpp`, `aprs/position_read.h` | `gnss/quality.cpp` เผยแพร่ `PositionData` พร้อม `locationSeq`, validity bits และอายุ fix 10 s ผู้อ่านใช้ `copyLatest` หรือ `capturePosition` (รอไม่เกินสอง tick) ถือ `LocationCursor` ของตนเอง และแสดง `--` เมื่อ Busy ค่า SAT/HDOP ใช้ได้เมื่อ `qualityValid` และ speed/course เมื่อ `motionValid` เท่านั้น (`captureFixQuality` คืน Empty เมื่อไม่มี reading) |
-| Settings | `config/defaults.cpp`, `config/board_defaults.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/file.cpp`, `config/json_fields.cpp`, `config/groups.cpp`, `config/normalize.cpp`, `config/serial_settings.cpp`, `config/pin_uses.cpp` | ผู้แก้ไขข้อมูลทำ snapshot ระหว่างถือ `Edit` แล้วปล่อย lock ให้ loop เขียน Flash ตรวจลำดับหยุดรับงานใน `Pause` ตารางใน `json_fields.cpp` บอก key, member และค่าเมื่อไฟล์ไม่มี key นั้น ใช้ทั้งตอนอ่านและบันทึก ห้ามเปลี่ยนชื่อ key ไฟล์รุ่นเก่าแปลงที่ `convertOldFile()` ตรวจกับไฟล์ตัวอย่างใน `tests/config` ส่วน `config/groups.cpp` บอกว่ากลุ่มของ settings แต่ละกลุ่มอยู่ที่ใดใน `Configuration` และ `checkSettings()` รายงานค่าที่หน้าเว็บจะไม่รับ โดยไม่แก้ค่า |
-| กฎของ settings | `include/settings/schema.h`, `include/settings/groups.h`, `settings/schema.cpp` และหนึ่งไฟล์ต่อกลุ่มใน `settings/` เช่น `radio.cpp`, `tracker.cpp`, `digi.cpp`, `hardware.cpp` | ตารางเดียวบอกชนิด ช่วง และตัวเลือกของแต่ละค่า ไม่มี I/O และ lock ขีดจำกัดของชิปต้องตรงกับ RadioLib ซึ่ง `tests/radio_limits` ตรวจกับโค้ดจริงของ library |
-| Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp`, `web/api.cpp`, `web/api_settings.cpp`, `web/api_files.cpp`, `web/api_messages.cpp`, `web/api_about.cpp`, `web/api_dashboard.cpp`, `web/api_stations.cpp`, `web/api_device.cpp`, `web/login.cpp`, `web/job.cpp`, `web/live.cpp`, `web/log_page.cpp`, `web/request_guard.cpp`, `web/firmware_upload.cpp`, `web/firmware_online.cpp` | แยกการเขียนไฟล์ผ่านหน้า storage จากการบันทึก JSON ใช้สำเนาที่มีอายุเพียงพอสำหรับการตอบกลับแบบ async แก้ CSS และ JavaScript ใน `web/` ที่ root แล้ว `tools/web_assets.py` จะบีบอัดเข้า Flash ทุกครั้งที่ build ห้ามแก้ header ที่สร้างในโฟลเดอร์ build ดู[กติกาหน้าเว็บ](#กติกาหน้าเว็บ) |
-| วิทยุ | `radio/poll.cpp`, `radio/setup.cpp`, `radio/chip_settings.cpp`, `radio/hooks.cpp`, `radio/power.cpp` และ `lib/LibAPRS_LoRa/` ที่ root | งาน poll เรียก radio driver และ AX.25 ใน library ดู[ผังไฟล์ สถานะ และการลองใหม่](#วิทยุ-rf1-และ-rf2) ตรวจ timing ของแต่ละโหมดกับ hardware ที่ตรงรุ่น |
-| APRS รับและส่ง | `aprs/task.cpp`, `aprs/rx.cpp`, `aprs/tx.cpp` | คิวรับถือ frame และ RF metadata ชุดเดียวกัน คิวส่งคัดลอกข้อความ คิวรับกำหนดความลึกใน `aprs/rx.cpp` และคิวส่งกำหนดขนาดใน `include/aprs/tx.h` |
-| ถอด packet และเก็บประวัติ | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/parse_{packet,position,mice,nmea,weather,telemetry,comment}.cpp`, `aprs/history.cpp`, `aprs/telemetry_owner.cpp` | ใช้ buffer ของผู้เรียกทำ TNC2 parser รับเฉพาะ packet และเขียนผลลง `pbuf_t` ของผู้เรียก อายุ pointer ระบุใน `include/pbuf.h` แต่ละ task ที่เพิ่มประวัติถือ `HistoryWorkspace` ของตัวเอง การอ่านแถวและค่า telemetry ใช้ mutex เดียวกัน แยกจาก lock ของ messaging |
-| สร้างรายงาน | `aprs/line.cpp`, `aprs/station.cpp`, `aprs/path.cpp`, `aprs/position_text.cpp`, `aprs/position.cpp`, `aprs/status.cpp`, `aprs/beacon.cpp`, `aprs/encoding.cpp`, `aprs/weather_report.cpp`, `aprs/telemetry.cpp`, `aprs/telemetry_frame.cpp` | ผู้ส่งถือ buffer และส่งความจุเข้าไป `LineWriter` คืนความยาวศูนย์เมื่อไม่พอดี `position_text.cpp` ไม่อ่าน config ส่วน `position.cpp` เลือกค่าและ `task.cpp` ส่งเข้าคิว |
-| iGate และข้อความ | `aprs/igate.cpp`, `aprs/igate_uplink.cpp`, `aprs/downlink.cpp`, `aprs/downlink_rules.cpp`, `aprs/digirepeater.cpp`, `messaging/message.cpp`, `messaging/message_text.cpp`, `messaging/message_cipher.cpp`, `messaging/history.cpp` | `igate_uplink.cpp`, `downlink_rules.cpp` และ `message_text.cpp` ถือกฎและรูปข้อความแบบ Sans-I/O `downlink.cpp` ถือรายชื่อสถานีที่ได้ยินทางวิทยุและบรรทัดที่เพิ่งส่งจาก APRS-IS ออก RF ซึ่งว่างหลังเริ่มเครื่องใหม่ ส่วน config, คิว และ ACK/retry อยู่ใน `igate.cpp` กับ `message.cpp` |
-| คำสั่ง AT ที่ลงลายเซ็น | `messaging/lms.cpp`, `messaging/signed_*.cpp`, `messaging/plain_commands.cpp`, `messaging/batch_sender.cpp`, `web/api_commands.cpp` | แกนแบบ Sans-I/O เชื่อมกับเครื่องใน `messaging/signed_at.cpp` ปิดเป็นค่าเริ่มต้น และเปิดได้จากหน้าเว็บเท่านั้น ดู[รูปแบบและข้อจำกัด](signed-at.md) |
-| Network | `network/wifi.cpp`, `network/events.cpp`, `network/link.cpp`, `network/mqtt.cpp`, `network/ppp.cpp`, `network/ppp_link.cpp`, `network/ntp.cpp`, `network/wireguard_vpn.cpp` | `taskNetwork` อยู่ใน wifi.cpp ส่วน events.cpp บันทึกคำขอจาก event task ให้ `taskNetwork` ทำ เจ้าของ APRS-IS session อยู่ใน link.cpp และเจ้าของ MQTT client อยู่ใน mqtt.cpp domain อื่นใช้ `include/network/aprs_is.h`, `include/network/mqtt.h` และ `include/network/modem.h` (สถานะ modem โดยไม่มี type ของ vendor; `PPP.h` อยู่ใน `ppp.cpp` กับ `ppp_link.cpp` เท่านั้น) กฎ health ของ uplink อยู่ใน `network/uplink_policy.h` แบบ Sans-I/O |
-| ขาและบัสร่วม | `board/bus_pins.cpp`, `bus/i2c.cpp`, `bus/i2c_lifecycle.cpp`, `bus/i2c_device.cpp`, `bus/uart.cpp`, `bus/uart_policy.cpp`, `board/i2c_recovery.cpp`, `board/adc.cpp`, `board/digital_input.cpp`, `board/gpio_isr.cpp` | แยกค่าที่ต้องการจากสิทธิ์ที่ได้จริง ผู้ใช้ต้องคืน lease ก่อนส่ง ACK พักงาน ดู[กติกาของบัส](bus-sensor.md) |
-| Sensor worker | `sensors/worker.cpp`, `sensors/lifecycle.cpp`, `sensors/core.cpp`, `sensors/rows.cpp`, `sensors/row_table.h` | worker ถือ settings snapshot และออก ticket ทีละใบ core รับเวลาและผลเป็นข้อมูล ตรวจ generation ก่อนแก้แถว แถว `sen[]` ประกาศเฉพาะใน `sensors/row_table.h` สำหรับ domain sensor และ host test ของ domain นี้ |
-| หน่วยของ sensor | `include/sensors/quantity.h` | ตารางเดียวของชื่อ หน่วย และจำนวนทศนิยมตามชนิดของแถว หน้าเว็บอ่านผ่าน `/api/v1/sensor_types` |
-| Sensor snapshot | `include/sensors/snapshot.h`, `sensors/snapshot.cpp`, `sensors/monitor.cpp`, `sensors/publication.h` | เจ้าของแถวเผยแพร่ `SensorSnapshot` ผ่าน `Latest<T>` ผู้อ่านนอก domain ใช้ `copyCurrent` เมื่อส่งออก ลง log หรือแสดงบนจอ และ `copyLatest` สำหรับหน้าเว็บ กับ `inputsVersion` ที่จับพร้อม settings แล้วปล่อย guard ก่อนคัดลอก |
-| Sensor dispatch | `sensors/sensor.cpp`, `sensors/binding.cpp` | เลือกแหล่งอ่าน ใช้ ticket ที่ worker ออกให้ ส่งค่าหรือผลล้มเหลวให้ core และเก็บแถวที่เผยแพร่ |
-| I2C และ Modbus | `sensors/i2c/`, `sensors/modbus/`, `sensors/modbus.cpp` | [Driver ตามรุ่น](bus-sensor.md#แบ่ง-driver-ตามชื่อ-sensor-หรือรุ่น) เป็นเจ้าของคำสั่งและ register map ของตัวเอง ใช้สิทธิ์จาก owner ของบัส |
-| Sensor ในเครื่อง | `sensors/battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp`, `pulse.cpp`, `pulse_plan.cpp` และ `board/tsens.cpp` | อ่านแบตเตอรี่ อุณหภูมิชิป ดาวเทียม ขาดิจิทัล และตัวนับ pulse แยกตามแหล่งข้อมูล |
-| ADC และพัดลม | `sensors/adc.cpp`, `ntc.cpp`, `fan.cpp` | รวมการอ่านขา ใช้ ADC owner ร่วมกับแบตเตอรี่และพัดลม ใช้สมการ NTC เดียวกัน |
-| สภาพอากาศ | `weather/adapter.cpp`, `weather/fields.cpp`, `weather/rain.cpp`, `weather/aprs.cpp`, `weather/json.cpp`, `include/weather/report.h`, `aprs/weather_report.cpp` | taskAPRS เป็นเจ้าของรอบ WX, ประวัติและ `ReportFrame` เลื่อนประวัติครั้งเดียวต่อรอบแล้ว render APRS, MQTT และ log จาก frame เดียว ดู[ขอบเขต](weather.md) และ[การส่งข้อมูลข้าม task](weather-data-flow.md) |
-| Display | `display/panel_state.cpp`, `display/runtime.cpp`, `display/boot.cpp`, `display/queue.cpp`, `display/popup.cpp`, `popup_view.cpp`, `popup_layout.h`, `display/compass.cpp`, `display/screens/` | `panel_state.cpp` ตัดสินว่าจอแสดงอะไรและถึงเมื่อใด (Dark, Page, Popup, Parked บน `core/fsm.h` แบบ Sans-I/O) เฉพาะ loopTask เรียกผ่าน `runtime.cpp` task อื่นทำได้แค่ใส่คิว คิวเป็นเจ้าของสำเนา popup จัดข้อความใน `popup_view.cpp` แบบ Sans-I/O เก็บตำแหน่งของแต่ละจอใน `popup_layout.h` และวาดใน `popup.cpp` แต่ละหน้าคอมไพล์แยกกัน ใช้ font และ bitmap ร่วมจาก `display/fonts.cpp` และ `display/icons.cpp` |
+| Power and board | `board/boot.cpp`, `board/i2c.cpp`, `board/battery.cpp`, `board/power.cpp`, `board/pmu_rails.cpp`, `board/axp2101.cpp`, `board/axp152.cpp`, `board/pmu_bus.cpp`, `board/pmu_state.cpp`, `board/battery_state.cpp`, `board/battery_voltage.cpp`, `board/led.cpp`, `drivers/ip5306.cpp`, `drivers/pcf85063.cpp` | Keep battery reading and power control apart from the sleep policy. Keep the GPIOs and the order in which the power rails are turned on for each model |
+| Storage | `storage/log.cpp`, `storage/log_store.cpp`, `storage/log_ring.cpp`, `storage/log_format.cpp`, `storage/internal_volume.cpp`, `storage/card_volume.cpp`, `storage/sd.cpp`, `config/boot.cpp` | The log is in RAM and is lost on reboot, deep sleep or power loss. Flash is written only when `LOG_FLASH` is enabled, see [logging in RAM](log.md). SD start and insert/remove detection are in the storage part. Settings are loaded with LittleFS during boot |
+| Periodic work | `app/maintenance.cpp`, `app/input.cpp`, `app/encoder.cpp`, `app/statistics.cpp`, `display/runtime.cpp` | Start at `loop()`. Keep the points that take save requests before and after work that may have to wait |
+| Task lifetime and restart | `app/task_lifecycle.cpp`, `app/power_fsm.h`, `app/power_lifecycle.cpp`, `app/power_activity.cpp`, `app/restart.cpp`, `app/diag.cpp` | Starting network and sensor after wake uses the same set of parameters as at boot. Check that leases are released when sleep cannot be entered. Every intended restart uses `systemRestart()`, which first waits for the frame on the air and parks the radios, for at most 10 seconds. A LoRa frame longer than that is cut off, for example 255 bytes at SF12, 125 kHz, CR 4/8, which takes 14 seconds |
+| Serial and Bluetooth | `commands/serial.cpp`, `commands/bt.cpp`, `commands/text.cpp`, `commands/setting_commands.cpp`, `commands/radio_commands.cpp`, `commands/log_commands.cpp` | The KISS parser of each stream is separate. The central AT handler is in `commands/at_command.cpp`. The commands that read or change one setting are in one table in `commands/setting_commands.cpp` |
+| GNSS | `gnss/task.cpp`, `gnss/quality.cpp`, `gnss/clock.cpp`, `gnss/parser.h` | taskGPS is the only owner of TinyGPS++ (`gps` is declared in `gnss/parser.h` and defined in `gnss/task.cpp`). Check UART selection, TCP start and NMEA inside this task. For sending to the web page see `web/live.cpp` |
+| Published position | `include/position/data.h`, `include/position/gnss.h`, `include/position/ui.h`, `position/ui.cpp`, `aprs/position_read.h` | `gnss/quality.cpp` publishes `PositionData` with `locationSeq`, validity bits and a fix age of 10 s. Readers use `copyLatest` or `capturePosition` (which waits for at most two ticks), hold their own `LocationCursor`, and show `--` when Busy. SAT/HDOP values are usable only when `qualityValid`, and speed/course only when `motionValid` (`captureFixQuality` returns Empty when there is no reading) |
+| Settings | `config/defaults.cpp`, `config/board_defaults.cpp`, `config/persistence.cpp`, `config/save_slot.h`, `config/file.cpp`, `config/json_fields.cpp`, `config/groups.cpp`, `config/normalize.cpp`, `config/serial_settings.cpp`, `config/pin_uses.cpp` | The one who changes data takes a snapshot while holding `Edit`, then releases the lock so that the loop can write Flash. Check the order in which `Pause` stops taking work. The table in `json_fields.cpp` gives the key, the member, and the value used when the file does not have that key. It is used for both reading and saving. Key names must never be changed. Files of older versions are converted in `convertOldFile()`, checked with the sample files in `tests/config`. `config/groups.cpp` tells where each settings group is in `Configuration`, and `checkSettings()` reports the values that the web page will not accept, without changing them |
+| Settings rules | `include/settings/schema.h`, `include/settings/groups.h`, `settings/schema.cpp` and one file per group in `settings/`, such as `radio.cpp`, `tracker.cpp`, `digi.cpp`, `hardware.cpp` | One table gives the type, range and options of each value. There is no I/O and no lock. The chip limits must match RadioLib, which `tests/radio_limits` checks against the real code of the library |
+| Web | `web/webservice.cpp`, `web/config_files.cpp`, `web/realtime.h`, `web/assets.cpp`, `web/api.cpp`, `web/api_settings.cpp`, `web/api_files.cpp`, `web/api_messages.cpp`, `web/api_about.cpp`, `web/api_dashboard.cpp`, `web/api_stations.cpp`, `web/api_device.cpp`, `web/login.cpp`, `web/job.cpp`, `web/live.cpp`, `web/log_page.cpp`, `web/request_guard.cpp`, `web/firmware_upload.cpp`, `web/firmware_online.cpp` | Keep file writing through the storage page apart from saving JSON. Use copies that live long enough for async replies. Edit CSS and JavaScript in `web/` at the root, then `tools/web_assets.py` compresses them into Flash at every build. The generated header in the build folder must never be edited. See [web page rules](#web-page-rules) |
+| Radio | `radio/poll.cpp`, `radio/setup.cpp`, `radio/chip_settings.cpp`, `radio/hooks.cpp`, `radio/power.cpp` and `lib/LibAPRS_LoRa/` at the root | The poll task calls the radio driver and AX.25 in the library. See [file map, states and retries](#radios-rf1-and-rf2). Check the timing of each mode on the matching hardware |
+| APRS receive and send | `aprs/task.cpp`, `aprs/rx.cpp`, `aprs/tx.cpp` | The receive queue holds the frame and its RF metadata together. The send queue copies the message. The depth of the receive queue is set in `aprs/rx.cpp` and the size of the send queue in `include/aprs/tx.h` |
+| Packet decoding and history | `aprs/packet.cpp`, `aprs/packet_type.cpp`, `aprs/parse_aprs.cpp`, `aprs/parse_{packet,position,mice,nmea,weather,telemetry,comment}.cpp`, `aprs/history.cpp`, `aprs/telemetry_owner.cpp` | Use the buffer of the caller to make TNC2. The parser takes only the packet and writes the result to the `pbuf_t` of the caller. The lifetime of the pointers is stated in `include/pbuf.h`. Each task that adds history holds its own `HistoryWorkspace`. Reading rows and telemetry values uses the same mutex, apart from the lock of messaging |
+| Report building | `aprs/line.cpp`, `aprs/station.cpp`, `aprs/path.cpp`, `aprs/position_text.cpp`, `aprs/position.cpp`, `aprs/status.cpp`, `aprs/beacon.cpp`, `aprs/encoding.cpp`, `aprs/weather_report.cpp`, `aprs/telemetry.cpp`, `aprs/telemetry_frame.cpp` | The sender holds the buffer and passes its capacity in. `LineWriter` returns a length of zero when the text does not fit. `position_text.cpp` does not read config. `position.cpp` selects the values and `task.cpp` puts them into the queue |
+| iGate and messages | `aprs/igate.cpp`, `aprs/igate_uplink.cpp`, `aprs/downlink.cpp`, `aprs/downlink_rules.cpp`, `aprs/digirepeater.cpp`, `messaging/message.cpp`, `messaging/message_text.cpp`, `messaging/message_cipher.cpp`, `messaging/history.cpp` | `igate_uplink.cpp`, `downlink_rules.cpp` and `message_text.cpp` hold the rules and the message formats as Sans-I/O. `downlink.cpp` holds the list of stations heard on the radio and the lines just sent from APRS-IS to RF, which is empty after a restart. Config, queues and ACK/retry are in `igate.cpp` and `message.cpp` |
+| Signed AT commands | `messaging/lms.cpp`, `messaging/signed_*.cpp`, `messaging/plain_commands.cpp`, `messaging/batch_sender.cpp`, `web/api_commands.cpp` | A Sans-I/O core is connected to the device in `messaging/signed_at.cpp`. It is off by default and can be turned on only from the web page. See [format and limits](signed-at.md) |
+| Network | `network/wifi.cpp`, `network/events.cpp`, `network/link.cpp`, `network/mqtt.cpp`, `network/ppp.cpp`, `network/ppp_link.cpp`, `network/ntp.cpp`, `network/wireguard_vpn.cpp` | `taskNetwork` is in wifi.cpp. events.cpp records the requests from the event task for `taskNetwork` to carry out. The owner of the APRS-IS session is in link.cpp and the owner of the MQTT client is in mqtt.cpp. Other domains use `include/network/aprs_is.h`, `include/network/mqtt.h` and `include/network/modem.h` (modem status without vendor types; `PPP.h` is only in `ppp.cpp` and `ppp_link.cpp`). The uplink health rules are in `network/uplink_policy.h` as Sans-I/O |
+| Pins and shared buses | `board/bus_pins.cpp`, `bus/i2c.cpp`, `bus/i2c_lifecycle.cpp`, `bus/i2c_device.cpp`, `bus/uart.cpp`, `bus/uart_policy.cpp`, `board/i2c_recovery.cpp`, `board/adc.cpp`, `board/digital_input.cpp`, `board/gpio_isr.cpp` | Keep the wanted value apart from the lease that was really granted. Users must release the lease before they send the ACK for a work pause. See [bus rules](bus-sensor.md) |
+| Sensor worker | `sensors/worker.cpp`, `sensors/lifecycle.cpp`, `sensors/core.cpp`, `sensors/rows.cpp`, `sensors/row_table.h` | The worker holds a settings snapshot and issues one ticket at a time. The core takes time and results as data and checks the generation before it changes a row. The `sen[]` rows are declared only in `sensors/row_table.h`, for the sensor domain and the host tests of this domain |
+| Sensor units | `include/sensors/quantity.h` | One table of name, unit and number of decimals by row type. The web page reads it through `/api/v1/sensor_types` |
+| Sensor snapshot | `include/sensors/snapshot.h`, `sensors/snapshot.cpp`, `sensors/monitor.cpp`, `sensors/publication.h` | The owner of the rows publishes `SensorSnapshot` through `Latest<T>`. Readers outside the domain use `copyCurrent` when they send it out, log it or show it on the screen, and `copyLatest` for the web page, with `inputsVersion` captured together with the settings; then they release the guard before copying |
+| Sensor dispatch | `sensors/sensor.cpp`, `sensors/binding.cpp` | Select the read source, use the ticket that the worker issued, pass the value or the failure to the core, and keep the published rows |
+| I2C and Modbus | `sensors/i2c/`, `sensors/modbus/`, `sensors/modbus.cpp` | [Drivers per model](bus-sensor.md#one-driver-per-sensor-name-or-model) own their commands and register maps, and use the lease from the owner of the bus |
+| On-device sensors | `sensors/battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp`, `pulse.cpp`, `pulse_plan.cpp` and `board/tsens.cpp` | Read battery, chip temperature, satellites, digital pins and pulse counters, split by data source |
+| ADC and fan | `sensors/adc.cpp`, `ntc.cpp`, `fan.cpp` | Pin reading is in one place. One ADC owner is shared with battery and fan. The same NTC equation is used |
+| Weather | `weather/adapter.cpp`, `weather/fields.cpp`, `weather/rain.cpp`, `weather/aprs.cpp`, `weather/json.cpp`, `include/weather/report.h`, `aprs/weather_report.cpp` | taskAPRS owns the WX cycle, the history and `ReportFrame`. It moves the history once per cycle, then renders APRS, MQTT and the log from the same frame. See [scope](weather.md) and [data flow across tasks](weather-data-flow.md) |
+| Display | `display/panel_state.cpp`, `display/runtime.cpp`, `display/boot.cpp`, `display/queue.cpp`, `display/popup.cpp`, `popup_view.cpp`, `popup_layout.h`, `display/compass.cpp`, `display/screens/` | `panel_state.cpp` decides what the screen shows and until when (Dark, Page, Popup, Parked on `core/fsm.h`, as Sans-I/O). Only loopTask calls it, through `runtime.cpp`; other tasks can only put items into the queue. The queue owns the copies. Popup text is formatted in `popup_view.cpp` as Sans-I/O, the positions for each screen are kept in `popup_layout.h`, and it is drawn in `popup.cpp`. Each page is compiled separately and uses the shared fonts and bitmaps from `display/fonts.cpp` and `display/icons.cpp` |
 
-บน 1W Fan FSM อยู่ใน `src/sensors/fan_fsm.h`
-ใช้ helper กลางของโครงการ `fan.cpp` เป็น adapter ที่อ่าน NTC และสั่ง PWM
-โดย sensor worker ถือสิทธิ์ขณะทำงานและ loop สั่งหยุดหลังได้รับการยืนยันการพัก
-สถานะพัดลมเป็นอิสระจากการอนุญาตใช้ PA และ TX
+On the 1W, the Fan FSM is in `src/sensors/fan_fsm.h` and uses the central helper of the project. `fan.cpp` is the
+adapter that reads the NTC and drives the PWM. The sensor worker holds the lease while it works, and the loop
+commands a stop after the pause is confirmed. The fan state is independent of the permission to use the PA and
+TX.
 
-### สามเส้นทางที่ควรตามเมื่อเปลี่ยนโค้ด
+### Three paths to follow when you change code
 
-1. **เริ่มระบบ** ตาม `setup()` จากการจองคิวรับและทรัพยากร I2C ไปที่
-   `allocatePacketStorage()` ใน `app/packet_storage.cpp` แล้วจึงเริ่ม hardware และโหลด config
-   การตั้งค่า AP ชั่วคราวขึ้นกับเหตุผลที่ reset จากนั้นเริ่ม bus, power, จอ และ UART ตามรุ่น
-   ตั้ง ADC owner หลังอนุมัติ UART และก่อนเตรียม Modbus
-   ก่อนถึง `startBootTasks()` และ `initMaintenanceTimers()`
-2. **รับ packet** ทั้ง callback จากวิทยุและจาก KISS นำข้อมูลเข้าคิวเดียวกัน
-   `taskAPRS` รับข้อมูลของตัวเองแล้วจึงสร้าง TNC2 ประวัติและจอรับสำเนาที่แยกอายุจาก buffer ของ task
-   จำแนกจาก information field ที่ขยายคำขอเสร็จแล้วเพียงครั้งเดียว ใช้ flag ร่วมในรอบรับ
-   เก็บเส้นทางภายนอกไว้สำหรับการส่งต่อ ส่วนเจ้าของ telemetry ให้อ่านจาก TNC2 ต้นฉบับ
-   ก่อน parser เปลี่ยนสำเนาของตัวเอง
-   ดัชนีเดิมของแถวเป็นเพียงตำแหน่งที่ควรตรวจเป็นอันดับแรก ภายใต้ mutex ต้องตรวจชนิด
-   ชื่อและ callsign รวม SSID ก่อนอัปเดต
-   เมื่อส่งผ่าน iGate ให้ตาม policy ที่ `aprs/igate.cpp` แล้วตรวจการเขียนผ่าน `network/link.cpp`
+1. **System startup**: follow `setup()` from the allocation of the receive queue and the I2C resources to
+   `allocatePacketStorage()` in `app/packet_storage.cpp`, then the hardware start and the config load.
+   The setting of the temporary AP depends on the reason for the reset. Then bus, power, screen and UART start
+   as the model requires. The ADC owner is set after the UART is approved and before Modbus is prepared,
+   before `startBootTasks()` and `initMaintenanceTimers()` are reached.
+2. **Packet receive**: both the radio callback and the KISS callback put data into the same queue.
+   `taskAPRS` receives its own data and then builds TNC2. History and screen get copies whose lifetime is
+   separate from the buffer of the task.
+   The classification is done only once, from the information field after the requests have been expanded.
+   The flags are shared within one receive pass.
+   The outer path is kept for forwarding. The telemetry owner reads from the original TNC2
+   before the parser changes its own copy.
+   The old index of a row is only the position to check first. Under the mutex, the type,
+   the name and the callsign including the SSID must be checked before the update.
+   When it is sent through the iGate, follow the policy in `aprs/igate.cpp`, then check the write through
+   `network/link.cpp`.
 
    ```mermaid
    sequenceDiagram
@@ -156,10 +163,11 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
        Note over A,O: a slot stays taken until every output has the packet or it is too old
    ```
 
-3. **บันทึกและพักระบบ** ตัวแก้ไขส่ง snapshot ก่อนรอผล `loop()` เรียก
-   `fw::settings::service()` ตั้งแต่ต้นรอบและระหว่างงานที่อาจต้องรอ
-   `servicePowerLifecycle()` อยู่ท้ายรอบเพื่อให้การยกเลิก Mode B/C จบการทำงานในรอบนั้น
-   ก่อนเริ่มรอบใหม่ ตรวจเหตุการณ์และเวลาที่รอใน `tests/config_save/` และ `tests/sensor_lifecycle/`
+3. **Save and sleep**: the one who edits submits a snapshot before it waits for the result. `loop()` calls
+   `fw::settings::service()` at the start of a pass and between work that may have to wait.
+   `servicePowerLifecycle()` is at the end of the pass, so that a cancel of Mode B/C finishes its work in that
+   pass before a new one starts. Check the events and the waiting times in `tests/config_save/` and
+   `tests/sensor_lifecycle/`.
 
    ```mermaid
    sequenceDiagram
@@ -178,117 +186,132 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
        Note over W,S: not claimed in time: the request is cancelled and save() fails
    ```
 
-### ลำดับที่ setup() ต้องคงไว้
+### The order that setup() has to keep
 
-แต่ละแถวบอกว่าการเรียกทางซ้ายต้องมาก่อนการเรียกทางขวาใน `setup()` ของ `src/main.cpp`
-`tests/boot_order/run.sh` อ่านตารางนี้เทียบกับลำดับจริง เมื่อเพิ่มการเรียกที่ต้องรอของอื่น
-ให้เพิ่มชื่อในแถว อุปกรณ์เสริมที่เริ่มไม่สำเร็จเขียน log แล้ว `setup()` ทำต่อ
-ส่วน AXP2101 ที่ไม่ตอบ บอร์ดที่พึ่ง chip นี้วนรอต่อไปตามเดิม
+Each row says that the call on the left must come before the calls on the right in `setup()` of `src/main.cpp`.
+`tests/boot_order/run.sh` reads this table and compares it with the real order. When you add a call that has to
+wait for another one, add its name to a row. An optional peripheral that fails to start writes a log line and
+`setup()` goes on. When the AXP2101 does not answer, a board that depends on this chip keeps waiting in a loop
+as before.
 
-| ต้องมาก่อน | ผู้ใช้ | เหตุผล |
+| Must come first | Users | Reason |
 | --- | --- | --- |
-| `initializeI2cOwners` | `initEarlyHardware`, `initPrimaryI2c` | บัสต้องมีเจ้าของก่อนมีใครขออนุมัติ |
-| `initEarlyHardware` | `initPrimaryI2c`, `PowerOn` | ตั้ง PMU และอนุมัติบัสของ PMU ก่อนเปิดไฟอุปกรณ์ |
-| `loadBootConfiguration` | `initPrimaryI2c`, `PowerOn`, `startStorage`, `initSecondaryI2c`, `initBootDisplay`, `publishSerialSettings`, `initModbus`, `startEncoder`, `startBootTasks` | ค่าตั้งต้องพร้อมก่อนผู้ใช้ค่า |
-| `initPrimaryI2c` | `restoreClock`, `initBootDisplay`, `initializeAdc`, `startBootTasks` | อนุมัติบัสก่อนใช้อุปกรณ์บนบัส และจดขาที่ ADC ต้องเว้นก่อน |
-| `PowerOn` | `startStorage`, `restoreClock`, `initBootDisplay`, `initModbus`, `sendGnssBootCommand`, `startBootTasks` | ไฟมาก่อนการ์ด นาฬิกา จอ sensor GNSS และวิทยุ |
-| `initSecondaryI2c` | `startBootTasks` | อนุมัติบัสที่สองก่อน sensor |
-| `checkFactoryResetButton` | `publishSerialSettings`, `startBootTasks` | การคืนค่าโรงงานแก้ config ก่อนมีผู้อ่าน |
-| `publishSerialSettings` | `initUarts` | UART ใช้สำเนาค่าที่เผยแพร่แล้ว |
-| `initUarts` | `initModbus`, `sendGnssBootCommand`, `startBootTasks` | port ต้องมีเจ้าของก่อนรับส่ง |
-| `initRxQueue`, `allocatePacketStorage`, `countLostInSleep` | `startBootTasks` | task ใช้คิวและตารางตั้งแต่รอบแรก |
-| `initializeAdc`, `initializeDigitalInputs`, `initializeTsens`, `initializeSnapshots`, `initializePositions`, `initModbus` | `startBootTasks` | task อ่านและเผยแพร่ผ่านเจ้าของเหล่านี้ |
-| `startEncoder`, `installGpioIsrService` | `startBootTasks` | core ที่รับ GPIO interrupt ต้องกำหนดก่อน task ผูก handler |
+| `initializeI2cOwners` | `initEarlyHardware`, `initPrimaryI2c` | A bus must have an owner before anyone asks for approval |
+| `initEarlyHardware` | `initPrimaryI2c`, `PowerOn` | Set up the PMU and approve the PMU bus before the devices are powered |
+| `loadBootConfiguration` | `initPrimaryI2c`, `PowerOn`, `startStorage`, `initSecondaryI2c`, `initBootDisplay`, `publishSerialSettings`, `initModbus`, `startEncoder`, `startBootTasks` | The settings must be ready before the users of the values |
+| `initPrimaryI2c` | `restoreClock`, `initBootDisplay`, `initializeAdc`, `startBootTasks` | Approve the bus before the devices on it are used, and record the pins that the ADC must leave alone first |
+| `PowerOn` | `startStorage`, `restoreClock`, `initBootDisplay`, `initModbus`, `sendGnssBootCommand`, `startBootTasks` | Power comes before the card, clock, screen, sensors, GNSS and radio |
+| `initSecondaryI2c` | `startBootTasks` | Approve the second bus before the sensors |
+| `checkFactoryResetButton` | `publishSerialSettings`, `startBootTasks` | The factory reset changes config before there are readers |
+| `publishSerialSettings` | `initUarts` | The UARTs use the published copy of the values |
+| `initUarts` | `initModbus`, `sendGnssBootCommand`, `startBootTasks` | A port must have an owner before data is sent or received |
+| `initRxQueue`, `allocatePacketStorage`, `countLostInSleep` | `startBootTasks` | The tasks use the queue and the tables from their first pass |
+| `initializeAdc`, `initializeDigitalInputs`, `initializeTsens`, `initializeSnapshots`, `initializePositions`, `initModbus` | `startBootTasks` | The tasks read and publish through these owners |
+| `startEncoder`, `installGpioIsrService` | `startBootTasks` | The core that takes the GPIO interrupts must be set before the tasks attach their handlers |
 
-### จอและทรัพยากรที่ใช้ร่วมกัน
+### Screens and shared resources
 
-| หน้าจอ | ไฟล์ใน `src/display/screens/` |
+| Screen | Files in `src/display/screens/` |
 |---|---|
-| พิกัดและทิศทาง | `gps.cpp` |
-| จำนวนและลำดับสถานี | `packet_count.cpp`, `last_heard.cpp` |
-| ระบบและสถิติ | `system.cpp`, `statistics.cpp` |
-| Wi-Fi และวิทยุ | `wifi.cpp`, `radio.cpp` |
-| รายการ sensor | `sensors.cpp` |
+| Coordinates and heading | `gps.cpp` |
+| Station count and order | `packet_count.cpp`, `last_heard.cpp` |
+| System and statistics | `system.cpp`, `statistics.cpp` |
+| Wi-Fi and radio | `wifi.cpp`, `radio.cpp` |
+| Sensor list | `sensors.cpp` |
 
-`src/display/driver.h` ให้ชนิดของจอที่ใช้ตาม product ส่วน `oled.cpp` หรือ `st7735.cpp`
-สร้าง instance หลีกเลี่ยงการ include ไฟล์ font ที่นิยามทั้ง bitmap ในหลายหน่วย
-ให้แต่ละหน้าใช้ declaration จาก `src/display/fonts.h`
-เมื่อเพิ่มหน้าจอ ตรวจทั้งกรณีเปิด OLED, ST7735 และปิดจอ
+`src/display/driver.h` gives the screen type that the product uses. `oled.cpp` or `st7735.cpp` creates the
+instance. Avoid including a font file that defines a whole bitmap in several translation units; let each page
+use the declarations from `src/display/fonts.h`.
+When you add a screen, check the builds with OLED, with ST7735, and with the screen disabled.
 
-## หลักตัดสินใจ
+## Decision principles
 
-1. รักษาพฤติกรรม protocol, deadline ของวิทยุและ DSP, ความสอดคล้องของข้อมูล และอายุ resource
-2. ในตัวเลือกที่ผ่านข้อแรก ให้เลือกโครงสร้างที่อธิบายเจ้าของข้อมูลได้ ทดสอบกฎของ domain
-   แยกจาก I/O ได้ และแก้กฎแต่ละเรื่องเพียงจุดเดียว หลีกเลี่ยงการเพิ่มชั้นที่ไม่มีหน้าที่ชัดเจน
-3. เพิ่ม static RAM, heap และ stack ตามความจำเป็นได้เมื่ออยู่ในงบและอธิบายประโยชน์ได้
-   เช่น ให้ task ถือ workspace ของตนเอง รักษา snapshot จนส่งเสร็จ หรือเผื่อ stack ให้เส้นทางลึก
-   หลีกเลี่ยงการรวม buffer ที่อายุทับกัน การซ่อน state ใน global หรือการคัดลอก logic เพื่อประหยัดไม่กี่ไบต์
-   แยก stack frame ออกจาก stack ที่จองต่อ task และแยก heap ที่ถือค้างจาก peak ชั่วคราว
-   คิดต้นทุนเมื่อใช้งานพร้อมกันสูงสุด รวมจำนวน task, slot, connection และสำเนาที่มีชีวิตพร้อมกัน
-   ตัวอย่างเช่น เพิ่ม 128 ไบต์ต่อแถวในตาราง 30 แถวจะใช้เพิ่ม 3,840 ไบต์เมื่อจองครบทุกแถว
-   เมื่อใช้เพิ่มก้าวกระโดด โตตามโหลด หรือเหลือพื้นที่น้อย ให้เปรียบเทียบทางเลือก วัด watermark,
-   peak และ largest free block บนบอร์ดที่จำกัดที่สุด รวมทั้งตรวจการใช้งานซ้ำก่อนรับการเปลี่ยนแปลง
-   ต้องกำหนดขอบเขตการใช้และพฤติกรรมเมื่อพื้นที่เต็ม ห้ามปล่อยให้หน่วยความจำโตไม่สิ้นสุด
-4. ใช้ผลวัดเพื่อแก้จุดช้าที่มีผลจริง คงขอบเขตโมดูลที่ทำให้โค้ดดูแลง่ายเมื่อยังอยู่ในงบรวม
-   ตรวจจำนวน call และ branch ตามความถี่ที่ทำงานจริง สำหรับ AT, Web และ startup ให้วัดเวลาตอบ
-   และผลกระทบต่อการรับส่งพร้อมกัน
+1. Keep the protocol behaviour, the radio and DSP deadlines, data consistency and resource lifetimes.
+2. Among the options that pass the first rule, choose the structure that can explain who owns the data, that
+   lets domain rules be tested apart from I/O, and where each rule is fixed in only one place. Avoid adding
+   layers that have no clear job.
+3. Static RAM, heap and stack may be increased as needed when they stay within budget and the benefit can be
+   explained. For example, let a task hold its own workspace, keep a snapshot until sending is done, or leave
+   extra stack for a deep path. Avoid merging buffers whose lifetimes overlap, hiding state in globals, or
+   copying logic to save a few bytes. Keep the stack frame apart from the stack reserved per task, and keep
+   heap that stays held apart from temporary peaks.
+   Count the cost at the highest concurrent use, including the number of tasks, slots, connections and copies
+   that are alive at the same time. For example, 128 more bytes per row in a table of 30 rows uses 3,840 more
+   bytes when all rows are allocated. When use jumps, grows with load, or little space is left, compare the
+   options, measure the watermark, the peak and the largest free block on the most limited board, and check
+   repeated use before the change is accepted.
+   The limit of use and the behaviour when space is full must be defined. Memory must never grow without bound.
+4. Use measurements to fix slow spots that have a real effect. Keep the module boundaries that make the code
+   easy to maintain while the total stays within budget. Check the number of calls and branches by how often
+   they really run. For AT, Web and startup, measure the response time and the effect on concurrent receive and
+   send.
 
-ตัวอย่าง AT ใช้ parser เดียวแยกชื่อและรูปแบบคำสั่ง ส่งผลให้ตัวจัดการของแต่ละ domain
-อ่านหรือเปลี่ยนค่าที่ได้รับเป็น reference การตอบผ่าน UART, Bluetooth, MQTT หรือ APRS
-เป็นหน้าที่ของ adapter รักษาอายุของ input ที่ยืมมาและคัดลอกเฉพาะข้อมูลที่ต้องข้าม task
+For example, AT uses one parser to split the name and the form of a command, and passes the result to the
+handler of each domain, which reads or changes the value it receives by reference. Replying through UART,
+Bluetooth, MQTT or APRS is the job of the adapter. Keep the lifetime of borrowed input and copy only the data
+that has to cross tasks.
 
-## งบเวลาประมวลผลทั้งระบบ
+## Processing time budget of the whole system
 
-ยอมให้ CPU usage ของงานที่เทียบกันได้เพิ่ม **ไม่เกิน 5 จุดสะสม** เพื่อให้โค้ดอ่านง่าย
-เช่นจาก 1.1% ของหนึ่งคอร์เป็นไม่เกิน 6.1% ไม่ใช่ 5% ของเวลาเดิม CPU ที่ยังว่างเหลือถือว่าใช้ได้
-ไม่ตัดการตรวจที่จำเป็นออกเพื่อลดงานเบื้องหลังที่อยู่ในงบ
-ผลต่าง **1% ต่อ routine** เป็นสัญญาณให้ตรวจสาเหตุและสัดส่วน
-ยอมรับ routine ที่เกิน 1% ได้เมื่อผลรวมอยู่ในงบและผ่านข้อกำหนด real-time ทั้งหมด
-เกณฑ์นี้ใช้กับเวลาเท่านั้น ประเมิน RAM, stack, heap และ Flash ตามทรัพยากรที่เหลือจริงของแต่ละบอร์ด
+The CPU usage of comparable work may grow by **no more than 5 points in total** to make the code easy to read.
+For example, from 1.1% of one core to no more than 6.1%, not 5% of the old time. CPU that is still idle may be
+used. Necessary checks are not removed to reduce background work that is within budget.
+A difference of **1% per routine** is a signal to check the cause and the proportion.
+A routine above 1% may be accepted when the total is within budget and all real-time requirements are met.
+This limit applies to time only. Judge RAM, stack, heap and Flash by the resources that each board really has
+left.
 
-1. วัดเทียบ commit ก่อนเริ่มงานชุดนั้นเพื่อดูผลสะสมของทั้งสาย ใช้ commit ก่อนหน้าเมื่อหาสาเหตุเฉพาะจุด
-   เก็บผลต่างฐานแยกกัน งบ 5 จุดไม่เริ่มใหม่เมื่อเปลี่ยน commit หรือ domain
-2. กำหนด workload ล่วงหน้า ระบุรุ่นบอร์ด ความถี่ CPU, toolchain, flags, อัตราและสัดส่วนเฟรม
-   ขนาดข้อมูล จำนวนงานสำเร็จ และงานพร้อมกัน เช่น รับ RF สลับ Serial, iGate ใน LAN,
-   sensor และจอ รวมช่วง burst แยกตามชุดการใช้งาน วัดซ้ำหลัง warm-up สลับลำดับฐานกับรุ่นใหม่
-3. ให้ `T` เป็นเวลาที่ CPU ใช้ทำ workload เดียวกันรวมทุกคอร์ นับเวลา task และ ISR แต่ละครั้งเพียงครั้งเดียว
-   แยก idle, sleep และเวลารอ I/O ออก รายงานต่อคอร์ควบคู่กับเวลาตั้งแต่รับจนส่งงานต่อสำเร็จ
-   ตัดสินด้วย `100 * (T_new - T_base) / T_window` เป็นจุดของหนึ่งคอร์ รายงาน
-   `100 * (T_new - T_base) / T_base` เป็นข้อมูลประกอบ
-   หากอัตรางานเสร็จต่างกันให้ตรวจ throughput และ drop ก่อน
-   อย่าให้การทำงานไม่ครบหรือการข้ามข้อมูลที่เคยเกิดจาก bug ทำให้ตัวเลขดูดีขึ้น
-4. เมื่อต้องประมาณจากหลายส่วน ใช้ `sum(count_i * exclusive_time_i)` ของงานที่ไม่ซ้อนกัน
-   เช่น routine ที่ใช้เวลา 2% ของฐานและช้าลง 20% เพิ่มเวลารวมประมาณ 0.4% ถ้าส่วนอื่นคงเดิม
-   ห้ามบวกเปอร์เซ็นต์ราย routine หรือนับเวลาของ callee ซ้ำกับ caller แสดงสมมติฐานเป็น INFERRED
-   หากฐานทำงานไม่ครบหรือยังไม่มีการวัดรวมบนบอร์ด ให้ระบุส่วนที่ยังเทียบไม่ได้
-5. ทวน p50/p95/p99, worst case, queue depth, drop และ deadline ของ ISR, DSP, UART และวิทยุแยกกัน
-   แม้ผลรวมผ่านก็ต้องแก้หากพลาด deadline หรือข้อมูลผิด เมื่อผลแกว่งใกล้ 5 จุดให้ทดสอบเพิ่มก่อนสรุป
+1. Measure against the commit before that set of work began, to see the total effect of the whole line. Use the
+   previous commit to find the cause at one spot. Keep the results against different baselines apart.
+   The 5-point budget does not start again when the commit or the domain changes.
+2. Define the workload in advance. State the board model, CPU frequency, toolchain, flags, frame rate and mix,
+   data sizes, number of jobs completed, and concurrent jobs. For example RF receive alternating with Serial,
+   iGate on the LAN, sensors and screen, including burst periods, split by use case. Measure repeatedly after
+   warm-up and alternate the order of the base and the new version.
+3. Let `T` be the CPU time spent on the same workload, summed over all cores. Count the time of each task and
+   ISR only once. Take out idle, sleep and I/O wait time. Report per core together with the time from receive
+   until the work is passed on successfully.
+   Decide with `100 * (T_new - T_base) / T_window`, in points of one core. Report
+   `100 * (T_new - T_base) / T_base` as supporting data.
+   If the completion rates differ, check throughput and drops first.
+   Do not let incomplete work, or data that used to be skipped because of a bug, make the numbers look better.
+4. When an estimate has to be made from several parts, use `sum(count_i * exclusive_time_i)` over work that
+   does not nest. For example, a routine that takes 2% of the base time and becomes 20% slower adds about 0.4%
+   to the total if the other parts stay the same. Never add up per-routine percentages or count the time of a
+   callee again in its caller. Show the assumptions as INFERRED.
+   If the base does not complete all the work, or there is no total measurement on the board yet, state what
+   cannot be compared yet.
+5. Review p50/p95/p99, worst case, queue depth, drops and the deadlines of ISR, DSP, UART and radio separately.
+   Even when the total passes, it must be fixed if a deadline is missed or data is wrong. When results vary
+   close to 5 points, test more before you conclude.
 
-## กติกา FSM
+## FSM rules
 
-ดู[โครงสร้าง bus และ sensor](bus-sensor.md) สำหรับผู้ถือ physical bus,
-ขอบเขตของ SensorCore และการส่งมอบผลจาก adapter
+See [bus and sensor structure](bus-sensor.md) for the holder of the physical bus,
+the scope of SensorCore and the hand-over of results from adapters.
 
-ใช้ helper กลางที่ `include/core/fsm.h` สำหรับ FSM ที่ต้องใช้กลไกเดียวกัน
-เจ้าของแต่ละ domain กำหนด `enum class` ของ state, event และเหตุผล ใช้ `switch` สำหรับกฎ
-เก็บ instance ตามอายุงาน เช่น คนละ instance ต่อ stream แยกส่วนกลางออกจาก Arduino,
-GPIO, clock, scheduler และการจัดข้อความ
+Use the central helper in `include/core/fsm.h` for FSMs that need the same mechanism.
+The owner of each domain defines an `enum class` for states, events and reasons, and uses `switch` for the
+rules. Keep instances according to the lifetime of the work, for example one instance per stream. Keep the
+common part apart from Arduino, GPIO, clock, scheduler and message formatting.
 
-| ขั้น | สัญญา |
+| Step | Contract |
 |---|---|
-| รับ event | owner ส่งเวลาแบบ unsigned และข้อเท็จจริงที่เกี่ยวข้องเข้ามา กำหนดผู้เขียน state เพียงรายเดียว |
-| ตรวจ guard | ระบุผลเปลี่ยนสถานะ คงเดิม ปฏิเสธ เลื่อน หรือลองใหม่ พร้อมเหตุผลตามข้อมูลที่สังเกตได้ หากเกี่ยวกับสิทธิ์ผู้ใช้ ให้ adapter ตรวจสิทธิ์ก่อนส่ง event |
-| เปลี่ยน state | เรียก `onExit` ขณะยังเป็น state เดิม บันทึก state ใหม่กับเวลาเริ่ม แล้วเรียก `onEntry` เฉพาะเมื่อเปลี่ยนจริง เลือกเว้น hook ที่ไม่มีงานได้ |
-| ทำ I/O | coordinator ตรวจและขอสิทธิ์ resource จริง ทำงานนอก hook แล้วส่งผลเป็น event ให้กฎตัดสินต่อ งานที่ยังไม่สำเร็จต้องมีทาง retry หรือยกเลิก |
-| ตรวจสถานะ | อ่าน snapshot เป็นสำเนา ประกอบด้วย state, event ล่าสุด เหตุผล เวลาเริ่ม state และจำนวน retry ให้เจ้าของจัดการ synchronization ก่อนส่งสำเนาข้าม task จัดข้อความหลังออกจาก lock |
+| Take an event | The owner passes in an unsigned time and the related facts. There is only one writer of the state |
+| Check guard | State the result: change state, stay, reject, defer or retry, with the reason based on observable data. If user permissions are involved, the adapter checks them before it sends the event |
+| Change state | Call `onExit` while still in the old state, record the new state and its start time, then call `onEntry` only when the state really changes. Hooks with no work may be left out |
+| Do I/O | The coordinator checks and takes the lease on the real resource, does the work outside the hooks, then sends the result as an event for the rules to decide on. Work that has not succeeded yet must have a way to retry or cancel |
+| Check status | Read a snapshot as a copy, made of state, last event, reason, start time of the state and retry count. The owner handles synchronization before the copy is sent across tasks. Format text after leaving the lock |
 
-ตัวอย่างการคืนระบบ เมื่อเปิดไฟสำเร็จแต่สร้าง worker ไม่ครบ ให้เข้า `Starting` แล้วลองเฉพาะงานที่ขาด
-ใช้ `Awake` เมื่อยืนยันพร้อมครบจริง การวนรอหรือรับคำขอซ้ำไม่ควรเรียก entry hook ซ้ำ
-ปฏิเสธการ dispatch ซ้อนระหว่างประมวลผล event เดียวกัน ให้ส่ง event ถัดไปหลังคืน control
-การป้องกันเรียกซ้อนใน helper ไม่ให้สิทธิ์เรียกพร้อมกันจากหลาย task
+Example of bringing the system back: when power-on succeeds but not all workers are created, enter `Starting`
+and retry only the missing ones. Use `Awake` only when everything is really confirmed ready. Waiting in a loop
+or getting the same request again should not call the entry hook again.
+Reject a nested dispatch while the same event is being processed; send the next event after control has
+returned. The protection against re-entry in the helper does not give permission for concurrent calls from
+several tasks.
 
-FSM ของพลังงานใน `src/app/power_fsm.h` เป็นตัวอย่างนี้ Mode C และการปิดเครื่องไม่อยู่ในรูป
-เพราะ deep sleep ไม่กลับมาทำงานต่อ เครื่องเริ่มใหม่จาก `setup()`
+The power FSM in `src/app/power_fsm.h` is this example. Mode C and power off are not in the figure
+because deep sleep does not come back to continue; the device starts again from `setup()`.
 
 ```mermaid
 stateDiagram-v2
@@ -306,248 +329,303 @@ stateDiagram-v2
     Awake --> Starting: WorkersMissing
 ```
 
-ทดสอบกฎแบบ Sans-I/O ด้วยเวลาจำลอง ตรวจ hook order, timeout ข้ามรอบ, retry,
-event มาถึงช้าและการยกเลิกซ้อนกับ ACK คง atomic handoff ของ ISR และ parser ที่มี state
-ต่อ byte เมื่อย้ายแล้วไม่ได้ประโยชน์ชัดเจน หลีกเลี่ยง task กลางและคิวซ้ำกับ FreeRTOS ที่มีอยู่
+Test the rules as Sans-I/O with simulated time. Check hook order, timeouts across rollover, retries,
+events that arrive late, and cancels that overlap with ACKs. Keep the atomic handoff of ISRs and the parsers
+that have per-byte state when moving them gives no clear benefit. Avoid a central task and queues that
+duplicate what FreeRTOS already has.
 
-## ขอบเขตโมดูล
+## Module boundaries
 
-แยกไฟล์ตามเจ้าของข้อมูล ห้ามใช้ `.inc` ใน `src/` ให้แต่ละ `.cpp` include ความต้องการของตนเอง
-ประกาศสิ่งที่ผู้เรียกต้องใช้ใน `.h` เก็บฟังก์ชันภายในที่ใช้แห่งเดียวใน `.cpp` เดียวกัน
-ใช้ private header กับ helper ที่เหมาะจะเห็นตอนคอมไพล์หลายหน่วย เช่น logic เล็กที่อยู่ใน
-loop ต่อ byte หลังตรวจ assembly แล้ว รักษาอายุข้อมูลเดิมและไม่ย้าย implementation
-ทั้งชุดไปซ่อนใน header หรือ include `.cpp` เพื่อเลี่ยง linker
+Split files by data owner. `.inc` must never be used in `src/`. Each `.cpp` includes what it needs itself.
+Declare what callers need in `.h`. Keep internal functions that are used in one place in the same `.cpp`.
+Use a private header for helpers that should be visible at compile time to several translation units, such as
+small logic inside a per-byte loop, after the assembly has been checked. Keep the old data lifetimes. Do not
+move a whole implementation to hide it in a header, and do not include `.cpp` to get around the linker.
 
-การพบ branch เพิ่มหนึ่งตำแหน่งในงานจอไม่ใช่เหตุเพียงพอที่จะไม่แยกไฟล์
-ให้วัดต่อ packet หรือการวาดหนึ่งครั้ง และแยกจากต้นทุนใน ISR หรือ loop ต่อ sample
+Finding one more branch in screen work is not a good enough reason not to split a file.
+Measure per packet or per draw, and keep it apart from the cost in ISRs or per-sample loops.
 
-- จัดกลุ่มตามหน้าที่ ใช้ชื่อไฟล์แบบ `snake_case` และ header ลงท้าย `.h` เท่านั้น
-  ไฟล์ที่มาจาก LibAPRS และ vendored library คงชื่อเดิม ส่วน mock ใช้ชื่อของสิ่งที่แทน
-  `tests/domain_layout` ปฏิเสธชื่อที่ผิดและมีรายการยกเว้น เก็บ header ภายในใกล้ implementation
-  และเก็บสัญญาที่หลาย domain ใช้ร่วมกันไว้ใน `include/` หลีกเลี่ยงการเพิ่ม global ไว้ใน header
-- อย่าแยกฟังก์ชันย่อยเพียงเพื่อลดบรรทัดในไฟล์ โดยเฉพาะลูปต่อไบต์และต่อบิต
-- การเปลี่ยนสูตรเซ็นเซอร์ นโยบายคิว เวลา retry และรูปแบบ packet ควรตรวจแยกจากงานจัดโครงสร้าง
+- Group by job. File names use `snake_case` and headers end in `.h` only.
+  Files that come from LibAPRS and vendored libraries keep their old names, and mocks use the name of what
+  they replace. `tests/domain_layout` rejects wrong names and has a list of exceptions. Keep internal headers
+  close to the implementation, and keep contracts that several domains share in `include/`. Avoid adding
+  globals to headers.
+- Do not split out small functions only to reduce the lines in a file, especially per-byte and per-bit loops.
+- Changes to sensor formulas, queue policy, retry times and packet formats should be reviewed apart from
+  restructuring work.
 
-## การใช้พื้นที่ TNC2 ร่วมภายใน task เดียว
+## Sharing the TNC2 space within one task
 
-`taskAPRS` จอง workspace หนึ่งชุดก่อนเข้า loop เรียก `packet2Raw()` ผ่าน
-`include/aprs/packet.h` และ `src/aprs/packet.cpp` เมื่อรับเฟรมและเมื่อจัดเส้นทาง Digi ใหม่
-ขั้นที่ใช้ pointer จาก `String::c_str()` ต้องอ่านจบก่อนแก้ข้อความหรือใช้พื้นที่เดิมอีกครั้ง
-คิวส่ง คิวจอ และประวัติถือข้อมูลแยกกัน คงทาง KISS ที่ใช้เฟรมต้นฉบับเมื่อไม่มีข้อความ TNC2
-ประวัติเปลี่ยนขนาดเฉพาะเมื่อจำเป็น ห้ามแทนที่ metadata จนกว่าจะเก็บสำเนาข้อความได้
+`taskAPRS` allocates one workspace before it enters its loop. It calls `packet2Raw()` through
+`include/aprs/packet.h` and `src/aprs/packet.cpp` when it receives a frame and when it builds a new Digi path.
+A step that uses a pointer from `String::c_str()` must finish reading before the text is changed or the same
+space is used again. The send queue, the screen queue and the history hold their data separately. Keep the
+KISS path that uses the original frame when there is no TNC2 text.
+The history changes size only when needed. The metadata must not be replaced until a copy of the text can be
+stored.
 
-## ข้อมูลที่ใช้ร่วมกันระหว่าง task
+## Data shared between tasks
 
-| ข้อมูล | เจ้าของและวิธีเข้าถึง |
+| Data | Owner and how to access |
 |---|---|
-| `pkgList` และ `Telemetry` | `allocatePacketStorage()` ที่ `setup()` เรียก จองตารางคู่เดิมในตำแหน่ง RTC เดิมสำหรับ pointer เท่านั้น ส่วน `aprs/history.cpp` ใช้ mutex เดียวกันเพื่อคงความสัมพันธ์ของดัชนี |
-| รายการบนจอและเว็บ | จอคัดสูงสุด 6 แถวโดยไม่เรียงตารางจริง เว็บเรียก `snapshotPacket()` ต่อแถวและส่งพื้นที่เก็บข้อความมาเอง ดัชนีอาจถูกใช้ซ้ำเมื่อประวัติเต็ม |
-| `msgQueue` และ `msgID` | `messaging/history.cpp` จัดการ lock และการค้นหา ACK คัดลอกข้อความออกไปจัดรูปแบบแล้วตรวจรายการเดิมซ้ำก่อนนับ retry เว็บถือ `MessageHistorySnapshot` จนจัดหน้าเสร็จ |
-| ข้อมูลรับ RF | `aprs/rx.cpp` คัดลอกค่า RF ไปกับข้อความในคิว แยก callback ของ KISS ออกจากวิทยุ `taskAPRS` ฝากข้อความให้หน้าเว็บผ่าน `showLive()` และวางสำเนาล่าสุดสำหรับ HTTP ที่ `web/realtime.h` |
-| การพักหรือหยุด network | `taskNetwork` เปิดช่วงให้หยุดระหว่างรอบงาน หลังคืน resource ของรอบก่อนแล้ว `loop()` ต้องยึดช่วงนี้ก่อน suspend หรือ delete และคืนสิทธิ์เมื่อหยุดไม่สำเร็จ |
+| `pkgList` and `Telemetry` | `allocatePacketStorage()`, called by `setup()`, allocates the same pair of tables at the same RTC locations for the pointers only. `aprs/history.cpp` uses one mutex to keep the indexes related |
+| Lists on screen and web | The screen picks at most 6 rows without sorting the real table. The web calls `snapshotPacket()` per row and passes in the space for the text. An index may be reused when the history is full |
+| `msgQueue` and `msgID` | `messaging/history.cpp` handles the lock and the ACK search. It copies the text out to format it, then checks the same entry again before it counts a retry. The web holds a `MessageHistorySnapshot` until the page is built |
+| RF receive data | `aprs/rx.cpp` copies the RF values into the queue with the message, keeping the KISS callback apart from the radio one. `taskAPRS` hands text to the web page through `showLive()` and places the latest copy for HTTP in `web/realtime.h` |
+| Network pause or stop | `taskNetwork` opens a window for stopping between work rounds, after the resources of the previous round are released. `loop()` must take this window before it does suspend or delete, and give the permission back when the stop fails |
 
-ใช้ `fw::TaskMutex` ใน task เท่านั้น โดยแยก lock ของประวัติสถานี ประวัติแชต และช่องข้อมูล HTTP
-เมื่อจำเป็นต้องเปลี่ยนขนาดข้อความ ให้ขอพื้นที่นอก lock แล้วค้นหาแถวซ้ำก่อนเปลี่ยน pointer
-คืนพื้นที่เดิมหลังปล่อย lock ห้ามถือ lock เหล่านี้ระหว่างส่งข้อมูล วาดจอ หรือรออุปกรณ์
+Use `fw::TaskMutex` in tasks only, with separate locks for station history, chat history and the HTTP data
+slot. When a text has to change size, get the space outside the lock, then find the row again before the
+pointer is changed. Release the old space after the lock is released. These locks must never be held while
+sending data, drawing the screen or waiting for a device.
 
-## การเป็นเจ้าของเฟรมรับและการส่งออก KISS
+## Ownership of received frames and KISS output
 
-1. `taskSerial` และ `taskAPRS` ถือ `KissParser` คนละชุดสำหรับ UART และ Bluetooth
-   ตามลำดับ สถานะการรับ byte และการ escape ค้างอยู่ได้เฉพาะใน stream นั้น
-2. `ax25_decode_body()` ตรวจ address, control และ PID ก่อนส่ง `AX25FrameView`
-   ให้ callback ข้อมูลยังเป็นของ decoder และอ่านได้เฉพาะระหว่าง callback
-3. `queueRxMessage()` คัดลอก body ที่ไม่มี FCS ลง `AX25Body` พร้อมจำนวน repeater และค่า RF
-   แล้วส่งสำเนาผ่าน FreeRTOS queue ขนาด 5 ช่องโดยไม่รอ เมื่อเต็มให้ทิ้งเฟรมใหม่
-4. `taskAPRS` เรียก `ax25_unpack()` เพื่อสร้าง `AX25Msg` สำหรับแอปและขยายคำขอ
-   เช่น `?RSSI` บนข้อความของแอปเท่านั้น ทั้ง UART และ Bluetooth เรียก
-   `kiss_wrapper()` จาก body เดิมของรายการที่ดึงออกจากคิว
+1. `taskSerial` and `taskAPRS` each hold their own `KissParser`, for UART and Bluetooth
+   respectively. The byte receive state and a pending escape exist only within that stream.
+2. `ax25_decode_body()` checks address, control and PID before it passes an `AX25FrameView`
+   to the callback. The data still belongs to the decoder and can be read only during the callback.
+3. `queueRxMessage()` copies the body without the FCS into `AX25Body`, with the number of repeaters and the RF
+   values, then sends the copy through a FreeRTOS queue of 5 slots without waiting. When it is full, the new
+   frame is dropped.
+4. `taskAPRS` calls `ax25_unpack()` to build the `AX25Msg` for the application, and expands requests
+   such as `?RSSI` on the text of the application only. Both UART and Bluetooth call
+   `kiss_wrapper()` with the original body of the item taken off the queue.
 
-ห้ามเก็บ pointer จาก callback ไว้ใช้หลัง callback จบ และห้ามประกอบ KISS ย้อนกลับจาก
-ข้อความ TNC2 เพราะข้อมูลบางส่วน เช่น address flags และไบต์ NUL อาจไม่คงเดิม
+A pointer from a callback must never be stored for use after the callback ends, and KISS must never be rebuilt
+from the TNC2 text, because some data, such as address flags and NUL bytes, may not stay the same.
 
-## กติกาหน้าเว็บ
+## Web page rules
 
-หน้าเว็บทั้งหมดอยู่ที่ `/app` เป็น JavaScript module ใน `web/` และอ่าน JSON จาก `/api/v1` ที่อยู่ของหน้าเก่า
-พาไปหน้าใหม่ ตำแหน่งใหม่ของทุกช่องอยู่ใน [ตารางเทียบหน้าเก่ากับหน้าใหม่](../web-ui-map.md)
+All web pages are at `/app`. They are JavaScript modules in `web/` and read JSON from `/api/v1`. The addresses
+of the old pages lead to the new pages. The new place of every field is in the
+[map of old and new pages](../web-ui-map.md).
 
-- อ่านข้อมูลสาธารณะได้โดยไม่ต้อง login คำขอที่เปลี่ยนค่าในเครื่อง ส่งข้อมูลออกอากาศหรือเครือข่าย
-  เขียนหรือลบไฟล์ หรือคืนค่ารหัส ต้อง login ทุกครั้ง คำตอบสาธารณะห้ามมีชื่อ WiFi ชื่อผู้ใช้ รหัสผ่าน หรือกุญแจ
-  รายชื่อเส้นทางสาธารณะอยู่ใน `tests/web_guard/routes.py` และ `tests/web_api/test.cpp`
-- `request_guard.cpp` ต้องลงทะเบียนก่อนทุกเส้นทาง ปฏิเสธคำขอเปลี่ยนค่าที่ browser แจ้งว่ามาจากเว็บอื่น (403)
-  การเปลี่ยนค่าด้วย GET (405) และการเปลี่ยนค่าที่ยังไม่ login (401) ก่อนที่ library จะเก็บ body ลง heap
-  ถ้าเพิ่ม GET ที่อ่าน argument นอก `/api/` ให้เพิ่ม path ใน `readsQuery()`
-- `/api/v1/messages` ส่งข้อความในหน้าแชตรวมข้อความที่เครื่องถอดรหัสแล้ว จึงต้อง login หน้าเว็บถามทุก 2 วินาทีพร้อม
-  เลข version ล่าสุด ถ้าตารางไม่เปลี่ยนเครื่องตอบเฉพาะเลข ห้ามใช้ event stream เพราะ library เป็นผู้ตอบเองก่อนตรวจ login
-- หน้า DashBoard ถาม `/api/v1/statistics` ทุก 3 วินาที และอ่าน `/api/v1/stations` ใหม่เมื่อเลข `heard` เปลี่ยน
-  เครื่องสร้างรายชื่อทีละแถวใน `web/stations.cpp` จึงไม่ต้องจอง buffer เท่ารายชื่อทั้งหมด
-- ตรวจ login ผ่าน `fw::web::loggedIn()` ใน `web/login.h` เท่านั้น ชื่อหรือรหัสผ่านที่ว่างไม่ได้เปิดให้เข้าโดยไม่ login
-  ถ้าไม่ผ่านให้ตอบด้วย `askLogin()` ซึ่งขอรหัสผ่าน (401) หรือบอกเวลาที่ต้องรอหลังใส่ผิดห้าครั้ง (429) ตาม `web/login_limit.h`
-- header ของ Digest ใช้ได้ครั้งเดียวกับ address และ method ที่ระบุ `web/login_nonces.h` จำ nonce ที่ให้ไปไม่เกินหนึ่งชั่วโมง
-  และนับ `nc` แบบยอมให้ request แซงกันได้ 64 เลข nonce ที่ไม่รู้จักแต่รหัสถูกตอบด้วย `stale=true` หน้าเว็บจึงไปต่อเอง
-  ผลการตรวจอยู่กับ request (`request->login`) ห้ามตรวจ header เดิมซ้ำเอง
-- หัวคำขอมาถึงก่อนการตรวจ login library ในโครงการจึงจำกัดที่ 4096 ไบต์ 64 บรรทัด และ 32 argument (431)
-  ทดสอบคำขอทั้งก้อนผ่าน library จริงใน `tests/web_server`
-- รายการที่ยาวไม่จำกัด เช่น รายชื่อไฟล์ ส่งทีละแถวด้วย `JsonList` ใน `web/json_list.h` ห้ามต่อ `String` ที่โตตามข้อมูล
-- อัปเดต firmware ผ่าน `/update` ตอบผลก่อน แล้วจึง reboot เมื่อการเชื่อมต่อปิด ถ้าไม่สำเร็จจะตอบเหตุผลด้วยสถานะ 4xx หรือ 5xx
-  การอัปเดตจาก server อยู่ใน `web/firmware_online.cpp`
-- handler ทั้งหมดรันใน task `async_tcp` ซึ่งมี watchdog 5 วินาที ห้ามต่อ server อื่นหรือทำงานที่อาจนานกว่านั้นใน handler
-  ให้ใช้ `startJob()` ใน `web/job.h` ซึ่งรันทีละงานใน task แยก หน้าเว็บถามผลจาก `/api/v1/device/job`
-  งานที่อ่านจาก server ใช้ `HttpGet` ซึ่งมีเวลารวมและเวลาเงียบสูงสุด ตอนนี้มีสามงาน คือ ตรวจรุ่นใหม่ ติดตั้งจาก server และ format
-  ระหว่าง format ห้าม handler เปิดไฟล์ (`storageFormats()`)
-- คำตอบของ settings API บอกเพียงว่ารหัสผ่านหรือกุญแจตั้งไว้หรือไม่ (`set`) ไม่ส่งค่าออกไป ค่าที่ไม่ส่งมาคงเดิม
-  และข้อความว่างลบค่า ยกเว้นช่องที่ห้ามว่าง
-- คัดลอกค่าที่ใช้ภายใต้ `fw::settings::Read` แล้วปล่อยก่อนจัด JSON ลง buffer ขนาดคงที่
-  คำตอบที่ยาวเกินให้แจ้งข้อผิดพลาด ห้ามส่งข้อความที่ถูกตัด
-- เพิ่มหน้า settings โดยเพิ่มกลุ่มใน `src/settings/` และหนึ่งแถวใน `groups` ของ `src/config/groups.cpp` ถ้ามีสิ่งที่ต้องทำหลังบันทึก ให้เพิ่มแถวใน `effects` ของ `web/api_settings.cpp`
-  ห้ามเขียนช่วงหรือตัวเลือกซ้ำใน JavaScript `web/form.js` วาดฟอร์มจากคำตอบของอุปกรณ์
-- รายการที่มีหลายแถวใช้หนึ่งเส้นทางต่อแถว เช่น `sensor/1` ถึง `sensor/10` แต่ละแถวมี tag ของตัวเอง
-  หน้าเว็บโหลด settings เมื่อผู้ใช้เปิดส่วนนั้น การดูค่าสดจึงไม่ถาม login
-- ค่าที่กระจายอยู่หลายตำแหน่งใน `Configuration` ใช้ `place()` ใน `src/settings/placed.h` จัดลง draft เดียว
-  ส่วนที่ IGate, Digi และ Tracker ใช้ร่วมกันอยู่ที่ `web/station.js`
-- ค่าสดของ sensor และสภาพอากาศอ่านจาก snapshot ผ่าน `fw::sensor::captureMonitor()` และ `fw::wx::captureLive()`
-  ค่าที่ไม่มีหรือใช้ไม่ได้ส่งเป็น `null` และแสดง `--` ห้ามแทนด้วย 0
-- `/api/v1/settings` ต้อง login ทุกเส้นทางรวมการอ่าน ค่าลับใช้ `Kind::Secret` ซึ่งส่งเฉพาะว่าตั้งไว้หรือไม่
-- ค่าเก่าที่ชิปปฏิเสธต้องคงเดิม แสดงพร้อมเครื่องหมาย และไม่ขวางการบันทึกค่าอื่น ห้ามแทนด้วยค่าอื่นเอง
-- ข้อมูลสดที่หน้าเว็บรับโดยไม่ต้องขอมีเจ้าของเดียวคือ task ของ web server (`web/live.cpp`) task อื่นฝากสำเนาด้วย
-  `fw::web::showLive()` และห้ามเรียก `AsyncWebSocket` หรือ `AsyncEventSource` เอง ข้อความออกในรอบ poll ของ client
-  ราวทุกครึ่งวินาที แต่ละ stream รับไม่เกิน 4 client รายที่ห้าได้ที่ของรายเก่าสุดที่เงียบเกิน 30 วินาที
-  ถ้าทุกรายยังตอบ ping อยู่ หน้าเว็บของเครื่องได้ที่ของโปรแกรม (client ที่ไม่ส่ง `Origin`) รายเก่าสุด
-  นอกนั้นรายที่ห้าถูกปิดด้วยรหัส 1013
-- เจ้าของโครงการกำหนดให้ packet และตำแหน่งเป็นข้อมูลสาธารณะ port 81 จึงไม่ถาม login และรับโปรแกรมที่ไม่ส่ง `Origin`
-  ถ้ามี `Origin` ชื่อ host ต้องตรงกับ `Host` (ไม่เทียบ port) หน้าเว็บอื่นจึงอ่าน stream ไม่ได้ แต่โปรแกรมปลอม `Origin` ได้
-  ห้ามเพิ่มข้อมูลที่ต้อง login ลงใน stream
-- แสดงข้อความจากอากาศผ่าน text node เท่านั้น เก็บชื่อทุกชื่อบนหน้าเว็บ (label, หัวข้อ, ปุ่ม, ตัวเลือก, สถานะ) ใน `web/text.js`
-  ซึ่งเป็นภาษาอังกฤษเสมอ และเก็บคำอธิบาย คำเตือน กับข้อผิดพลาดใน `web/help.en.js` คู่กับ `web/help.th.js`
-  ข้อความใหม่ต้องมีทั้งสองไฟล์ในการแก้ครั้งเดียวกัน `tests/web_pages/check.py` บอก key ที่ขาดหรือเกิน
-  `web/help.js` เลือกภาษา และใช้ภาษาอังกฤษแทนข้อความไทยที่ไม่มี AT, serial และ log เป็นภาษาอังกฤษเท่านั้น
-- ตอบข้อผิดพลาดด้วย `sendProblem()` ของ `web/api_reply.h` ซึ่งส่ง `error` เป็นภาษาอังกฤษคู่กับ `code` หนึ่งรหัสมีข้อความเดียว
-  ห้ามใส่ข้อความจาก client ใน `Problem`
+- Public data can be read without login. A request that changes a value in the device, sends data on the air
+  or on the network, writes or deletes a file, or resets the passwords needs a login every time. A public reply
+  must never contain a WiFi name, a user name, a password or a key. The list of public routes is in
+  `tests/web_guard/routes.py` and `tests/web_api/test.cpp`
+- `request_guard.cpp` must be registered before every route. It rejects a change request that the browser
+  reports as coming from another web site (403), a change with GET (405), and a change without login (401),
+  before the library stores the body on the heap. If you add a GET that reads arguments outside `/api/`, add
+  its path in `readsQuery()`
+- `/api/v1/messages` sends the messages of the chat page, including messages that the device has decrypted, so
+  it needs a login. The page asks every 2 seconds with the last version number. If the table has not changed,
+  the device replies with the number only. An event stream must never be used, because the library answers it
+  by itself before the login is checked
+- The DashBoard page asks `/api/v1/statistics` every 3 seconds and reads `/api/v1/stations` again when the
+  `heard` number changes. The device builds the list one row at a time in `web/stations.cpp`, so it does not
+  need a buffer as large as the whole list
+- Check the login only through `fw::web::loggedIn()` in `web/login.h`. An empty name or password does not
+  allow access without login. When the check fails, reply with `askLogin()`, which asks for the password (401)
+  or tells how long to wait after five wrong entries (429), as in `web/login_limit.h`
+- A Digest header can be used only once, with the stated address and method. `web/login_nonces.h` remembers the
+  nonces it has given out for at most one hour and counts `nc` so that requests may overtake each other by up
+  to 64 numbers. An unknown nonce with a correct password is answered with `stale=true`, so the page goes on by
+  itself. The result of the check stays with the request (`request->login`). The same header must never be
+  checked again by your own code
+- The request headers arrive before the login check, so the library in the project limits them to 4096 bytes,
+  64 lines and 32 arguments (431). Test whole requests through the real library in `tests/web_server`
+- A list with no length limit, such as a file list, is sent one row at a time with `JsonList` in
+  `web/json_list.h`. A `String` that grows with the data must never be built up
+- A firmware update through `/update` replies with the result first, then reboots when the connection closes.
+  If it fails, it replies with the reason and a 4xx or 5xx status. The update from a server is in
+  `web/firmware_online.cpp`
+- All handlers run in the `async_tcp` task, which has a 5-second watchdog. A handler must never connect to
+  another server or do work that may take longer than that. Use `startJob()` in `web/job.h`, which runs one job
+  at a time in a separate task. The page asks for the result at `/api/v1/device/job`. A job that reads from a
+  server uses `HttpGet`, which has a limit on the total time and on the silent time. There are three jobs now:
+  check for a new version, install from the server, and format. During format, a handler must never open a file
+  (`storageFormats()`)
+- A reply of the settings API only says whether a password or key is set (`set`), and does not send the value
+  out. A value that is not sent in stays as it was, and an empty text deletes the value, except for fields that
+  must not be empty
+- Copy the values that are used under `fw::settings::Read`, then release it before the JSON is formatted into a
+  fixed-size buffer. A reply that is too long reports an error. A cut-off message must never be sent
+- To add a settings page, add a group in `src/settings/` and one row in `groups` of `src/config/groups.cpp`. If
+  something has to be done after saving, add a row in `effects` of `web/api_settings.cpp`.
+  Ranges and options must never be written again in JavaScript. `web/form.js` draws the form from the reply of
+  the device
+- A list with many rows uses one route per row, such as `sensor/1` to `sensor/10`. Each row has its own tag.
+  The page loads settings when the user opens that part, so looking at live values does not ask for a login
+- Values that are spread over several places in `Configuration` are put into one draft with `place()` in
+  `src/settings/placed.h`. The part that IGate, Digi and Tracker share is in `web/station.js`
+- Live sensor and weather values are read from snapshots through `fw::sensor::captureMonitor()` and
+  `fw::wx::captureLive()`. A value that is missing or not usable is sent as `null` and shown as `--`. It must
+  never be replaced with 0
+- Every route of `/api/v1/settings` needs a login, reading included. Secret values use `Kind::Secret`, which
+  sends only whether the value is set
+- An old value that the chip rejects must stay as it is, be shown with a mark, and not block saving of other
+  values. It must never be replaced with another value on its own
+- Live data that the page receives without asking has a single owner, the task of the web server
+  (`web/live.cpp`). Other tasks leave a copy with `fw::web::showLive()` and must never call `AsyncWebSocket` or
+  `AsyncEventSource` themselves. Messages go out in the poll round of the client, about every half second. Each
+  stream takes at most 4 clients. A fifth one gets the place of the oldest one that has been silent for more
+  than 30 seconds. If all of them still answer ping, the web page of the device gets the place of the oldest
+  program (a client that sends no `Origin`). Otherwise the fifth one is closed with code 1013
+- The project owner has decided that packets and positions are public data, so port 81 does not ask for a
+  login and accepts programs that send no `Origin`. If there is an `Origin`, its host name must match `Host`
+  (the port is not compared). So other web pages cannot read the stream, but a program can fake `Origin`.
+  Data that needs a login must never be added to the stream
+- Show text from the air only through text nodes. Keep every name on the web page (label, heading, button,
+  option, status) in `web/text.js`, which is always English, and keep help texts, warnings and errors in
+  `web/help.en.js` together with `web/help.th.js`. A new text must be in both files in the same change.
+  `tests/web_pages/check.py` reports missing or extra keys. `web/help.js` selects the language and uses the
+  English text in place of a missing Thai one. AT, serial and log are in English only
+- Reply to errors with `sendProblem()` of `web/api_reply.h`, which sends `error` in English together with
+  `code`. One code has one message. Text from the client must never be put into `Problem`
 
-## ขอบเขตข้อมูลและการคอมไพล์
+## Data boundaries and compilation
 
-- `include/config.h` ประกาศ instance ร่วมของ application ไว้จุดเดียว นิยาม `Configuration config`
-  อยู่ใน `src/config/active.cpp` แยกจากโค้ดที่อ่านและเขียนไฟล์ host test จึงลิงก์โค้ดนั้นกับ
-  instance ของตัวเองได้ ไม่มี global constructor อื่นอ่านค่านี้
-  การประกาศร่วมไม่ได้เปลี่ยนสิทธิ์การเขียนหรือเพิ่มการล็อกค่าขณะรัน
-- `include/network/aprs_is.h` เป็น API สำหรับอ่านสถานะและเขียนบรรทัด ส่วน socket อยู่ภายใน
-  `network/link.cpp` เก็บ handshake และการรับข้อมูลใน network task ตามเดิม
-- `include/commands/text.h` และ `include/radio/power.h` ให้ส่วนอื่นใช้ฟังก์ชันข้อความและกำลังส่ง
-  โดยไม่ต้องดึง application ทั้งหมดเข้ามา header เดิมยังส่งต่อคำประกาศเพื่อรักษาความเข้ากันได้
-- การจัดวางไฟล์อาจเปลี่ยนลำดับที่ linker วาง global object แม้ตัวฟังก์ชันเหมือนเดิม
-  เมื่อย้ายไฟล์ที่มี `RTC_DATA_ATTR` ตรวจที่อยู่จริงของ `msgID`, ตัวนับและตารางจาก ELF
-  และเมื่อ global constructor หนึ่งอ่าน object ของไฟล์อื่น ตรวจลำดับใน linker map
+- `include/config.h` declares the shared instance of the application in one place. The definition
+  `Configuration config` is in `src/config/active.cpp`, apart from the code that reads and writes the file, so
+  host tests can link that code with their own instance. No other global constructor reads this value.
+  The shared declaration does not change who may write, and does not add locking of the values at run time
+- `include/network/aprs_is.h` is the API to read the status and write lines. The socket stays inside
+  `network/link.cpp`. The handshake and the data receive stay in the network task as before
+- `include/commands/text.h` and `include/radio/power.h` let other parts use the text and transmit power
+  functions without pulling in the whole application. The old header still passes the declarations on to stay
+  compatible
+- The file layout may change the order in which the linker places global objects, even when the functions are
+  the same. When you move a file that has `RTC_DATA_ATTR`, check the real addresses of `msgID`, the counters
+  and the tables in the ELF. When one global constructor reads an object of another file, check the order in
+  the linker map
 
-## เงื่อนไขของ build ใน `#if`
+## Build conditions in `#if`
 
-โค้ดอ่านเป็นเส้นทางเดียว ใช้ `#if` เฉพาะเมื่อ library หรือ symbol ไม่มีบน target นั้น หรือ API ต่างกันจนคอมไพล์สองฝั่งไม่ได้
-ลำดับที่เลือกใช้คือ:
+The code reads as one path. Use `#if` only when a library or symbol does not exist on that target, or the API
+differs so much that both sides cannot compile. The order of choice is:
 
-1. `if constexpr` กับค่าใน `include/core/features.h` (`fw::feature`), `include/core/chip.h` (`fw::chip`),
-   `include/display/present.h` (`fw::display`) และ `include/board/profile.h` (`hasFan`, `hasEncoder`, `hasIp5306`, profile)
-2. field ของ config มีครบทุก env ตารางกรองแถวตอนคอมไพล์ด้วย `include/core/table.h`
-3. ไฟล์ทั้งไฟล์ของ feature: `tools/build_parts.py` ไม่คอมไพล์เมื่อแผนของ env ไม่มีชิ้นส่วนนั้น แผนมาจาก
-   `custom_*` ใน `platformio.ini` กับ `product/catalog.toml` ดู [product line](product-line.md)
-   ไฟล์ของชิ้นส่วนที่ board profile บอก (`FW_HAS_...`, `FW_IS_BUOY`) ยังมี guard ทั้งไฟล์ เพราะถ้าคอมไพล์ไว้เฉย ๆ
-   gc-sections ตัดโค้ดออกได้แต่ unwind table และข้อความของไฟล์ยังติดไปใน image ทั้งนี้ feature ที่ปิดต้องไม่เพิ่มโค้ด
-   library, global constructor หรือ buffer ให้ env นั้น string ของ config ที่เป็นของ feature นั้นจึงเหลือ 1 ไบต์
-4. API ที่ต่างตามชิป: header เดียวต่อเรื่อง เช่น `include/board/sleep_wake.h`, `src/commands/bt_port.h`
-5. เลือกบอร์ด: `custom_board = <ชื่อ>` ชี้ไฟล์ใน `include/board/profiles/` ตรง ๆ (build ส่งเป็น `FW_BOARD`)
+1. `if constexpr` with the values in `include/core/features.h` (`fw::feature`), `include/core/chip.h`
+   (`fw::chip`), `include/display/present.h` (`fw::display`) and `include/board/profile.h` (`hasFan`,
+   `hasEncoder`, `hasIp5306`, profile)
+2. The config fields are all there in every env. Table rows are filtered at compile time with
+   `include/core/table.h`
+3. Whole files of a feature: `tools/build_parts.py` does not compile them when the plan of the env does not
+   have that part. The plan comes from `custom_*` in `platformio.ini` and `product/catalog.toml`, see
+   [product line](product-line.md).
+   Files of parts that the board profile states (`FW_HAS_...`, `FW_IS_BUOY`) still have a whole-file guard,
+   because if they were simply compiled, gc-sections could remove the code, but the unwind tables and strings
+   of the file would still go into the image. A disabled feature must not add code, libraries, global
+   constructors or buffers to that env. A config string that belongs to that feature is therefore only 1 byte
+4. APIs that differ by chip: one header per topic, such as `include/board/sleep_wake.h`,
+   `src/commands/bt_port.h`
+5. Board selection: `custom_board = <name>` points directly to a file in `include/board/profiles/` (the build
+   passes it as `FW_BOARD`)
 
-ชั้นทั่วไปไม่รู้จัก feature: `ExternalUart` ส่งจาก `main.cpp` ให้ `initUarts()` และ `src/bus` ห้ามเอ่ยถึงโมเด็ม
+The general layers do not know about features: `ExternalUart` is passed from `main.cpp` to `initUarts()`, and
+`src/bus` must never mention the modem.
 
-เงื่อนไข `#if` ของ feature, บอร์ด และ PSRAM (define ของ catalog, `FW_HAS_...`, `FW_IS_...`, `BOARD_HAS_PSRAM`)
-อยู่ได้เฉพาะชั้นที่ปรับให้เข้ากับ hardware หรือ library ซึ่งเป็นที่ที่ header หรือ symbol มีหรือไม่มีจริง
+`#if` conditions for features, boards and PSRAM (catalog defines, `FW_HAS_...`, `FW_IS_...`, `BOARD_HAS_PSRAM`)
+may exist only in the layers that adapt to hardware or libraries, which is where a header or symbol really is
+there or not.
 
-| ชั้น | เหตุ |
+| Layer | Reason |
 |---|---|
-| `include/board/`, `src/board/`, `src/drivers/` | ข้อเท็จจริงของบอร์ด และ object ของชิปที่มีเฉพาะบางบอร์ด |
-| `include/core/features.h`, `include/display/present.h` | ที่เดียวที่ flag กลายเป็นค่าของ C++ |
-| header ของ contract ที่ feature ปิดได้ เช่น `commands/bt.h`, `network/modem.h`, `network/mqtt.h`, `storage/log.h` | ฟังก์ชันจริงคู่กับฟังก์ชันว่าง ผู้เรียกจึงไม่มีเงื่อนไข |
-| private adapter ของจอ, PPP, MQTT, PMU, พัดลม, วิทยุ (`radio_internal.h`) และ packet storage | library หรือหน่วยความจำมีเฉพาะบาง product และบางไฟล์ host test คอมไพล์โดยไม่มี flag |
+| `include/board/`, `src/board/`, `src/drivers/` | Facts of the board, and chip objects that exist only on some boards |
+| `include/core/features.h`, `include/display/present.h` | The only places where a flag becomes a C++ value |
+| Headers of contracts whose feature can be disabled, such as `commands/bt.h`, `network/modem.h`, `network/mqtt.h`, `storage/log.h` | The real function paired with an empty function, so callers have no conditions |
+| Private adapters of screen, PPP, MQTT, PMU, fan, radio (`radio_internal.h`) and packet storage | The library or memory exists only in some products, and some host test files are compiled without the flags |
 
-รายชื่อไฟล์จริงคือ `may_ask` ใน `tests/domain_layout` ซึ่ง fail เมื่อมีเงื่อนไขนอกรายการ หรือเมื่อรายการไม่มีใครใช้แล้ว
-domain ที่พกพาได้ (aprs, messaging, position, weather, settings, radio, web, network) ไม่เอ่ยชื่อบอร์ดหรือ `FW_...`
-เงื่อนไขของชิปและ ESP-IDF อยู่ที่ adapter ซึ่ง symbol ต่างกัน เช่น `board/sleep_wake.h`, `board/adc_driver.cpp`,
-`src/commands/bt_port.h`
+The list of real files is `may_ask` in `tests/domain_layout`, which fails when there is a condition outside the
+list, or when an entry of the list is no longer used.
+Portable domains (aprs, messaging, position, weather, settings, radio, web, network) do not name a board or
+`FW_...`. Chip and ESP-IDF conditions are in the adapters where the symbols differ, such as
+`board/sleep_wake.h`, `board/adc_driver.cpp`, `src/commands/bt_port.h`.
 
-## วิทยุ RF1 และ RF2
+## Radios RF1 and RF2
 
-`taskAPRSPoll` ใน `src/radio/poll.cpp` เรียก `APRS_poll()` ทุก 10 ms หนึ่งรอบทำงานของทั้งสองวิทยุ
-ภายใต้ `radioMutex` ไฟล์ในตารางอยู่ที่ `lib/LibAPRS_LoRa/`
+`taskAPRSPoll` in `src/radio/poll.cpp` calls `APRS_poll()` every 10 ms. One pass serves both radios under
+`radioMutex`. The files in the table are in `lib/LibAPRS_LoRa/`.
 
-task ที่แก้ settings ของวิทยุเขียนผ่าน `fw::settings::Edit` เท่านั้น ไม่ต้องสั่งตั้งชิป ใช้ได้ทั้ง AT, หน้าเว็บ,
-API, LoadCFG และ Factory `taskAPRSPoll` เห็น generation ใหม่ผ่าน `src/radio/setup.h` แล้วเทียบ `RadioConfig`
-กับชุดที่ตั้งชิปครั้งล่าสุด เมื่อค่านิ่ง 300 ms หรือครบ 1 วินาที จะส่งเฟรมที่วิทยุรับไว้แล้วให้หมด จากนั้นเรียก
-`APRS_init()` ด้วย `RadioSettings` ที่ `chipSettings()` คัดออกมาจากค่าที่เทียบ สำเนาอยู่บน stack จึงตั้งชิปได้แม้ heap เหลือน้อย การตั้งชิปแต่ละครั้งถามชิปก่อน ถ้าไม่ตอบภายใน 20 ms จะเลิกและลองใหม่หลัง 1, 2, 5, 10 แล้วทุก 30 วินาที (SX127x ให้ RadioLib หาเอง ราว 160 ms) งานนี้ยังรอชิปและ mutex จึงห้ามรันใน task ของ AsyncTCP
+A task that changes radio settings writes them only through `fw::settings::Edit`. It does not have to tell the
+chip to be set up. This works for AT, the web page, the API, LoadCFG and Factory. `taskAPRSPoll` sees the new
+generation through `src/radio/setup.h` and compares `RadioConfig` with the set that the chip was last set up
+with. When the values have been stable for 300 ms, or after 1 second, it sends all frames that the radios have
+already accepted, then calls `APRS_init()` with the `RadioSettings` that `chipSettings()` picked from the
+compared values. The copy is on the stack, so the chip can be set up even when little heap is left. Each chip
+setup asks the chip first. If it does not answer within 20 ms, the setup is dropped and tried again after 1, 2,
+5, 10 and then every 30 seconds (for SX127x, RadioLib finds out by itself, about 160 ms). This work still waits
+for the chip and the mutex, so it must never run in the AsyncTCP task.
 
-ก่อนส่งเฟรมให้วิทยุ `pkgTxSend()` ต้องถือ `fw::radio::SameSettings` ซึ่งเป็นจริงเมื่อค่าที่เก็บตรงกับชิป และกัน
-ไม่ให้ทั้งสองเปลี่ยนจนวิทยุได้เฟรมครบ ระหว่างเปลี่ยนค่า packet รออยู่ใน `txQueue` `/api/v1/radio` บอกว่ากำลังรอ
-ด้วย `radio_pending`
+Before `pkgTxSend()` gives a frame to a radio, it must hold `fw::radio::SameSettings`, which is true when the
+stored values match the chip, and which keeps both from changing until the radio has the whole frame. While
+values are being changed, packets wait in `txQueue`. `/api/v1/radio` says that it is waiting with
+`radio_pending`.
 
-ถ้าค่าใหม่ยังไม่เข้ากันทั้งชุดตามกฎใน `src/settings/radio.cpp` ชิปจะใช้ค่าเดิมต่อไป การรอนี้อาจไม่จบเอง
-คิวส่งจึงถาม `setupHeld()` และปฏิบัติต่อวิทยุนั้นเหมือนวิทยุที่ล้มเหลว ค่าที่ชิปใช้อยู่แล้วตั้งแต่ก่อนหน้าไม่นับว่าผิด
+If the new values do not yet fit together as a set by the rules in `src/settings/radio.cpp`, the chip keeps
+using the old values. This wait may never end by itself. So the send queue asks `setupHeld()` and treats that
+radio like a failed radio. A value that the chip was already using before is not counted as wrong.
 
-`include/board/profile.h` เลือก profile ของบอร์ดจาก `include/board/profiles/` ตาม flag ของ env และเป็นที่เดียวที่เลือก
-ด้วยชื่อบอร์ด profile ถือชื่อ ขาที่ต่อบนบอร์ด รุ่นชิปวิทยุ และ `FW_HAS_...` ของส่วนที่ต้องมีโค้ดเฉพาะ
-ขาที่ผู้ใช้ตั้งเองได้เป็นค่าตั้งต้นของเครื่องใหม่ โค้ดขณะรันอ่านจาก settings เท่านั้น ขาของชิ้นส่วนที่ติดบนบอร์ดถาวรและ
-ไม่มีใน settings เช่น LED, ADC ของแบตเตอรี่, encoder และ SD card อ่านจาก profile โดยตรง ขาที่ผู้ใช้ห้ามใช้อยู่ใน
-`taken`, `notSerial` และ `notAnalog` ซึ่ง `src/board/bus_pins.cpp` ใช้ตรวจ วิธีเพิ่มบอร์ดอยู่ใน[การเพิ่มของใหม่](extending.md) และ
-`tests/board_profile` ตรวจว่าทุก env ได้ profile เดียวที่ถูกต้อง
+`include/board/profile.h` selects the board profile from `include/board/profiles/` by the flag of the env, and
+is the only place that selects by board name. A profile holds the name, the pins wired on the board, the radio
+chip model and the `FW_HAS_...` of parts that need specific code. Pins that the user can set are the default
+values of a new device; the running code reads them from settings only. Pins of parts that are permanently on
+the board and are not in the settings, such as LED, battery ADC, encoder and SD card, are read from the profile
+directly. The pins that the user must not use are in `taken`, `notSerial` and `notAnalog`, which
+`src/board/bus_pins.cpp` uses for checks. How to add a board is in [adding new things](extending.md), and
+`tests/board_profile` checks that every env gets exactly one correct profile.
 
-ส่วน `drive` ใน profile เป็นที่เดียวที่บอกว่าบอร์ดมี PA หลังชิปหรือไม่ พร้อมกำลังของชิปจากโรงงาน กำลังสูงสุด
-และเส้นโค้งของกำลังขาออก ช่วงของ setting, การโหลดไฟล์ และการตั้งชิปใช้ค่าสูงสุดนี้
-จอใช้ `radioOutput()` จาก `include/board/radio_drive.h` เพื่อแสดงผลเท่านั้น env ใหม่ต้องเพิ่มแถวใน `tests/radio_drive` ด้วย
+The `drive` part of a profile is the only place that says whether the board has a PA after the chip, with the
+factory chip power, the maximum power and the output power curve. The setting range, file loading and chip
+setup use this maximum value. The screen uses `radioOutput()` from `include/board/radio_drive.h` for display
+only. A new env must also add a row in `tests/radio_drive`.
 
-| ไฟล์ | เจ้าของและหน้าที่ |
+| File | Owner and job |
 |---|---|
-| `LibAPRS.cpp` | lock, `RadioSlot`, SPI และ object อื่นที่มี constructor, `RadioRestoreGuard`, การ scan CAD, API ส่ง packet, HDLC และ `APRS_poll()` |
-| `radio_rf1.cpp` | settings, `RadioRx`, state machine, ISR, FIFO worker, การส่งแบบรอจนจบ, การทิ้งเฟรมที่รอ และ `pollRf1()` ของ RF1 |
-| `radio_rf2.cpp` | ชุดเดียวกันของ RF2 รวมเฟรมที่รอส่ง, `rf2TxActive`, `rf2TxDone` และ `pollRf2()` |
-| `radio_init.cpp` | `APRS_init()` ของทั้งสองวิทยุ, การตรวจว่าชิปตอบ และการแยก error code ของ RadioLib |
-| `radio_receive.cpp` | เส้นทางรับที่ใช้ร่วมกัน, `claimReceiver()`, การอ่าน RSSI/SNR และ workspace ของ poll |
-| `radio_machine.{h,cpp}` | กฎลำดับงานและสถานะของวิทยุแบบ Sans-I/O |
-| `radio_policy.{h,cpp}` | `CadGate` และค่าเวลาทั้งหมดของ poll |
-| `radio_payload.{h,cpp}`, `radio_settings.h`, `radio_rx.h` | การแปลง payload, สำเนา settings ที่ poll ใช้ และ atomic handoff จาก ISR |
-| `radio_slot.h`, `radio_hal.{h,cpp}` | พื้นที่ของ driver หนึ่งตัวต่อวิทยุ และการเรียก RadioLib แยกตามรุ่น |
-| `radio_internal.h` | header ภายในที่ไฟล์ข้างต้นใช้ร่วมกัน ห้าม include จากนอก library |
+| `LibAPRS.cpp` | locks, `RadioSlot`, SPI and other objects with constructors, `RadioRestoreGuard`, CAD scan, the packet send API, HDLC and `APRS_poll()` |
+| `radio_rf1.cpp` | settings, `RadioRx`, state machine, ISR, FIFO worker, blocking send, dropping of waiting frames and `pollRf1()` of RF1 |
+| `radio_rf2.cpp` | the same set for RF2, including the frame waiting to be sent, `rf2TxActive`, `rf2TxDone` and `pollRf2()` |
+| `radio_init.cpp` | `APRS_init()` of both radios, the check that the chip answers, and the sorting of RadioLib error codes |
+| `radio_receive.cpp` | the shared receive path, `claimReceiver()`, RSSI/SNR reading and the workspace of poll |
+| `radio_machine.{h,cpp}` | the rules for work order and radio state, as Sans-I/O |
+| `radio_policy.{h,cpp}` | `CadGate` and all time values of poll |
+| `radio_payload.{h,cpp}`, `radio_settings.h`, `radio_rx.h` | payload conversion, the copy of settings that poll uses, and the atomic handoff from the ISR |
+| `radio_slot.h`, `radio_hal.{h,cpp}` | the space of one driver per radio, and the RadioLib calls split by model |
+| `radio_internal.h` | internal header shared by the files above, must not be included from outside the library |
 
-โค้ดที่ใช้ร่วมกันเข้าถึงวิทยุผ่าน `RadioPort` ของช่องนั้น (`rf1Port`, `rf2Port`) เท่านั้น
-วาง object ที่มี constructor ไว้ใน `LibAPRS.cpp` เพื่อคงลำดับการเริ่มต้น
-บริการที่ library ขอจากแอปประกาศใน `radio_hooks.h`
+Shared code reaches a radio only through the `RadioPort` of that channel (`rf1Port`, `rf2Port`).
+Place objects with constructors in `LibAPRS.cpp` to keep the order of initialization.
+The services that the library asks of the application are declared in `radio_hooks.h`.
 
-### Lock และข้อมูลข้าม task
+### Locks and data across tasks
 
-- ถือ `radioMutex` ก่อน `fifoMutex` เสมอ `RadioMachine`, HAL และ `pollRx` ใช้ภายใต้ `radioMutex`
-- สำเนา settings เขียนขณะถือทั้งสอง lock และอ่านขณะถือ lock ใดก็ได้ poll คัดลอกใหม่หลังแก้ settings เสร็จ
-  โดยไม่รอผู้แก้หรือ FIFO worker
-- `RadioRx`, `rf2TxActive`, `rf2TxDone` และ `ax25_stateTx` เป็น atomic ที่ ISR หรือ task อื่นใช้
-  poll อ่านแล้วส่งเข้า `next()` เป็นข้อเท็จจริง เฟรมรอส่งของ RF2 มี `tx2Mutex` แยก
-- ISR แจ้งสถานะเท่านั้น ตรวจ handler และ atomic helper จาก ELF หลัง link เมื่อแก้ส่วนนี้
-  บอร์ดที่มี RF2 อาจ inline ต่างจากบอร์ดช่องเดียว
+- Always take `radioMutex` before `fifoMutex`. `RadioMachine`, the HAL and `pollRx` are used under `radioMutex`
+- The settings copy is written while both locks are held and read while either lock is held. poll copies it
+  again after the settings change is complete, without waiting for the editor or the FIFO worker
+- `RadioRx`, `rf2TxActive`, `rf2TxDone` and `ax25_stateTx` are atomics used by the ISR or other tasks.
+  poll reads them and passes them to `next()` as facts. The frame of RF2 waiting to be sent has its own
+  `tx2Mutex`
+- The ISR only reports status. Check the handler and the atomic helpers in the ELF after linking when you
+  change this part. A board with RF2 may inline differently from a single-channel board
 
-`RadioRx` มีหนึ่งตัวต่อวิทยุ เมื่อเปิดรับเป็น Listening เฟรมที่เสร็จแล้วเป็น Ready
-และการเติม FIFO เป็น FifoPending ให้ worker ของช่องนั้น เมื่อ poll รับสิทธิ์อ่าน Ready
-ช่องจะเป็น Disabled จนกว่าจะเปิดรับใหม่ จึงต้องคัดลอกข้อมูลออกก่อน rearm และไม่ล้าง flag หลัง decode
+There is one `RadioRx` per radio. When receive is opened it is Listening, a completed frame makes it Ready,
+and a FIFO fill makes it FifoPending for the worker of that channel. When poll takes the right to read Ready,
+the channel is Disabled until receive is opened again. So the data must be copied out before rearm, and the
+flag is not cleared after decode.
 
-- FIFO worker จับ RSSI เมื่ออ่านส่วนแรก แล้วเผยแพร่เฟรมด้วย release ฝั่ง poll ใช้ acquire ก่อนอ่าน
-  ห้ามเขียนบัฟเฟอร์เดิมซ้ำระหว่างรอ poll หลาย edge ก่อน worker ทำงานอาจรวมกัน
-- `pollRx` เป็นข้อมูลชั่วคราวสำหรับ callback ที่เรียกทันที `src/aprs/rx.cpp` คัดลอกลงคิวพร้อม body
-  worker และ ISR ไม่เขียน snapshot นี้
-- RF1 ให้ worker ยืมเฟรม SX127x ที่ยาวผ่าน `TxFifoLoan` และเอาคืนก่อนใช้ workspace ซ้ำ
-  ห้ามถือ `fifoMutex` ระหว่าง `transmit()` เพราะ worker ต้องเติมข้อมูล RF2 ไม่เติม FIFO ระหว่างส่ง
+- The FIFO worker captures RSSI when it reads the first part, then publishes the frame with release. The poll
+  side uses acquire before it reads. The same buffer must never be written again while it waits for poll.
+  Several edges before the worker runs may be merged
+- `pollRx` is temporary data for the callback that is called right away. `src/aprs/rx.cpp` copies it into the
+  queue together with the body. The worker and the ISR do not write this snapshot
+- RF1 lends long SX127x frames to the worker through `TxFifoLoan` and takes them back before the workspace is
+  reused. `fifoMutex` must never be held during `transmit()`, because the worker has to fill the data. RF2 does not
+  fill the FIFO while sending
 
-### State machine ของวิทยุ
+### Radio state machine
 
-แต่ละวิทยุมี `RadioMachine` หนึ่งตัวบน `include/core/fsm.h` ใช้ภายใต้ `radioMutex` เท่านั้น
-`next()` เลือกงานของรอบจากข้อเท็จจริงและเวลา adapter ทำ I/O แล้วรายงานผลเป็น event
+Each radio has one `RadioMachine` on `include/core/fsm.h`, used under `radioMutex` only.
+`next()` selects the work of the pass from facts and time. The adapter does the I/O and then reports the result
+as an event.
 
-| สถานะ | ความหมาย | Event ที่รับ และสถานะถัดไป |
+| State | Meaning | Events accepted, and next state |
 |---|---|---|
-| Off | ไม่มี HAL object | Arm เป็น Listening, Fail เป็น Failed |
-| Listening | เปิดรับอยู่ รวมช่วงรอ CAD backoff | Pause เป็น Paused, Fail เป็น Failed |
-| Paused | ปิดตัวรับ poll ใช้ชิปอยู่ ต้องไม่ค้างเมื่อจบรอบ | Arm เป็น Listening, TxStart เป็น Transmitting, Fail เป็น Failed |
-| Transmitting | กำลังส่ง ค้างข้ามรอบได้เฉพาะ RF2 | TxEnd เป็น Paused |
-| Failed | มี HAL object แต่ชิปหายหรือ setup ไม่ครบ ไม่รับและไม่ส่ง | รอ setup ใหม่ |
+| Off | there is no HAL object | Arm to Listening, Fail to Failed |
+| Listening | receive is open, including the CAD backoff wait | Pause to Paused, Fail to Failed |
+| Paused | the receiver is closed and poll is using the chip; must not remain at the end of a pass | Arm to Listening, TxStart to Transmitting, Fail to Failed |
+| Transmitting | sending; only RF2 may stay here across passes | TxEnd to Paused |
+| Failed | there is a HAL object, but the chip is gone or setup is incomplete; no receive and no send | waits for a new setup |
 
 ```mermaid
 stateDiagram-v2
@@ -563,153 +641,195 @@ stateDiagram-v2
     Failed --> Off: Close, then a new setup
 ```
 
-Close รับได้ทุกสถานะและไปที่ Off ผู้เรียกต้องไม่ปิดวิทยุที่กำลังส่ง `APRS_init(2, ...)` จึงคืนค่าทันที
-เมื่อ `rf2TxActive` ยังตั้งอยู่ event อื่นที่ไม่ตรงตารางถูกปฏิเสธโดยสถานะคงเดิม
-firmware ทำงานต่อและ rearm ซ่อมสถานะจาก Off หรือ Paused ส่วน Transmitting ที่ชิปไม่ได้เริ่มส่งจบในรอบถัดไป
+Close is accepted in every state and goes to Off. The caller must not close a radio that is sending, so
+`APRS_init(2, ...)` returns at once while `rf2TxActive` is still set. Other events that do not match the table
+are rejected and the state stays the same. The firmware goes on, and rearm repairs the state from Off or
+Paused. A Transmitting state in which the chip did not start to send ends in the next pass.
 
-ลำดับงานในหนึ่งรอบเหมือนกันทั้งสองวิทยุ
+The order of work within one pass is the same for both radios.
 
-1. กำลังส่ง ให้รอจนจบหรือครบเวลาจาก `txLimitMs()` ซึ่งคิดเวลาบนอากาศจาก settings บวก 3% และ 100 ms ใช้กับ RF1 ด้วย
-2. ปิดใช้งาน ให้ setup ทำให้ชิป sleep แล้วลบ driver หนึ่งครั้ง เหมือนการบันทึกจากหน้าเว็บ รวมวิทยุที่ Failed
-   เมื่อปิดใช้งานแล้ว กำลังส่งถูกปฏิเสธ หรือเฟรมเก่ากว่า 60 วินาทีนับจากเข้าคิวของ `taskAPRS` ให้ทิ้งเฟรมที่รอส่ง
-   RF1 รายงานผ่าน `aprs_tx_callback(false)` วิทยุที่ Failed เก็บเฟรมไว้จน setup ใหม่สำเร็จ
-3. ไม่มี driver หรือถึงเวลาลองใหม่ ให้ setup แล้วเลือกงานต่อในรอบเดิม ชิปที่ตรวจแล้วพบว่าไม่ได้รับอยู่ใช้ทางเดียวกัน
-4. มีเฟรมที่รับเสร็จ ให้อ่านก่อนงานส่งและ watchdog
-5. มีเฟรมรอส่ง ให้ตรวจ CAD เมื่อเปิดใช้ใน LoRa แล้วส่ง ระหว่าง backoff 200 ถึง 800 ms วิทยุยังรับอยู่ รอรวมไม่เกิน 3 วินาทีแล้วส่ง
-6. ไม่มีงานและครบเวลา watchdog ให้ setup ใหม่ ถ้ายังไม่ครบแต่ผ่านไป 5 วินาที ให้ถามชิปว่ายังรับอยู่หรือไม่
+1. While sending, wait until it finishes or until the time from `txLimitMs()` runs out, which is the time on
+   air from the settings plus 3% and 100 ms. This applies to RF1 too
+2. When disabled, setup puts the chip to sleep and then deletes the driver once, the same as a save from the
+   web page, Failed radios included. When the radio is disabled, sending is rejected, or a frame is older than
+   60 seconds counted from when it entered the queue of `taskAPRS`, the waiting frame is dropped. RF1 reports
+   this through `aprs_tx_callback(false)`. A Failed radio keeps the frame until a new setup succeeds
+3. When there is no driver or it is time to retry, run setup and then choose work in the same pass. A chip
+   that was checked and found not receiving takes the same route
+4. When there is a completed frame, read it before the send work and the watchdog
+5. When a frame waits to be sent, check CAD if it is enabled in LoRa, then send. During the backoff of 200 to
+   800 ms the radio still receives. After waiting for at most 3 seconds in total, send
+6. When there is no work and the watchdog time has run out, run setup again. If it has not run out but 5
+   seconds have passed, ask the chip whether it is still receiving
 
-`claimReceiver()` ปิดตัวรับก่อนส่ง และปฏิเสธเมื่อมีเฟรมรออ่านหรือ FIFO worker กำลังอ่าน เฟรมส่งจะรอรอบถัดไป
-RF1 ส่งแบบรอจนจบในรอบเดียว RF2 ส่งแบบ async
-วิทยุที่ setup ตั้งเป็น receive-only รับตามปกติ แต่ทิ้งเฟรมในขั้นที่ 5 และรายงานเหมือนขั้นที่ 2
+`claimReceiver()` closes the receiver before a send, and refuses when a frame is waiting to be read or the FIFO
+worker is reading. The send frame waits for the next pass.
+RF1 sends blocking, within one pass. RF2 sends async.
+A radio that setup made receive-only receives as usual, but drops the frame in step 5 and reports it as in
+step 2.
 
-### ลำดับ PA, RF switch และ LNA
+### Order of PA, RF switch and LNA
 
-LNA และ PA ต้องไม่เปิดพร้อมกัน และขาของ RF switch ต้องไม่ขยับขณะ PA เปิดอยู่ ไม่ว่าเฟรมจบแบบใด
+The LNA and the PA must never be on at the same time, and the pins of the RF switch must not move while the PA
+is on, no matter how a frame ends.
 
-- `RadioHal::finishTransmit()` สั่ง standby โดยไม่แตะ switch แล้วอ่านโหมดจากชิป เมื่อชิปยืนยันจึงขยับ switch
-  ห้ามเรียก `standby()`, `transmit()` หรือ `finishTransmit()` ของ RadioLib ขณะชิปอาจกำลังส่ง เพราะทั้งสามขยับ
-  switch ก่อนสั่งหยุด PA `RadioHal::transmit()` จึงรอจบเฟรมเอง
-- หลัง `transmit()` หรือ `startTransmit()` คืน error ให้เรียก `finishTransmit()` ก่อนเปิดรับเสมอ ชิปอาจรับ SetTx ไปแล้ว
-- ถ้าชิปไม่ยืนยัน switch ค้างที่ตำแหน่งส่ง LNA ปิดอยู่ วิทยุเป็น Failed และ setup ถัดไป reset ชิป
-- `release()` หยุด PA และวางขาเดิมที่ระดับต่ำก่อนเปลี่ยน driver ขาที่ถูกถอดจาก settings จึงไม่ค้าง
-- `begin()` ของ SX126x สำเร็จเมื่อชิปรับ DIO2 เป็น RF switch แล้ว และบน T-Beam 1W รับ PA ramp 1,700 us ด้วย
-- ชิปที่ไฟตกเสียความถี่, ramp และการตั้ง DIO2 แต่ยังรับคำสั่งได้ ก่อนส่งทุกเฟรม poll จึงถามชิปว่ายังรับอยู่หรือไม่
-  ถ้าไม่ ให้ setup ก่อนและเก็บเฟรมไว้ HAL อ่าน register ที่ reset ล้างหลังเปิดรับ และทั้งก่อนกับหลังสั่งส่งทุกครั้ง
-  ได้แก่ OCP ของ SX127x, PA clamping ของ SX126x และเครื่องหมายใน sync word ที่สามของ SX128x
-- ระหว่างรอจบเฟรมให้ใช้ `delay(1)` ห้ามใช้ `yield()` เพราะ idle task จะไม่ได้รันและ watchdog จะ reset บอร์ดขณะ PA เปิด
-- RF2 จบเฟรมเมื่อมี interrupt และขา interrupt ยังสูง interrupt ของเฟรมรับที่มาช้าจึงไม่ตัดเฟรมที่กำลังส่ง
+- `RadioHal::finishTransmit()` commands standby without touching the switch, then reads the mode from the chip.
+  It moves the switch only when the chip confirms. `standby()`, `transmit()` or `finishTransmit()` of RadioLib
+  must never be called while the chip may be sending, because all three move the switch before they command the
+  PA to stop. `RadioHal::transmit()` therefore waits for the end of the frame itself
+- After `transmit()` or `startTransmit()` returns an error, always call `finishTransmit()` before receive is
+  opened. The chip may already have accepted SetTx
+- If the chip does not confirm, the switch stays in the transmit position with the LNA off, the radio is Failed,
+  and the next setup resets the chip
+- `release()` stops the PA and puts the old pins low before the driver is changed, so a pin that was removed
+  from settings does not stay on
+- `begin()` of SX126x succeeds once the chip has accepted DIO2 as the RF switch, and on the T-Beam 1W also the
+  PA ramp of 1,700 us
+- A chip that had a power drop loses the frequency, the ramp and the DIO2 setting but still accepts commands, so
+  before every frame poll asks the chip whether it is still receiving. If not, it runs setup first and keeps the
+  frame. The HAL reads registers that a reset clears after receive is opened, and both before and after every
+  send command: the OCP of SX127x, the PA clamping of SX126x, and the mark in the third sync word of SX128x
+- Use `delay(1)` while waiting for the end of a frame. `yield()` must never be used, because the idle task would
+  not run and the watchdog would reset the board while the PA is on
+- RF2 ends a frame when there is an interrupt and the interrupt pin is still high, so the late interrupt of a
+  received frame does not cut the frame being sent
 
-เฟรม G3RUH และ GFSK ส่ง preamble อย่างน้อย 32 bit ไม่ว่า settings เก็บค่าใด SX128x ใช้ 32 เสมอ
-ตัวรับหา preamble 16 bit ตามเดิม
+G3RUH and GFSK frames send a preamble of at least 32 bits, whatever value the settings hold. SX128x
+always uses 32. The receiver looks for a 16-bit preamble as before.
 
-### Watchdog, ความผิดพลาด และการลองใหม่
+### Watchdog, errors and retries
 
-ทุกครั้งที่เปิดรับจะเริ่มนับเวลาใหม่ 900 วินาที หรือ 60 วินาทีใน G3RUH ถ้าครบโดยไม่มีเฟรมและไม่มีงานส่ง
-poll จะ setup วิทยุนั้นใหม่
+Every time receive is opened, a new count of 900 seconds starts, or 60 seconds in G3RUH. When it runs out with
+no frame and no send work, poll sets up that radio again.
 
-RadioLib จบ `begin()` และ `beginFSK()` ที่ error แรก ค่าที่ยังไม่ได้ตั้งจึงเป็นค่าหลัง reset ซึ่งอาจรวมความถี่
-`initRadio()` จึงถือว่า setup สำเร็จเมื่อได้ `NONE` เท่านั้น ยกเว้นกำลังส่งที่ถูกปฏิเสธ
+RadioLib ends `begin()` and `beginFSK()` at the first error, so values that were not set yet are the values
+after reset, which may include the frequency. `initRadio()` therefore counts setup as successful only when it
+gets `NONE`, except for a rejected transmit power.
 
-| Error code จาก setup | ผล |
+| Error code from setup | Result |
 |---|---|
-| ทุก code นอกจาก -13 รวม `SPI_CMD_*` (-705 ถึง -707) ที่บอกไม่ได้ว่าหยุดก่อนหรือหลังตั้งความถี่ | Failed |
-| `INVALID_OUTPUT_POWER` (-13) | setup ซ้ำด้วยกำลังที่ชิปรับ แล้วเปิดรับ ส่งได้ตามตารางถัดไป `APRS_init()` คืน false |
-| สร้าง FIFO worker ไม่สำเร็จ | Failed เพราะไม่มีใครอ่าน FIFO หรือคืนตัวรับให้การส่ง |
+| every code except -13, including `SPI_CMD_*` (-705 to -707), which cannot tell whether it stopped before or after the frequency was set | Failed |
+| `INVALID_OUTPUT_POWER` (-13) | setup is repeated with a power that the chip accepts, then receive is opened. Sending is allowed as in the next table. `APRS_init()` returns false |
+| the FIFO worker could not be created | Failed, because nobody would read the FIFO or give the receiver back to the send |
 
-| ชิป | กำลังที่รับ (dBm) | เมื่อขอนอกช่วง |
+| Chip | Accepted power (dBm) | When the request is out of range |
 |---|---|---|
-| SX1272, SX1273 | 2 ถึง 20 | มากกว่า 20 ส่งที่ 20 น้อยกว่า 2 รับอย่างเดียว |
-| SX1276, SX1278, SX1279 | 2 ถึง 17 และ 20 | 18 และ 19 ส่งที่ 17 มากกว่า 20 ส่งที่ 20 น้อยกว่า 2 รับอย่างเดียว |
-| SX1262, SX1268 | -9 ถึง 22 | รับอย่างเดียว |
-| SX1280, SX1281, SX1282 | -18 ถึง 13 | รับอย่างเดียว |
+| SX1272, SX1273 | 2 to 20 | above 20 is sent at 20; below 2 is receive only |
+| SX1276, SX1278, SX1279 | 2 to 17 and 20 | 18 and 19 are sent at 17; above 20 is sent at 20; below 2 is receive only |
+| SX1262, SX1268 | -9 to 22 | receive only |
+| SX1280, SX1281, SX1282 | -18 to 13 | receive only |
 
-เมื่อกำลังถูกปฏิเสธ จะส่งได้เฉพาะเมื่อรู้กำลังจริงและไม่เกินค่าที่ขอ ห้ามปัดขึ้น และ log หนึ่งครั้งต่อ setup การ setup ซ้ำทำให้ค่าที่เหลือครบ รวม CRC, PA clamp
-และ PA ramp 1,700 us ของ T-Beam 1W
+When a power is rejected, sending is allowed only when the real power is known and is not above the requested
+value. It must never be rounded up, and it is logged once per setup. The repeated setup sets all the remaining
+values, including CRC, PA clamp and the PA ramp of 1,700 us of the T-Beam 1W.
 
-หลัง `begin()` สำเร็จยังมี setter ที่ `initRadio()` ตรวจผลทุกตัว วิทยุต้องไม่ส่งด้วย modulation อื่นนอกจากที่ตั้งไว้
+After a successful `begin()` there are still setters, and `initRadio()` checks the result of every one. A radio
+must never send with a modulation other than the one that was set.
 
-| Setter ที่ถูกปฏิเสธ | ผล |
+| Rejected setter | Result |
 |---|---|
-| sync word, CRC, shaping, encoding, กำลังส่ง | log แล้วรับอย่างเดียว `APRS_radioStatus()` คืน code นั้น `APRS_init()` คืน false |
-| ขีดจำกัดกระแส, RX gain, ความยาวรับ | log เท่านั้น การส่งตั้งความยาวของเฟรมเอง |
-| ตัวใดก็ได้ที่คืน -2, -16 หรือ `SPI_CMD_*` ซ้ำสองครั้ง ยกเว้น RX gain ที่ log เท่านั้น | Failed และไม่เรียก setter ที่เหลือ |
+| sync word, CRC, shaping, encoding, transmit power | logged, then receive only. `APRS_radioStatus()` returns that code. `APRS_init()` returns false |
+| current limit, RX gain, receive length | logged only. A send sets the length of its frame itself |
+| any setter that returns -2, -16 or `SPI_CMD_*` twice, except RX gain, which is logged only | Failed, and the remaining setters are not called |
 
-RF1 ตั้ง CRC, ความยาว และ sync word ใหม่ก่อนส่งเฟรม FSK ทุกครั้ง ถ้าตัวใดไม่สำเร็จจะไม่ส่งและรายงานว่าส่งไม่ได้
+RF1 sets CRC, length and sync word again before every FSK frame it sends. If any of them fails, it does not send
+and reports that the send failed.
 
-ผลของ `startReceive()` และการคืนความยาวรับหลัง RF1 ส่ง FSK ตัดสินที่ `chipUsable()` เพราะชิปตั้งค่าครบแล้ว
+The results of `startReceive()`, and of restoring the receive length after an RF1 FSK send, are judged by
+`chipUsable()`, because the chip is already fully set up.
 
-| Error code หลัง setup | ผล |
+| Error code after setup | Result |
 |---|---|
-| `CHIP_NOT_FOUND` (-2), `SPI_WRITE_FAILED` (-16) หรือ `SPI_CMD_*` (-705 ถึง -707) สองครั้งติดกัน | ชิปหายหรือไม่ทำตามคำสั่ง เข้า Failed |
-| code อื่น เช่น `UNKNOWN`, `WRONG_MODEM` | ทำงานต่อและ log เพราะชิปที่ปกติอาจคืนค่านี้ |
+| `CHIP_NOT_FOUND` (-2), `SPI_WRITE_FAILED` (-16) or `SPI_CMD_*` (-705 to -707), twice in a row | the chip is gone or does not obey commands; enter Failed |
+| other codes, such as `UNKNOWN`, `WRONG_MODEM` | go on working and log, because a healthy chip may return these |
 
-- `confirmed()` เรียกซ้ำหนึ่งครั้งเมื่อได้ code ที่ชิปปกติอาจคืนครั้งเดียว ได้แก่ -2 จากสถานะ 0x00 หนึ่งครั้ง, -16 เพราะ RadioLib ตรวจ register
-  ของ SX127x ตามนาฬิกาและ task ที่ถูกขัดจังหวะอาจตรวจไม่ทัน กับ -705 ถึง -707 เพราะสถานะที่ SX126x และ SX128x
-  ส่งมาพร้อมคำสั่งเป็นของคำสั่งก่อนหน้า การเรียกที่ครอบต้องทำซ้ำได้ `begin()` ใช้กฎเดียวกัน ยกเว้น -2
-  ที่ซ้ำเฉพาะ SX126x และ SX128x ที่ตอบ `chipAnswers()` เพื่อไม่ค้นหาชิปที่หายจริงสองรอบ
-- ด้วยเหตุเดียวกัน `RadioHal::startReceive()` ของ SX126x และ SX128x ถาม `GetStatus` หลังสั่งเปิดรับ มิฉะนั้น
-  SetRx ที่ล้มเหลวจะไม่ปรากฏ SX127x อ่าน register โหมดกลับเองจึงไม่ต้องถาม
-- library ใช้ `RadioSettings` ซึ่งคัดลอกครบชุดจาก setup ล่าสุด ทั้งเมื่อ poll ทำ setup ซ้ำเองและเมื่อ encode เฟรม
-  ห้ามอ่าน `config` ใน library เพราะผู้แก้อาจเขียนค่าไปครึ่งเดียว task ที่ส่งเฟรมอ่านรูปแบบเฟรมของสำเนานี้จาก
-  `rf1Format` หรือ `rf2Format` ซึ่งเป็น atomic หนึ่งคำ จึงไม่ต้องรอ lock ที่ poll ถือตลอดเฟรม
-- วิทยุที่เคยเปิดรับได้แล้วชิปหาย setup ใหม่ในรอบถัดไป ถ้า setup เองล้มเหลวให้รอ 1, 2, 5 และ 10 วินาที
-  แล้วทุก 30 วินาที (`retryWaitMs()`) ไฟที่หายไปครู่เดียวจึงกลับมาใช้ได้เร็ว และวิทยุที่เสียจริงแทบไม่มีต้นทุน
-  เริ่มนับใหม่เมื่อเปิดรับได้เท่านั้น การพักหรือการแก้ settings ไม่เริ่มนับใหม่
-- เฟรมที่ส่งไม่จบเพราะชิปหายจะส่งซ้ำอีกหนึ่งครั้งหลัง setup ถ้าชิปยังดีอยู่จะไม่ส่งซ้ำ เพราะเฟรมอาจออกอากาศแล้ว
-  เฟรมออกครบสองครั้งได้เฉพาะเมื่อไฟตกหลังเฟรมจบแต่ก่อนอ่านขา IRQ คือไม่เกิน 1 ms บน RF1 หรือหนึ่งรอบ poll บน RF2
-  อายุสูงสุดของเฟรมอยู่ที่ `txAgeLimitMs` ใน `radio_policy.h` ใช้ร่วมกันทั้งคิวของ `taskAPRS` และวิทยุ
-- เฟรมที่รอวิทยุ Failed ไม่กันการแก้ settings, การพักเครื่อง และการส่งทางอินเทอร์เน็ต ใช้ `APRS_txUnderWay()` ตรวจ
-  ถ้ารูปแบบเฟรมเปลี่ยนให้ทิ้งเฟรมเดิม เมื่อคิวของ `taskAPRS` เต็ม packet เก่าสุดที่รอวิทยุนั้นเสียสิทธิ์ส่งทางวิทยุ
-- RF2 setup ใหม่ทันทีเมื่อคืนความยาวรับหลังส่งไม่สำเร็จ ไม่ว่าได้ code ใด
-- ก่อน setup วิทยุที่ Failed ให้ถาม SX126x หรือ SX128x ก่อนไม่เกินประมาณ 21 ms เพราะ RadioLib ค้นหา
-  SX126x ที่เงียบนาน 10 วินาทีขึ้นไป SX127x เรียก `begin()` ตรง ใช้ไม่เกินประมาณ 160 ms และต้องให้
-  RadioLib คุมขา reset เพราะระดับของ SX1272/73 กลับกับรุ่นอื่น
-- setup หลังการพักแบบ Asleep หรือหลัง `release()` ที่ชิปไม่ทำตามก็ถามก่อนเช่นกัน เพราะไฟหรือชิปอาจหายไประหว่างนั้น
-  ส่วน `release()` กับ `sleep()` รอ BUSY ครั้งละไม่เกิน 20 ms (`releaseBusyMs`) แล้วใช้ RESET การพักจึงถือ lock ไม่เกิน
-  100 ms ต่อชิปที่ค้าง
-- setup ครั้งแรกหลังเปิดเครื่องที่พบ SX126x เงียบยังรอเต็มเวลา วัดได้ 20.1 วินาทีบน SX1262 ที่ถูกค้าง reset
-- SX126x และ SX128x รับแบบ single คือหยุดรับหลังแต่ละเฟรม ห้ามเปลี่ยนเป็น continuous เพราะ RadioLib อ่านความยาว
-  ของเฟรมล่าสุดแต่อ่านข้อมูลจากต้นบัฟเฟอร์เสมอ สองเฟรมที่มาก่อน poll อ่านจะปนกัน LoRa header error หยุดการรับด้วย
-  จึงให้แจ้งที่ขา interrupt เดียวกัน แล้ว poll เปิดรับใหม่
-- `receiverRuns()` อ่านโหมดของชิปทุก 5 วินาทีขณะรอรับ ถ้าไม่ได้รับอยู่สองครั้งติดกันจะ setup ในรอบนั้นทันที
-  ถ้ายังไม่สำเร็จให้ลองซ้ำตาม `retryWaitMs()` ไม่ถามระหว่างอ่านเฟรม, scan CAD, ส่ง หรือเมื่อ FIFO worker ใช้บัส
-- การ scan CAD รอ interrupt ไม่เกินเวลาของ 16 symbol บวก 10 ms เช่น 534 ms ที่ SF12 BW125 setup ตั้งขีดจำกัดนี้
-  จากค่าที่ชิปใช้จริง ถ้าไม่ได้ผลให้ถือเป็น scan ที่ล้มเหลว คือส่งต่อโดยไม่รอ แล้วการส่งหรือการเปิดรับจะพบความผิดพลาด
-- `startTransmit()` ของ RadioLib มีลูปรอ BUSY ที่ไม่มีขีดจำกัด แต่ `setTx()` ก่อนหน้ารอ BUSY ไม่เกิน 1 วินาทีแล้วคืน -705
-  จึงค้างได้เฉพาะเมื่อ BUSY กลับขึ้นค้างในช่วงไม่กี่ไมโครวินาทีระหว่างสองจุดนี้ ลูปหลัง calibration ใน `begin()`
-  ของ SX126x เป็นแบบเดียวกันโดยมีช่วง 5 ms
-- event ที่ถูกปฏิเสธและ error code มี log แยกกัน ไม่เกินหนึ่งบรรทัดต่อวิทยุต่อนาที เขียนหลังปล่อย `radioMutex`
-  บอร์ดที่ตั้ง `CORE_DEBUG_LEVEL=0` ไม่มีบรรทัดนี้
+- `confirmed()` repeats a call once when it gets a code that a healthy chip may return once: -2 from a single
+  0x00 status; -16 because RadioLib checks an SX127x register against the clock, and a task that was interrupted
+  may check too late; and -705 to -707 because the status that SX126x and SX128x send with a command belongs to
+  the previous command. The wrapped call must be safe to repeat. `begin()` uses the same rule, except that -2 is
+  repeated only for SX126x and SX128x that answer `chipAnswers()`, so that a chip that is really gone is not
+  searched for twice
+- For the same reason, `RadioHal::startReceive()` of SX126x and SX128x asks `GetStatus` after it commands
+  receive, otherwise a failed SetRx would not show. SX127x reads its mode register back itself, so it does not
+  need to ask
+- The library uses `RadioSettings`, copied as a complete set from the last setup, both when poll repeats setup by
+  itself and when a frame is encoded. `config` must never be read in the library, because an editor may have
+  written only half of the values. A task that sends a frame reads the frame format of this copy from
+  `rf1Format` or `rf2Format`, which is one atomic word, so it does not wait for the lock that poll holds for a
+  whole frame
+- A radio that once received and then lost its chip is set up again in the next pass. If the setup itself fails,
+  wait 1, 2, 5 and 10 seconds, then every 30 seconds (`retryWaitMs()`). So power that was gone for a moment comes
+  back into use quickly, and a radio that is really broken costs almost nothing. The count starts again only
+  when receive can be opened; a pause or a settings change does not restart it
+- A frame that was not fully sent because the chip was lost is sent once more after setup. If the chip is still
+  good, it is not sent again, because the frame may already have gone on the air. A frame can go out complete
+  twice only when the power drops after the end of the frame but before the IRQ pin is read, that is within at
+  most 1 ms on RF1 or one poll pass on RF2. The maximum age of a frame is `txAgeLimitMs` in `radio_policy.h`,
+  shared by the queue of `taskAPRS` and the radios
+- A frame that waits for a Failed radio does not block settings changes, device sleep or sending over the
+  internet; this is checked with `APRS_txUnderWay()`. If the frame format changes, the old frame is dropped.
+  When the queue of `taskAPRS` is full, the oldest packet waiting for that radio loses its right to be sent by
+  radio
+- RF2 runs setup again at once when restoring the receive length after a failed send, whatever code it gets
+- Before the setup of a Failed radio, ask SX126x or SX128x first, for at most about 21 ms, because RadioLib
+  searches for a silent SX126x for 10 seconds or more. SX127x calls `begin()` directly, which takes at most
+  about 160 ms, and RadioLib has to control the reset pin, because the level of SX1272/73 is the opposite of the
+  other models
+- A setup after an Asleep pause, or after a `release()` that the chip did not follow, also asks first, because
+  the power or the chip may have gone in between. `release()` and `sleep()` wait at most 20 ms each time for BUSY
+  (`releaseBusyMs`) and then use RESET, so a pause holds the lock for at most 100 ms per stuck chip
+- The first setup after power-on that finds a silent SX126x still waits the full time: 20.1 seconds was measured
+  on an SX1262 held in reset
+- SX126x and SX128x use single receive, that is, receive stops after each frame. It must not be changed to
+  continuous, because RadioLib reads the length of the latest frame but always reads the data from the start of
+  the buffer, so two frames that arrive before poll reads would be mixed. A LoRa header error stops receive too,
+  so it is reported on the same interrupt pin, and poll opens receive again
+- `receiverRuns()` reads the mode of the chip every 5 seconds while waiting to receive. If it is not receiving
+  twice in a row, setup runs in that pass at once. If that does not succeed, it retries by `retryWaitMs()`. It
+  does not ask while a frame is being read, during a CAD scan or a send, or while the FIFO worker uses the bus
+- A CAD scan waits for the interrupt for no longer than the time of 16 symbols plus 10 ms, for example 534 ms at
+  SF12 BW125. Setup sets this limit from the values that the chip really uses. If there is no result, it counts
+  as a failed scan: the frame is sent without waiting, and then the send or the opening of receive will find the
+  fault
+- `startTransmit()` of RadioLib has a loop that waits for BUSY without a limit, but the `setTx()` before it
+  waits for BUSY for at most 1 second and then returns -705. So it can hang only when BUSY goes high again and
+  stays there in the few microseconds between these two points. The loop after calibration in `begin()` of
+  SX126x is of the same kind, with a window of 5 ms
+- Rejected events and error codes are logged separately, at most one line per radio per minute, written after
+  `radioMutex` is released. A board that sets `CORE_DEBUG_LEVEL=0` does not have this line
 
-### สถานะสำหรับ task อื่น
+### Status for other tasks
 
-`APRS_radioStatus(channel)` ใน `radio_status.h` คืนสถานะ, `receiveOnly` และ code ที่อธิบาย Failed หรือ
-receive-only เรียกได้จากทุก task โดยไม่รอ lock machine เผยแพร่ทั้งสามค่าเป็น atomic หนึ่งคำทุกครั้งที่เปลี่ยน
-ใช้แสดงผลเท่านั้น ห้ามใช้ตัดสินงานของวิทยุ
+`APRS_radioStatus(channel)` in `radio_status.h` returns the state, `receiveOnly`, and the code that explains
+Failed or receive-only. It can be called from any task without waiting for a lock. The machine publishes all
+three values as one atomic word every time they change. Use it for display only; it must never be used to
+decide radio work.
 
-| ขณะ | ผู้อ่านเห็น |
+| During | The reader sees |
 |---|---|
-| setup รวมการลองใหม่ | Off พร้อม code ของความล้มเหลวครั้งก่อน จนรู้ผล อาจนาน 20 วินาทีเมื่อชิปเงียบ |
-| ส่ง | Transmitting ส่วน Paused เห็นได้ช่วงสั้น รวมขณะ scan CAD |
-| ปิดใช้งาน | สถานะเดิมจน poll รอบถัดไป แล้วเป็น Off โดยไม่มี code RF2 ที่กำลังส่งเป็น Transmitting จนจบ |
+| setup, retries included | Off with the code of the previous failure until the result is known; this may take 20 seconds when the chip is silent |
+| send | Transmitting. Paused can be seen for a short time, including during a CAD scan |
+| disable | the old state until the next poll pass, then Off without a code. An RF2 that is sending stays Transmitting until it finishes |
 
-code คงอยู่จนเปิดรับได้อีกครั้งหรือปิดใช้งาน ความผิดพลาดของวิทยุที่ยังทำงานต่อไม่ปรากฏที่นี่ มีเฉพาะใน log
+The code stays until receive can be opened again or the radio is disabled. Errors of a radio that goes on
+working do not show here; they are only in the log.
 
-### ทดสอบวิทยุ
+### Radio tests
 
-ทุกชุดรันบน host ด้วย `tests/<ชุด>/run.sh`
+Every suite runs on the host with `tests/<suite>/run.sh`.
 
-| ชุด | สิ่งที่ตรวจ |
+| Suite | What it checks |
 |---|---|
-| `radio_machine`, `radio_policy` | กฎทุกคู่ของสถานะกับ event, deadline ข้ามรอบ `millis()`, CAD, ขีดจำกัดของ log และผู้อ่านสถานะพร้อมกันภายใต้ TSan |
-| `radio_oracle` | ลำดับการเรียก HAL ทุกโหมดเทียบ trace ใน `golden/` สำหรับ build ช่องเดียว สองช่อง และ T-Beam 1W |
-| `radio_setup` | คำขอ setup หลังแก้ settings, เฟรมที่ค้าง และคำขอซ้ำระหว่าง setup |
-| `radio_poll` | ลำดับงาน, CAD, watchdog, ชิปหาย, การปิดใช้งาน, setting ที่ถูกปฏิเสธ และการแก้รุ่นชิป |
-| `radio_pa` | RadioLib จริงบน SX1262, SX1268, SX1278 และ SX1280 จำลอง ตรวจ PA, LNA และ switch ทุกขณะ โดยใส่ความผิดพลาดหนึ่งครั้งที่ทุก SPI transfer |
-| `radio_rx`, `rf2_tx` | การรับ, FIFO, การส่ง RF2, timeout และ machine ที่สถานะผิด |
-| `radio_payload`, `radio_codec`, `radio_slot`, `radio_hal`, `radio_settings` | ส่วนย่อยแยกตามไฟล์ |
+| `radio_machine`, `radio_policy` | the rule of every pair of state and event, deadlines across `millis()` rollover, CAD, the log limit, and concurrent status readers under TSan |
+| `radio_oracle` | the order of HAL calls in every mode compared with the traces in `golden/`, for the single-channel, dual-channel and T-Beam 1W builds |
+| `radio_setup` | setup requests after a settings change, pending frames, and repeated requests during setup |
+| `radio_poll` | work order, CAD, watchdog, lost chip, disabling, rejected settings, and changing the chip model |
+| `radio_pa` | the real RadioLib on a simulated SX1262, SX1268, SX1278 and SX1280, checks PA, LNA and switch at every moment, with one fault injected at every SPI transfer |
+| `radio_rx`, `rf2_tx` | receive, FIFO, RF2 send, timeout, and a machine in a wrong state |
+| `radio_payload`, `radio_codec`, `radio_slot`, `radio_hal`, `radio_settings` | small parts, one per file |
 
-`radio_oracle`, `radio_poll`, `radio_rx` และ `rf2_tx` คอมไพล์ทั้ง library กับ HAL จำลอง
-เปลี่ยน golden เฉพาะเมื่อตั้งใจเปลี่ยน behavior และอธิบายทุกบรรทัดที่ต่างใน commit เดียวกัน
-นาฬิกาจำลองหยุด scenario ที่รอไม่จบพร้อมข้อความ `endless wait` ห้ามถอดขีดจำกัดนี้ เพราะ trace จะโตจนดิสก์เต็ม
-HAL จำลองไม่ยืนยันเวลา คลื่นวิทยุ หรือการคืนสภาพของชิปจริง
+`radio_oracle`, `radio_poll`, `radio_rx` and `rf2_tx` compile the whole library with a mock HAL.
+Change a golden file only when a change of behaviour is intended, and explain every differing line in the same
+commit. The simulated clock stops a scenario that waits forever with the message `endless wait`. This limit must
+never be removed, because the trace would grow until the disk is full.
+The mock HAL does not confirm timing, radio waves, or the recovery of a real chip.

@@ -1,5 +1,7 @@
 # คู่มือคำสั่ง AT Command - ESP32 APRS LoRa
 
+[English](atCommand.md)
+
 เอกสารคู่มือการใช้งาน AT Command สำหรับเฟิร์มแวร์ ESP32 APRS LoRa
 
 ---
