@@ -758,9 +758,9 @@ of the network under WiFi, which is a secret, only after login.
 | Old label | Now | Setting |
 |---|---|---|
 | Up Time |  | - |
-| RAM(KByte) | RAM used(KByte). The part in use, before the free part | - |
-| PSRAM(KByte) | PSRAM used(KByte). The part in use, before the free part | - |
-| SPIFFS(KByte) | SPIFFS used(KByte) | - |
+| RAM(KByte) | Used, free and total. Before: free and total | - |
+| PSRAM(KByte) | Used, free and total. Before: free and total | - |
+| SPIFFS(KByte) | Used, free and total. Before: used and total | - |
 | SD Card(MByte) |  | - |
 | VBat(V) |  | - |
 | CPU(Mhz) |  | - |
@@ -934,8 +934,8 @@ The space is above the list of the files.
 | Revision |  | - |
 | Chip ID |  | - |
 | Flash |  | - |
-| PSRAM | PSRAM used. The part in use, before the free part | - |
-| FILE SYSTEM | FILE SYSTEM used | - |
+| PSRAM | Used, free and total. Before: free and total | - |
+| FILE SYSTEM | Used, free and total. Before: used and total | - |
 
 ### Developer/Support Information
 

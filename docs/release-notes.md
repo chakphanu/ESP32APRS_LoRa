@@ -176,8 +176,9 @@ start of the device like the one on the display.
 
 ### The memory on the web pages
 
-RAM and PSRAM show the part in use now, like the file system beside them, and the labels say so. Before, they
-showed the free part, without a word about it. In `/api/v1/dashboard` the value `ram` is still the free part.
+RAM, PSRAM and the file system show used/free/total now, and the pages say so. Before, RAM and PSRAM showed
+free/total beside a file system with used/total, without a word about it. All of them count 1024 bytes as one KByte; RAM used 1000. The total of the RAM is
+the heap, what is left of the RAM of the chip after the caches, the code and the fixed data. In `/api/v1/dashboard` the value `ram` is still the free part.
 
 ### New web pages
 

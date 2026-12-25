@@ -135,6 +135,9 @@ export function stream(page, name, onData, onState) {
   setTimeout(open);
 }
 
+// A memory as "used/free/total" in units of 1024 bytes, as the size of a chip is given.
+export const usage = (used, size) => [used, size - used, size].map((bytes) => (bytes / 1024).toFixed(1)).join("/");
+
 // The power behind a PA is never more than an estimate, so it has no decimals.
 export function about(dBm) {
   const whole = Math.round(dBm), mW = 10 ** (whole / 10), two = (n) => Number(n.toPrecision(2));

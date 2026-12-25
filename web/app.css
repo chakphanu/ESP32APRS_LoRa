@@ -175,6 +175,7 @@ h2 a { color: #ffe27a; font-size: .8rem; }
 .tiles div { flex: 1 1 7rem; }
 .tiles dt { padding: .1rem .4rem; background: var(--strip); color: #fff; font-size: .8rem; }
 .tiles dd { padding: .2rem .4rem; text-align: center; font-weight: 600; }
+.tiles small { display: block; color: var(--dim); font-size: .7rem; font-weight: 400; line-height: 1.2; }
 .board { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1rem; align-items: start; }
 .side { display: grid; gap: 1rem; }
 .side .card { --pad: .6rem; font-size: .85rem; }

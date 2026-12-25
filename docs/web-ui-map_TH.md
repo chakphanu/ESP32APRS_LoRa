@@ -758,9 +758,9 @@ label กับ `web/text.js`
 | Old label | Now | Setting |
 |---|---|---|
 | Up Time |  | - |
-| RAM(KByte) | RAM used(KByte). แสดงส่วนที่ใช้ไป เดิมแสดงส่วนที่ว่าง | - |
-| PSRAM(KByte) | PSRAM used(KByte). แสดงส่วนที่ใช้ไป เดิมแสดงส่วนที่ว่าง | - |
-| SPIFFS(KByte) | SPIFFS used(KByte) | - |
+| RAM(KByte) | ใช้ไป ว่าง และทั้งหมด เดิม: ว่างกับทั้งหมด | - |
+| PSRAM(KByte) | ใช้ไป ว่าง และทั้งหมด เดิม: ว่างกับทั้งหมด | - |
+| SPIFFS(KByte) | ใช้ไป ว่าง และทั้งหมด เดิม: ใช้ไปกับทั้งหมด | - |
 | SD Card(MByte) |  | - |
 | VBat(V) |  | - |
 | CPU(Mhz) |  | - |
@@ -934,8 +934,8 @@ label กับ `web/text.js`
 | Revision |  | - |
 | Chip ID |  | - |
 | Flash |  | - |
-| PSRAM | PSRAM used. แสดงส่วนที่ใช้ไป เดิมแสดงส่วนที่ว่าง | - |
-| FILE SYSTEM | FILE SYSTEM used | - |
+| PSRAM | ใช้ไป ว่าง และทั้งหมด เดิม: ว่างกับทั้งหมด | - |
+| FILE SYSTEM | ใช้ไป ว่าง และทั้งหมด เดิม: ใช้ไปกับทั้งหมด | - |
 
 ### Developer/Support Information
 

@@ -1,10 +1,9 @@
 // The state of the device and the stations that it heard, arranged like the old page.
-import { h, about, card, deviceTime, facts, get, pill, poll, shortTime } from "./core.js";
+import { h, about, card, deviceTime, facts, get, pill, poll, shortTime, usage } from "./core.js";
 import { text, labels, choices, heardColumns, radioModes, wifiModes } from "./text.js";
 import { help } from "./help.js";
 import { showStation, stationName, symbolIcon } from "./heard.js";
 
-const kilo = (bytes, by = 1000) => (bytes / by).toFixed(1);
 const two = (n) => String(Math.floor(n)).padStart(2, "0");
 const upTime = (s) => `${Math.floor(s / 86400)}D ${two(s % 86400 / 3600)}:${two(s % 3600 / 60)}:${two(s % 60)}`;
 const signed = (n) => (n < 0 ? "" : "+") + n;
@@ -126,10 +125,10 @@ export default async function dashboard(page) {
   page.append(top, h("div", { className: "board" }, h("div", { className: "side" }, modes, links, counters, gps, setup), heard));
 
   poll(page, "dashboard", 60, (now) => {
-    // Used of all in every tile. The device gives the free part of the RAM.
-    const used = (free, size) => kilo(size - free) + "/" + kilo(size);
-    const tiles = [["Up Time", upTime(now.uptime)], ["RAM used(KByte)", used(now.ram, now.ram_size)], now.psram_size && ["PSRAM used(KByte)", used(now.psram, now.psram_size)],
-      ["SPIFFS used(KByte)", now.files == null ? "--" : kilo(now.files, 1024) + "/" + kilo(now.files_size, 1024)], now.sd_size && ["SD Card(MByte)", kilo(now.sd_size, 1048576)],
+    const memory = (used, size) => [usage(used, size), h("small", null, text.memoryParts)];
+    // The device gives the free part of the RAM.
+    const tiles = [["Up Time", upTime(now.uptime)], ["RAM(KByte)", memory(now.ram_size - now.ram, now.ram_size)], now.psram_size && ["PSRAM(KByte)", memory(now.psram_size - now.psram, now.psram_size)],
+      ["SPIFFS(KByte)", now.files == null ? "--" : memory(now.files, now.files_size)], now.sd_size && ["SD Card(MByte)", (now.sd_size / 1048576).toFixed(1)],
       now.battery != null && ["VBat(V)", now.battery.toFixed(2)], ["CPU(Mhz)", now.cpu], ["CPU.Temp(\u00b0C)", known(now.cpu_temperature)]];
     top.replaceChildren(...tiles.filter(Boolean).map(([name, value]) => h("div", null, h("dt", null, name), h("dd", null, value))));
     const cards = now.radios.map((radio, i) => radioFacts(radio, !i));

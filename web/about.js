@@ -1,5 +1,5 @@
 // What the device is, who made it, and the update of the firmware.
-import { h, card, facts, get, job } from "./core.js";
+import { h, card, facts, get, job, usage } from "./core.js";
 import { text, aboutRows, wifiModes, author } from "./text.js";
 import { help } from "./help.js";
 import { waitForStart } from "./reach.js";
@@ -7,7 +7,6 @@ import { upload } from "./upload.js";
 
 const server = "http://fw.nakhonthai.net/LoRa/";
 const releases = "https://github.com/nakhonthai/ESP32APRS_LoRa/releases";
-const kbytes = (bytes) => (bytes / 1024).toFixed(1);
 const link = (href, words = href) => h("a", { href, target: "_blank", rel: "noopener" }, words);
 
 export default async function about(page) {
@@ -15,7 +14,7 @@ export default async function about(page) {
   const list = (title, names, ...values) => { const node = facts(title, names); node.set(...values.map((v) => (v === "" ? null : v))); return node; };
   const cards = [
     list(text.systemInfo, aboutRows.system, now.board, `V${now.version}${now.build}`, now.rf, now.chip, now.revision, now.chip_id, now.flash / 1024 + " KByte",
-      `${kbytes(now.psram - now.psram_free)}/${kbytes(now.psram)} KByte`, now.files == null ? "--" : `${kbytes(now.files_used)}/${kbytes(now.files)} KByte`),
+      usage(now.psram - now.psram_free, now.psram) + " KByte", now.files == null ? "--" : usage(now.files_used, now.files) + " KByte"),
     list(text.developer, author.map(([name]) => name), ...author.map(([, words, address]) => (address ? link(address, words) : words))),
     list(text.wifiStatus, aboutRows.wifi, wifiModes[now.wifi] + (now.standard && ` (802.11${now.standard})`), now.mac, now.channel, now.tx_power + " dBm", now.ssid, now.ip, now.gateway, now.dns),
   ];

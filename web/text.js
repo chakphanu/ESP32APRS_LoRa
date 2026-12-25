@@ -1,7 +1,7 @@
 // The names on the pages: settings, headings, buttons, options, units and states. They are
 // English in every language, as in the old pages. The explanations are in help.en.js.
 export const text = {
-  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", language: "Language", auto: "Auto", loading: "Loading...",
+  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", language: "Language", auto: "Auto", memoryParts: "used/free/total", loading: "Loading...",
 
   // The names of the tabs.
   dashboard: "DashBoard", messages: "MSG", radio: "Radio", igate: "IGATE", digi: "DIGI", tracker: "TRACKER", wx: "WX", tlm: "TLM",
@@ -111,7 +111,7 @@ export const chatColumns = ["Time", "Callsign", "Message", "ACK", "msgID"];
 export const chatStates = { waiting: ["2/3", "tries left"], received: ["RX", "received"], sent: ["TX", "sent"], failed: ["TF", "failed"] };
 
 export const aboutRows = {
-  system: ["Hardware Version:", "Firmware Version:", "RF Module:", "ESP32 Model:", "Revision:", "Chip ID:", "Flash:", "PSRAM used:", "FILE SYSTEM used:"],
+  system: ["Hardware Version:", "Firmware Version:", "RF Module:", "ESP32 Model:", "Revision:", "Chip ID:", "Flash:", "PSRAM used/free/total:", "FILE SYSTEM used/free/total:"],
   wifi: ["Mode:", "MAC:", "Channel:", "TX Power:", "SSID:", "Local IP:", "Gateway IP:", "DNS:"],
   modem: ["Manufacturer:", "Model:", "IMEI:", "IMSI:", "Operator:", "RSSI:", "IP:", "Gateway:"],
 };

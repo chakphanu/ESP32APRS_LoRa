@@ -38,8 +38,8 @@ assert.deepEqual([...card("Modes").all()].filter((n) => n.className.startsWith("
 assert.deepEqual([...card("Network").all()].filter((n) => n.className.startsWith("pill")).map((n) => n.className + n.textContent), ["pill partAPRS-IS (RX only)", "pill onVPN"]);
 assert.deepEqual(values("STATISTICS"), ["1", "2", "3", "4", "5", "6", "7/8"]);
 assert.deepEqual(values("Radio Info"), ["433.775 MHz", "LoRa", "125 kHz", "12/5", "+30dBm(1.00W)", "2 dB"]);
-assert.deepEqual(all("DT").slice(0, 5).map((n) => n.textContent), ["Up Time", "RAM used(KByte)", "SPIFFS used(KByte)", "CPU(Mhz)", "CPU.Temp(\u00b0C)"]);
-assert.deepEqual(all("DD").slice(0, 5).map((n) => n.textContent), ["1D 01:01:01", "200.0/300.0", "1.0/2.0", "160", "--"]); // The device gives the free RAM.
+assert.deepEqual(all("DT").slice(0, 5).map((n) => n.textContent), ["Up Time", "RAM(KByte)", "SPIFFS(KByte)", "CPU(Mhz)", "CPU.Temp(\u00b0C)"]);
+assert.deepEqual(all("DD").slice(0, 5).map((n) => n.textContent), ["1D 01:01:01", "195.3/97.7/293.0used/free/total", "1.0/1.0/2.0used/free/total", "160", "--"]); // The device gives the free RAM.
 
 // The newest first, at the time of the device.
 assert.equal(all("TH")[0].textContent, "Time (-3.5)");
