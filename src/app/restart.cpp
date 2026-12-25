@@ -1,5 +1,8 @@
 #include <Arduino.h>
 #include <LibAPRSesp.h>
+#include <cstdio>
+#include <cstring>
+#include <esp_system.h>
 #include <esp_task_wdt.h>
 #include "app/restart.h"
 #include "config_persistence.h"
@@ -46,8 +49,62 @@ void systemRestart(const char *reason)
 {
     fw::settings::pauseForShutdown();
     log_e("System restart: %s", reason);
+    noteRestart(reason);
     systemRebootPending = true;
     restRadios();
     delay(200); // let the UART drain before the reset
     esp_restart();
 }
+
+namespace {
+
+char cause[sizeof(RestartNote::reason)] = "";
+bool fault = false;
+
+uint32_t checkOf(const char (&text)[sizeof(RestartNote::reason)])
+{
+    uint32_t hash = 2166136261u;
+    for (const char c : text)
+        hash = (hash ^ uint8_t(c)) * 16777619u;
+    return hash;
+}
+
+} // namespace
+
+void noteRestart(const char *reason)
+{
+    RestartNote note{};
+    std::snprintf(note.reason, sizeof(note.reason), "%s", reason);
+    note.check = checkOf(note.reason);
+    restartNote = note;
+}
+
+void readStartCause()
+{
+    const RestartNote note = restartNote;
+    restartNote = {}; // It counts for one start.
+    const bool planned = note.check == checkOf(note.reason) && note.reason[0] && !note.reason[sizeof(note.reason) - 1];
+    const esp_reset_reason_t reason = esp_reset_reason();
+    const auto is = [](bool failed, const char *text) {
+        fault = failed;
+        std::snprintf(cause, sizeof(cause), "%s", text);
+    };
+    switch (reason)
+    {
+    case ESP_RST_POWERON: return is(false, "power on or reset button");
+    case ESP_RST_EXT: return is(false, "reset pin");
+    case ESP_RST_SW: return is(!planned, planned ? note.reason : "unknown software restart");
+    case ESP_RST_DEEPSLEEP: return is(false, "wake from deep sleep");
+    case ESP_RST_PANIC: return is(true, "crash");
+    case ESP_RST_INT_WDT: return is(true, "crash (interrupt watchdog)");
+    case ESP_RST_TASK_WDT: return is(true, "a task hung (watchdog)");
+    case ESP_RST_WDT: return is(true, "watchdog");
+    case ESP_RST_BROWNOUT: return is(true, "supply voltage too low");
+    default: break;
+    }
+    fault = true;
+    std::snprintf(cause, sizeof(cause), "unknown (code %d)", int(reason));
+}
+
+const char *startCause() { return cause; }
+bool startAfterFault() { return fault; }

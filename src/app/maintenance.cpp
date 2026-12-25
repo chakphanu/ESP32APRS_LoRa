@@ -49,7 +49,7 @@ void serviceMaintenance()
             // Never stop WiFi or suspend the scheduler here: blocking WiFi calls
             // under a suspended scheduler corrupt the task lists and turn a
             // planned restart into a random one.
-            systemRestart("auto reset timer");
+            systemRestart("restart timer");
         }
 
         // Automatic Restart when heap memory not enough
@@ -59,7 +59,7 @@ void serviceMaintenance()
             {
                 heapCount = 0;
                 log_e("Free heap %u byte", (unsigned int)ESP.getFreeHeap());
-                systemRestart("low heap");
+                systemRestart("low memory");
             }
             else
             {

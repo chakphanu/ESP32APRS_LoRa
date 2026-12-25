@@ -126,6 +126,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 - **T-Beam BPF:** the radio chip gives 12 dBm at most, as its amplifier needs. A higher stored power is lowered.
 - **WiFi:** the device joins only the networks of the settings. An open network needs a station entry of its own.
 - **Filter DX** has an effect now: a station farther away than this opens no popup.
+- **Cause of the last restart:** on the page About and in the log, such as a user request, an update or a crash.
+- **Heap and stack:** the page About shows the lowest free RAM, the largest free block and the stack of each task.
 - **Memory on the web pages:** RAM, PSRAM and the file system show used/free/total, not some free and some used.
 - **Build:** PlatformIO Core 6.2.0 and Python 3.11 or newer are needed. The larger boards use the fixed release
   Arduino 3.3.13 instead of the moving `stable`; the 4 MB boards stay on 3.1.3. NimBLE-Arduino is fixed to 2.6.0.

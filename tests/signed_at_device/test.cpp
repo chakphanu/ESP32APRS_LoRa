@@ -80,6 +80,8 @@ bool txIdle() { return true; }
 void wifiConfigApplyRequest() {}
 void esp_restart() { ++restarts; }
 static bool mayRestart = false;
+static std::string noted;
+void noteRestart(const char *reason) { noted = reason; }
 void systemRestart(const char *)
 {
     assert(mayRestart);

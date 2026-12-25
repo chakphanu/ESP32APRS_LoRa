@@ -13,6 +13,10 @@ struct LongChip
     unsigned getFlashChipSize() { return 4294967295U; }
     unsigned getFreePsram() { return 4294967295U; }
     unsigned getPsramSize() { return 4294967295U; }
+    unsigned getFreeHeap() { return 4294967295U; }
+    unsigned getHeapSize() { return 4294967295U; }
+    unsigned getMinFreeHeap() { return 4294967294U; }
+    unsigned getMaxAllocHeap() { return 4294967293U; }
 };
 inline LongChip longChip;
 #define ESP longChip

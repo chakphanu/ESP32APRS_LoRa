@@ -945,6 +945,9 @@ The space is above the list of the files.
 | Flash |  | - |
 | PSRAM | Used, free and total. Before: free and total | - |
 | FILE SYSTEM | Used, free and total. Before: used and total | - |
+| - | Last Restart. Why the device started | - |
+| - | Memory. RAM used, free and total, its lowest free value since the start, and its largest free block | - |
+| - | Memory, Stack. The stack of each task, at its worst moment since the start | - |
 
 ### Developer/Support Information
 

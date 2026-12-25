@@ -181,6 +181,7 @@ private:
             return (void)start(1000);
         systemRebootPending = true;
         esp_rom_printf("Restart: signed AT trial hangs\n");
+        noteRestart("a task hung in a signed AT trial");
         // Not systemRestart(): it waits for the radios, and here a task hangs that may
         // hold them.
         esp_restart();
@@ -317,7 +318,7 @@ struct Device final : Board
     {
         wifiConfigApplyRequest();
     }
-    void restart() override { systemRestart("signed AT command"); }
+    void restart() override { systemRestart("user request (signed AT command)"); }
     bool markRestart() override { return writeOrdered(true); }
     void unmarkRestart() override { writeOrdered(false); }
     bool restartAfter(uint32_t ms) override { return hang.set(ms); }

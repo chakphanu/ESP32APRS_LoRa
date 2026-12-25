@@ -200,6 +200,18 @@ counted. They now count as DROP in the next telemetry report.
 The uptime on the dashboard began again from 0 after 49.7 days. It now keeps counting, from the
 start of the device like the one on the display.
 
+### The cause of the last restart
+
+The page About and the log tell why the device started: a request of a user (web or AT command), a firmware update, the
+restart timer, low memory, power on or the reset button, a low supply voltage, a crash or a watchdog. The chip cannot
+tell power on from the reset button. `unknown software restart` means that no reason was stored, as after the first
+update to this version. In `/api/v1/device/about` it is `start_cause`.
+
+### Heap and stack on the page About
+
+The card Memory shows the RAM with its lowest free value since the start and its largest free block, and for each task
+how much of its stack was used at the worst moment. The stacks are measured once a minute.
+
 ### The memory on the web pages
 
 RAM, PSRAM and the file system show used/free/total now, and the pages say so. Before, RAM and PSRAM showed

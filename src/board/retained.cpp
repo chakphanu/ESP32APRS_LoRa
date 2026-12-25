@@ -3,6 +3,7 @@
 // application is divided into files.
 #include <Arduino.h>
 #include "main.h"
+#include "app/restart.h"
 #include "aprs/position.h"
 #include "aprs/telemetry.h"
 #include "board/power_state.h"
@@ -31,6 +32,7 @@ RTC_DATA_ATTR float TempNTC;
 RTC_NOINIT_ATTR uint16_t TLM_SEQ;
 RTC_NOINIT_ATTR uint16_t IGATE_TLM_SEQ;
 RTC_NOINIT_ATTR uint16_t DIGI_TLM_SEQ;
+RTC_NOINIT_ATTR RestartNote restartNote;
 
 RTC_DATA_ATTR uint8_t curTab;
 

@@ -39,7 +39,7 @@ void release(AsyncWebServerRequest *request)
     updateOwner = nullptr;
     // endUpdate() is left out, so nothing else starts before the restart.
     if (updateDone)
-        return systemRestart("OTA upload complete");
+        return systemRestart("firmware update (upload)");
     Update.abort();
     endUpdate();
 }

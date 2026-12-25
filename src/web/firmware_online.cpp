@@ -53,7 +53,7 @@ Problem updateFrom(void *argument, char *, size_t)
     const Problem problem = install(url);
     std::free(url);
     if (!problem)
-        systemRestart("OTA URL update complete"); // It does not return.
+        systemRestart("firmware update (online)"); // It does not return.
     log_e("OTA URL update failed: %s", problem ? problem.text : "");
     fw::endUpdate();
     return problem;

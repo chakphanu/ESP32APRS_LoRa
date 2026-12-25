@@ -1,3 +1,4 @@
+#include "app/task_stacks.h"
 #include "api_about.h"
 #include "app/firmware_update.h"
 #include "app/power_activity.h"
@@ -110,6 +111,13 @@ static void testLogin()
     assert(!task && WiFiClient::request.empty());
 }
 
+static bool sensorRuns = true;
+TaskStack taskStack(unsigned index)
+{
+    assert(index < taskStackCount);
+    return index == 3 && !sensorRuns ? TaskStack{"SENSOR", 1, 0} : TaskStack{"SENSOR", 4294967295U, 4294967295U};
+}
+
 static void testAbout()
 {
     config.rf.type = 1;
@@ -117,6 +125,18 @@ static void testAbout()
     WiFi.name.clear();
     std::string all = talk("GET /api/v1/device/about");
     assert(has(all, "\"board\":\"LilyGo T-Beam-1W\",\"file\":\"TBEAM_S3_1W\",\"version\":\"0.9\",\"build\":\"e\",\"rf\":\"SX1262\""));
+    assert(has(all, "\"ram\":4294967295,\"ram_size\":4294967295,\"ram_least\":4294967294,\"ram_block\":4294967293,\"stacks\":[{\"name\":\"SENSOR\",\"free\":4294967295,"));
+    const auto stacks = [](const std::string &answer) {
+        size_t count = 0;
+        for (size_t at = 0; (at = answer.find("SENSOR", at)) != std::string::npos; ++at)
+            ++count;
+        return count;
+    };
+    assert(stacks(all) == taskStackCount);
+    sensorRuns = false; // A task that does not run has no line.
+    assert(stacks(talk("GET /api/v1/device/about")) == taskStackCount - 1);
+    sensorRuns = true;
+    assert(has(all, "\"start_cause\":\"user request (web)\""));
     assert(has(all, "\"chip_id\":\"12345678ABCD\"") && has(all, "\"standard\":\"bgnlr\"") && has(all, "\"tx_power\":19.5,\"ssid\":\"\""));
     assert(has(all, "\"modem_rssi\":null") && has(all, "\"files_used\":4294967295,\"files\":4294967295"));
     formats = true;

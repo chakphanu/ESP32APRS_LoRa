@@ -60,7 +60,7 @@ void restartAfterAnswer(AsyncWebServerRequest *request)
     request->onDisconnect([] {
         // They survive a restart. Zero sends the names of the telemetry again.
         TLM_SEQ = IGATE_TLM_SEQ = DIGI_TLM_SEQ = 0;
-        systemRestart("web request");
+        systemRestart("user request (web)");
     });
     sendDone(request);
 }

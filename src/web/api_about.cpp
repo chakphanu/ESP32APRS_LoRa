@@ -5,6 +5,8 @@
 #include "login.h"
 #include "storage_room.h"
 #include "app/power_activity.h"
+#include "app/restart.h"
+#include "app/task_stacks.h"
 #include "board/profile.h"
 #include "main.h"
 #include "network/modem.h"
@@ -30,10 +32,33 @@ void describeChip(JsonObject &json)
     json.text("chip", ESP.getChipModel());
     json.number("revision", ESP.getChipRevision());
     json.text("chip_id", text);
+    json.text("start_cause", startCause());
     json.number("flash", ESP.getFlashChipSize());
     json.number("psram_free", ESP.getFreePsram());
     json.number("psram", ESP.getPsramSize());
     describeStorage(json, "files_used", "files");
+}
+
+// The RAM inside the chip. All values in byte.
+void describeMemory(JsonObject &json)
+{
+    json.number("ram", ESP.getFreeHeap());
+    json.number("ram_size", ESP.getHeapSize());
+    json.number("ram_least", ESP.getMinFreeHeap());
+    json.number("ram_block", ESP.getMaxAllocHeap());
+    json.beginList("stacks");
+    for (unsigned i = 0; i < taskStackCount; ++i)
+    {
+        const TaskStack stack = taskStack(i);
+        if (!stack.size)
+            continue;
+        json.beginItem();
+        json.text("name", stack.name);
+        json.number("free", stack.free);
+        json.number("size", stack.size);
+        json.endItem();
+    }
+    json.endList();
 }
 
 void describeWifi(JsonObject &json)
@@ -86,12 +111,13 @@ void sendAbout(AsyncWebServerRequest *request)
         return askLogin(request);
     fw::power::noteStandbyActivity();
     // Each byte of a name from outside may need six characters.
-    constexpr size_t capacity = 1024 + 6 * (32 + sizeof(network::ModemInfo));
+    constexpr size_t capacity = 1536 + 6 * (32 + sizeof(network::ModemInfo));
     const std::shared_ptr<char[]> text(new (std::nothrow) char[capacity]);
     if (!text)
         return sendBusy(request);
     JsonObject json(text.get(), capacity);
     describeChip(json);
+    describeMemory(json);
     describeWifi(json);
     describeModem(json);
     const size_t length = json.finish();

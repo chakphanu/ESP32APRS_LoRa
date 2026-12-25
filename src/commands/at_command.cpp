@@ -79,7 +79,7 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
     {
         log_d("CMD Reset System");
         delay(3000);
-        systemRestart("AT reset command");
+        systemRestart("user request (AT command)");
     }
 
     // if(cmd == "AT+VERSION?")
