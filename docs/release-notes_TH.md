@@ -243,6 +243,13 @@ heap ที่ใช้และว่าง และส่วนที่เ�
 ใครใช้แสดงเป็น Unknown ในนั้นมีส่วนของ WiFi, modem, VPN, การเชื่อมต่อ และ web server เพราะ framework build มา
 โดยไม่มี heap tracing
 
+### ชิปจัดการไฟของ NAWS4 (AXP152)
+
+เดิม driver เปิดปิดช่อง DLDO1 (gyro) และ DLDO2 (โมดูล RS485) ด้วย bit ของ ALDO1 และ ALDO2 สองช่องนี้จึงไม่ดับขณะ
+อุปกรณ์พัก ตอนนี้ดับตาม datasheet แล้ว ไฟเลี้ยงพอร์ต RS485 ตั้งเป็น 5 V เดิม driver ไม่ยอมรับค่านี้และชิปใช้ค่าของตัวเอง
+ซึ่งเป็น 5 V เช่นกัน เดิมทุกครั้งที่เปิดเครื่อง log มี error จากการทำงานปกติของชิปนี้ (`setRegisterBit`,
+`Mistake ! LDO0 maximum output voltage`) ตอนนี้หายไปหรืออยู่ที่ระดับ Debug
+
 ### หน่วยความจำบนหน้าเว็บ
 
 RAM, PSRAM และ file system แสดงเป็น used/free/total และมีคำบอกไว้ เดิม RAM กับ PSRAM แสดง free/total

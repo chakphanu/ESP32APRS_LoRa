@@ -244,6 +244,14 @@ Each owner stands with the size that it has really reserved: Fixed is a static o
 the device cannot tell the owner of is shown as Unknown. Among it is what WiFi, the modem, the VPN, the connections
 and the web server take, because the framework is built without heap tracing.
 
+### The power chip of the NAWS4 (AXP152)
+
+The driver switched the outputs DLDO1 (gyro) and DLDO2 (RS485 module) with the bits of ALDO1 and ALDO2, so these two
+stayed on while the device rested. They go off now, as the data sheet says. The supply of the RS485 port is set to 5 V;
+before, the driver refused that and the chip kept its own value, which is 5 V too. Each start wrote some errors into
+the log for normal work of this chip (`setRegisterBit`, `Mistake ! LDO0 maximum output voltage`). They are gone or at
+level Debug.
+
 ### The memory on the web pages
 
 RAM, PSRAM and the file system show used/free/total now, and the pages say so. Before, RAM and PSRAM showed

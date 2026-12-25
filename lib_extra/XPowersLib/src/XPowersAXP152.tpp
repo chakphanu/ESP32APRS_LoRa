@@ -2173,17 +2173,17 @@
      */
      bool isEnableDLDO1(void)
      {
-         return getRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 3);
+         return getRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 1);
      }
 
      bool enableDLDO1(void)
      {
-         return setRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 3);
+         return setRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 1);
      }
 
      bool disableDLDO1(void)
      {
-         return clrRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 3);
+         return clrRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 1);
      }
 
      bool setDLDO1Voltage(uint16_t millivolt)
@@ -2217,17 +2217,17 @@
      */
      bool isEnableDLDO2(void)
      {
-         return getRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 2);
+         return getRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 0);
      }
 
      bool enableDLDO2(void)
      {
-         return setRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 2);
+         return setRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 0);
      }
 
      bool disableDLDO2(void)
      {
-         return clrRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 2);
+         return clrRegisterBit(XPOWERS_AXP152_LDO_ONOFF_CTRL0, 0);
      }
  
      bool setDLDO2Voltage(uint16_t millivolt)
@@ -2259,7 +2259,7 @@
  
      /*
      * Power control LDO0 (LDOIO0) functions
-     * Reg 0x15 : bit7 = enable, bits[4:0] = voltage code (1.8V ~ 3.3V, 100mV/step)
+     * Reg 0x15 : bit7 = enable, bits[5:4] = voltage (5.0V, 3.3V, 2.8V, 2.5V), bits[1:0] = current limit
      */
      bool isEnableLDO0(void)
      {
@@ -2278,28 +2278,27 @@
 
      bool setLDO0Voltage(uint16_t millivolt)
      {
-         if (millivolt % XPOWERS_AXP152_LDO0_VOL_STEPS) {
-             log_e("Mistake ! The steps is must %u mV", XPOWERS_AXP152_LDO0_VOL_STEPS);
-             return false;
+         for (uint8_t code = 0; code < 4; ++code) {
+             if (ldo0Voltage(code) != millivolt)
+                 continue;
+             int val = readRegister(XPOWERS_AXP152_LDO0_CTRL);
+             if (val == -1)
+                 return false;
+             return 0 == writeRegister(XPOWERS_AXP152_LDO0_CTRL, (val & ~0x30) | (code << 4));
          }
-         if (millivolt < XPOWERS_AXP152_LDO0_VOL_MIN) {
-             log_e("Mistake ! LDO0 minimum output voltage is  %umV", XPOWERS_AXP152_LDO0_VOL_MIN);
-             return false;
-         } else if (millivolt > XPOWERS_AXP152_LDO0_VOL_MAX) {
-             log_e("Mistake ! LDO0 maximum output voltage is  %umV", XPOWERS_AXP152_LDO0_VOL_MAX);
-             return false;
-         }
-         uint16_t val =  readRegister(XPOWERS_AXP152_LDO0_CTRL) & 0xE0;
-         val |= (millivolt - XPOWERS_AXP152_LDO0_VOL_MIN) / XPOWERS_AXP152_LDO0_VOL_STEPS;
-         return 0 == writeRegister(XPOWERS_AXP152_LDO0_CTRL, val);
+         log_e("Mistake ! LDO0 output voltage is 5000, 3300, 2800 or 2500 mV");
+         return false;
      }
 
      uint16_t getLDO0Voltage(void)
      {
-         int val =  readRegister(XPOWERS_AXP152_LDO0_CTRL);
-         if (val == -1)return 0;
-         val &= 0x1F;
-         return val * XPOWERS_AXP152_LDO0_VOL_STEPS + XPOWERS_AXP152_LDO0_VOL_MIN;
+         int val = readRegister(XPOWERS_AXP152_LDO0_CTRL);
+         return val == -1 ? 0 : ldo0Voltage((val >> 4) & 0x03);
+     }
+
+     static uint16_t ldo0Voltage(uint8_t code)
+     {
+         return code == 0 ? 5000 : code == 1 ? 3300 : code == 2 ? 2800 : 2500;
      }
 
 

@@ -386,7 +386,7 @@ public:
         if (val == -1) {
             return false;
         }
-        log_e("Clear RegisterBit: 0x%02X Read:%0X setBit:%d", registers,val, bit);
+        log_d("Clear RegisterBit: 0x%02X Read:%0X setBit:%d", registers,val, bit);
         return  writeRegister(registers, (val & (~_BV(bit)))) == 0;
     }
 
@@ -396,7 +396,7 @@ public:
         if (val == -1) {
             return false;
         }
-        log_e("setRegisterBit: 0x%02X Read:%0X setBit:%d", registers,val, bit);
+        log_d("setRegisterBit: 0x%02X Read:%0X setBit:%d", registers,val, bit);
         return  writeRegister(registers, (val | (_BV(bit)))) == 0;
     }
 

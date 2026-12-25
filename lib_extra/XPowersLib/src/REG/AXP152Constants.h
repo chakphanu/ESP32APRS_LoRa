@@ -123,12 +123,9 @@
 #define XPOWERS_AXP152_BTN_BAT_CHG_VOL_SET              (0x6A)
 
 // LDO0 (LDOIO0) output voltage control - also used for LDO0 enable
-// Reg 0x15 : bit7 = LDO0 enable, bits[4:0] = output voltage code
+// Reg 0x15 : bit7 = LDO0 enable, bits[5:4] = output voltage, bits[1:0] = current limit
 #define XPOWERS_AXP152_LDO0_CTRL                        (0x15)
 
-#define XPOWERS_AXP152_LDO0_VOL_MIN                     (1800)
-#define XPOWERS_AXP152_LDO0_VOL_MAX                     (3300)
-#define XPOWERS_AXP152_LDO0_VOL_STEPS                   (100u)
 
 // GPIO/LDO voltage control registers (upstream AXP152 register map 0x90-0x9D)
 #define XPOWERS_AXP152_GPIO0_CTRL                       (0x90)

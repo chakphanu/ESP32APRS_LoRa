@@ -159,12 +159,9 @@ bool setupPower()
             PMU.writeRegister(0x92, 0b00000011) != 0 || // GPIO2
             PMU.writeRegister(0x81, 0) != 0 ||
             PMU.writeRegister(0x36, 0b00001000) != 0 || // PEK parameter
-            PMU.writeRegister(0x28, 0xFF) != 0)
+            PMU.writeRegister(0x28, 0xFF) != 0 ||
+            !PMU.setLDO0Voltage(5000))
             return false;
-
-        // Keep the legacy request. XPowers rejects 5000 mV for LDO0
-        // before I2C, so its known return value is not a bus failure.
-        (void)PMU.setLDO0Voltage(5000);
         return PMU.enableLDO0();
     }))
         return failNaws4Setup(PmuAvailability::Incomplete, "rail configuration");

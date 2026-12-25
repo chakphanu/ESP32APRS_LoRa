@@ -154,6 +154,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
   silent update server, an empty Bluetooth write, a line with a very long SSID, and APRS sentences that end too early.
 - **Lost packets:** slots of the send queue were free again only after 60 seconds; frames were lost during a channel
   check, a radio setup or a chip that did not answer; good AX.25 and AIS frames were cut at a false end.
+- **NAWS4:** the supply of the gyro and of the RS485 module stayed on while the device rested, and each start logged
+  errors for normal work of the power chip.
 - **APRS:** many errors against APRS101 in Mic-E, compressed positions, weather, objects, telemetry and messages, among
   them wind from the north, 100 % humidity, temperatures below 0 F and speeds above 94 knots.
 - **APRS-IS:** a dead connection is noticed, packets go out only after the passcode was accepted, the third-party form

@@ -180,7 +180,7 @@ struct MockPmu {
     bool setDLDO1Voltage(uint16_t mv) { return setVoltage(DLDO1, mv); }
     bool setDLDO2Voltage(uint16_t mv) { return setVoltage(DLDO2, mv); }
     void setIrqLevel(int) { check(); }
-    bool setLDO0Voltage(int mv) { assert(mv == 5000); return false; }
+    bool setLDO0Voltage(int mv) { check(); assert(mv == 5000); return true; }
     void setPowerKeyPressOffTime(int) { check(); }
     void setPowerKeyPressOnTime(int) { check(); }
     void setPrechargeCurr(int) { check(); }
