@@ -476,8 +476,11 @@ static void delay(unsigned ms)
 {
     assert(!mock::ownsDataLock && ms == 200);
 }
+static bool noted; // The next start can tell the reason.
+static void noteRestart(const char *reason) { noted = !std::strcmp(reason, "test"); }
 static void esp_restart()
 {
+    assert(noted);
     assert(systemRebootPending && !mock::ownsDataLock);
     throw Restarted{};
 }
