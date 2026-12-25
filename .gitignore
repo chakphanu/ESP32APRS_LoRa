@@ -12,3 +12,12 @@
 *.pyc
 *.orig
 /build_*.txt
+
+# Work notes and lab tools, not part of the firmware
+/docs/superpowers/
+/doc/benchmarks/
+/doc/reviews/
+/doc/firmware-roadmap.md
+/tools/igate_debug.py
+/tests/igate_debug/
+/.env.dev.example
