@@ -10,7 +10,7 @@ expected-file.txt     order and size of the values in a file, and what a load ma
                       a missing or a wrong value
 expected-old.txt      what changes when a file from old/ is loaded
 old/                  one T-Beam 1W as each of these versions has saved it: made by the
-                      config.cpp of e29323c, 43a95a5, 1ff9070, aa6ad92 and 89c3349
+                      config.cpp of that time
 
 A line without <boards> holds for all of them.
 """

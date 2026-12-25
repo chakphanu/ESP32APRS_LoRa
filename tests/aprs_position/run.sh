@@ -13,7 +13,7 @@ python3 "$here/stage.py" "$root" "$build"
     "$here/test.cpp" "$root/src/aprs/position.cpp" "$root/src/aprs/path.cpp" \
     "$root/src/aprs/position_text.cpp" "$root/src/aprs/line.cpp" "$root/src/aprs/station.cpp" \
     "$root/src/aprs/beacon.cpp" "$root"/src/aprs/parse_*.cpp -o "$build/check"
-# The stable report trace must match the one recorded from the pre-snapshot
-# firmware (HEAD e793807 and pubt11a agree on it byte for byte).
+# The stable report trace must match the one recorded from the firmware before
+# the position snapshot.
 "$build/check" > "$build/trace"
 diff -u "$here/expected.trace" "$build/trace"

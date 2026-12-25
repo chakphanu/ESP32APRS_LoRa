@@ -1,22 +1,13 @@
-# SensorCore-4 การรับข้อมูลจากขาและแหล่งภายในเครื่อง
+# การรับข้อมูล sensor จากขาและแหล่งภายในเครื่อง
 
-แผนนี้สืบต่อจาก [ขอบเขตบัสและ sensor](firmware-bus-sensor.md)
-ทำทีละขั้นบน worker เดิม ไม่มี task หรือ engine สำหรับแต่ละรุ่น
-ส่วนที่เป็นข้อเสนอออกแบบต้องทวนผลอีกครั้งก่อนเปลี่ยนสถานะในแผนหลัก
+อ่านคู่กับ[ขอบเขตบัสและ sensor](firmware-bus-sensor.md)
+ทุกแหล่งทำงานบน sensor worker เดียวกัน ไม่มี task หรือ engine แยกต่อรุ่น
 
 ## ช่องนับ pulse และขาดิจิทัล
 
-**CONFIRMED** ใช้ตัวนับ RTC แยก CNT0 และ CNT1
-`tests/sensor_pulse/test.cpp` เปิดสองขาบน CNT0 แล้วใช้แถวแรกที่เปิดในช่องนั้น
-`tests/sensor_binding/test.cpp` กำหนดให้ CNT และ LOGIC ลงผลแถวแรกที่เปิดในแต่ละ port
-จึงรักษาความหมายของช่องรวมและลำดับการเลือกผู้รับไว้
-
-**MEASURED** ชุดตรวจระหว่างแยกไฟล์พบความต่างเจ็ดกรณีต่อสี่ profile
-รวม 28 กรณีที่ขาเก่ายังส่งผลหรือขาใหม่ไม่มี callback
-ครอบคลุม reset, reload, เปิดแถวระหว่างทำงาน, เปลี่ยนขาที่เริ่มไปแล้วขณะ init,
-ขาเดิมหลัง POST, pulse ค้างจากขาเก่า และปิดแล้วเปิดอีกครั้ง
-กรณีเปลี่ยนขาโดยมี 3 pulse ค้างแล้วส่ง 2 pulse เข้าขาใหม่ได้ 5 แทน 2
-ส่วนการแก้สัมประสิทธิ์ฝนที่แหล่งจริงคงเดิมต้องรักษาค่าค้างและยอดฝน
+ใช้ตัวนับ RTC แยก CNT0 และ CNT1 ช่องหนึ่งรวม pulse จากหลายขาได้
+ผลของ CNT และ LOGIC ลงแถวแรกที่เปิดในแต่ละ port
+`tests/sensor_pulse` และ `tests/sensor_binding` คุมความหมายนี้
 
 ### การแบ่งความรับผิดชอบ
 
@@ -36,7 +27,7 @@
   การขอสิทธิ์ไม่สำเร็จต้องไม่บล็อกการอ่าน sensor อื่น
   รักษา deadline เดิมของ worker และนัด retry ตามผลสำเร็จของแต่ละคำขอ
 
-### ข้อเลือกเมื่อ config ซ้ำหรือเปลี่ยน
+### กติกาเมื่อ config ซ้ำหรือเปลี่ยน
 
 | สถานการณ์ | กติกาที่ใช้และเหตุผล |
 |---|---|
@@ -51,7 +42,7 @@
 
 ### การหยุด callback และการลงผล
 
-**CONFIRMED** Arduino-ESP32 3.1.3, 3.3.6 และ 3.3.13 ใช้ callback ตารางเดียวต่อขา
+Arduino-ESP32 3.1.3 และ 3.3.13 ใช้ callback ตารางเดียวต่อขา
 `attachInterrupt` และ `detachInterrupt` ไม่มีผลสำเร็จส่งกลับ
 ใน [ESP-IDF 5.3.2](https://github.com/espressif/esp-idf/blob/v5.3.2/components/esp_driver_gpio/src/gpio.c)
 และ [5.5.2](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_driver_gpio/src/gpio.c)
@@ -74,18 +65,11 @@ ISR อ่านตารางโดยไม่ถือ spinlock ของก
 
 ## แหล่งข้อมูลอื่น
 
-- CPU temperature ต้องตรวจ status ของ trigger, กรองค่าที่ไม่ finite
-  และไม่ติดตั้ง temperature sensor ซ้ำในหนึ่ง conversion
-  ทวนอายุ handle ร่วมกับ Web และ telemetry จาก driver จริงก่อนเลือกวิธีใช้ร่วม
-- พิจารณา SAT/HDOP ที่ GNSS task เป็นเจ้าของ และแบตเตอรี่จาก maintenance
-  ด้วย snapshot สั้น ๆ แยกการอ่านอุปกรณ์ออกจากช่วงถือ lock
-  ตรวจการเปิดใช้จริงของ PMU แต่ละ profile ก่อนแก้ macro
-- LOGIC ใช้แถวแรกเหมือนเดิม ตรวจสถานะ input และสิทธิ์ใน GPIO ก่อนอ่าน
-  รักษา OneWire ที่เป็น stub ไว้จนมีข้อกำหนดเพิ่มเติม
+- อุณหภูมิของชิปอ่านผ่าน `src/board/tsens.cpp` ที่เดียว ซึ่งถือ handle และ mutex ให้ sensor, Web และ telemetry
+  ค่าที่ไม่ finite หรืออ่านไม่สำเร็จไม่ถูกใช้
+- SAT/HDOP มาจาก snapshot ของ GNSS task ผ่าน `captureFixQuality()`
+- แรงดันแบตเตอรี่มาจาก `measureBattery()` ของบอร์ด
+- LOGIC ใช้แถวแรกที่เปิด และไม่อ่านขาที่ใช้ควบคุมอุปกรณ์อื่น
+- DS1820 ยังไม่มี driver คงเลข port ไว้เพื่อให้ไฟล์ settings เดิมใช้ได้
 
-## ตรวจรับ
-
-แยกผลทดสอบ host, QEMU, release ELF และบอร์ด ตรวจทั้งจังหวะเปลี่ยนขาและจังหวะปกติ
-วัด stack, heap, RTC, จำนวนคำสั่งและ call ใน ISR การเปลี่ยน config ขณะอ่าน
-การพัก A/B และการอ่านหลัง wake เลขขาของ mock ไม่ใช่สิทธิ์ให้ใช้ขาเดียวกันบนบอร์ด
-ยังต้องวัด edge, latency และ wake บนวงจรจริงก่อนรับรองระยะเวลาสูงสุด
+ยังไม่ได้วัด edge, latency และการนับหลังตื่นบนวงจรจริง

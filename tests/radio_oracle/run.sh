@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Replays the radio scenarios against a fake HAL and compares every trace with
-# the goldens. They were recorded from 7b3aaa5, before the split of LibAPRS.cpp;
+# the goldens. They were recorded before the split of LibAPRS.cpp;
 # a later commit that changes a golden explains each line.
 # Usage: run.sh [tree] [output-dir]. Without an output dir a temp dir is used.
 set -eu

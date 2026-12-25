@@ -1,4 +1,4 @@
-# Recorded from 6add543 before extraction.
+# Recorded before the board code was split.
 # Profile, scenario, full serial mask, full ADC mask, battery gate available.
 lora-tracker factory 00000000005fc 00000000007fe 0
 lora-tracker factory_radio_off 0000000000004 0000000000206 0

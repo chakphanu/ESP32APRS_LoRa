@@ -1,12 +1,6 @@
 # ขอบเขตของ weather
 
-## ลำดับงาน
-
-แยก src/sensors/weather.cpp เดิมที่ c338ea3 โดยเทียบ output ของรายงาน
-และการเปลี่ยนสถานะในแต่ละรอบ ใช้ fixtures ที่ระบุเวลาและค่าตรวจวัดได้แน่นอน
-จากนั้นที่ `fb00571` และ `e793807` แยก advance ออกจาก project และให้รายงานทุกทาง
-อ่านจาก snapshot ของ sensor และ GNSS ชุดเดียวต่อรอบ ดู[การส่งข้อมูลข้าม task](sensor-weather-design.md)
-คงลำดับการแก้เรื่อง protocol ตาม 4.5 และการปรับ persisted config ตาม 4.8b
+ดูการส่งข้อมูลข้าม task ที่[การส่งข้อมูล Sensor และ GNSS](sensor-weather-design.md)
 
 ## ส่วนที่แยก
 
@@ -29,15 +23,15 @@ core รับ `SensorSnapshot` ที่คัดลอกแล้ว ปร�
 `getRawWx` กับ `getWxJson` เป็น facade แบบ project-only ที่ไม่มีผู้เรียกใน firmware
 คงส่วนประกอบ TNC2 และการส่ง MQTT ไว้ในชั้น APRS ตามเดิม
 
-## หลักตรวจรับ
+## กฎและการทดสอบ
 
-- เริ่มจากผลเดิมของทั้ง 26 field และลำดับที่สังเกตได้จริง ตรวจคาบ
+- ทดสอบทั้ง 26 field ตรวจคาบ
   average, ค่าความดันเมื่อมีและไม่มีอุณหภูมิ, ลมกระโชกห้ารอบ, ฝน
   1,440 ช่องและช่วง 86,400 วินาที รวมกรณีจองประวัติไม่ได้
 - คง reference ของ `collect` เดิมไว้ใน `tests/weather_core/legacy.*` เพื่อเทียบ byte
-  ของ APRS และ JSON กับเส้นทางใหม่ ความต่างที่ตั้งใจต้องจัดประเภท
+  ของ APRS และ JSON กับเส้นทางใหม่
 - แยกความแตกต่างเดิมของรายงาน APRS, JSON และ logger คงกฎ WX mask,
-  การใช้ timestamp และกฎเลือกค่าของ logger ก่อนปรับ policy ภายหลัง
+  การใช้ timestamp และกฎเลือกค่าของ logger
 - ทดสอบ Busy, Empty, ConfigChanged, render ซ้ำโดยไม่ advance, ข้อความยาวตามด้วยสั้น
   ใน `frame.text` และฝนข้าม calibration กับขอบ interval
 - ค่าที่เกินกำหนด (อายุเกินคาบอ่านบวก 30 s ตาม `sampleOverdue`) ไม่อยู่ในรายงาน MQTT และ log
@@ -48,5 +42,3 @@ core รับ `SensorSnapshot` ที่คัดลอกแล้ว ปร�
   ไฟล์ settings ที่ key `sensorUnits` ต่ำกว่ารุ่นนี้หรือไม่มี ถูกแปลงตอนโหลดโดย `config/normalize.cpp` แล้วบันทึกหนึ่งครั้ง
   หลังเริ่มระบบ รายการที่ผู้ใช้ต้องตรวจอยู่ใน [release notes](release-notes.md)
 - ตรวจ formatter โดยไม่มี Arduino และทดสอบ adapter กับ caller จริง
-  ทวน release ทั้งหกบอร์ดและนับ heap, เวลา และ stack บน 1W แยกจากผลจำลอง
-  ห้ามส่ง packet จริงในงานวัดนี้

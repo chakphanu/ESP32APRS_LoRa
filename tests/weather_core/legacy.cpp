@@ -1,6 +1,6 @@
-// Reference copy of the pre-Phase-2b collect()/accumulate() path, used only to
+// Reference copy of the earlier collect()/accumulate() path, used only to
 // pin byte identity of the snapshot path. Do not use in firmware. Every helper
-// below is a private copy of the production code at commit fb00571.
+// below is a private copy of the production code of that time.
 
 #include "legacy.h"
 

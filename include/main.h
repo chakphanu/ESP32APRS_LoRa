@@ -192,7 +192,7 @@ typedef struct dataTLM_struct
 // than RISC-V:  task size used-Xtensa used-RISC-V
 //   taskAPRS     8192/7424   4936      2812
 //     (APRS messages can request a save. The loop owns file operations.)
-//     Xtensa peak measured on T-Beam S3 1W at 2310bef with WX and tracker
+//     Xtensa peak measured on T-Beam S3 1W with WX and tracker
 //     logging on: a tracker beacon whose LittleFS log append took 72 ms.
 //     The RISC-V value is older than the message lines on the stack.
 //     Both are older than the commands of APRS messages. A save by such a command
@@ -202,9 +202,9 @@ typedef struct dataTLM_struct
 //   taskNetwork  6144/5632   4512      4424
 //   taskSensor   3584/3072   2260      1976
 //   taskAPRSPoll 4096/3840   2688      2248
-//     (Xtensa: T-Beam S3 1W at 233598b after transmits, 896 of 3584 bytes free,
+//     (Xtensa: T-Beam S3 1W after transmits, 896 of 3584 bytes free,
 //     so below the 25% goal. The lab records of that run add a little. RISC-V:
-//     75091e6, before the radio split, without a transmit; grown in proportion.
+//     before the radio split, without a transmit; grown in proportion.
 //     Static frame sums, not high-water marks: receiving AIS takes 1,824
 //     bytes on the ESP32-C3 and at most 1,696 on Xtensa. With the buffers of
 //     AisWorkspace on the stack it was 3,200. The deepest path of the linked

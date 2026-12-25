@@ -1,8 +1,6 @@
 # การส่งข้อมูล Sensor และ GNSS → Weather → APRS, MQTT และ log
 
-สถานะเป็นแบบที่ใช้งานจริง ตรวจรวมที่ `2310bef` เทียบฐาน `9c38c23`
-ข้อเสนอเดิมที่ `0acc7a6` ถูกแทนด้วยเอกสารนี้ ขอบเขตไฟล์ของ weather ดูที่
-[ขอบเขตของ weather](firmware-weather.md)
+เอกสารนี้อธิบายการทำงานจริง ขอบเขตไฟล์ของ weather ดูที่[ขอบเขตของ weather](firmware-weather.md)
 
 ## ภาพรวม
 
@@ -146,25 +144,15 @@ sample  if (binding.average && averagerate <= samplerate) || !hasAverage(row)
 average otherwise, including when binding.average is false
 ~~~
 
-กฎนี้ต่างจาก APRS และ JSON แต่เป็นงานย้ายโครงสร้าง ไม่ใช่การแก้ behavior
+กฎนี้ต่างจาก APRS และ JSON
 log ของ tracker, IGate และ Digi ใช้ `copyCurrent` กับกฎ `*_tlm_avg` เดิม
 (เลือก average เมื่อ `averagedMs > 0`) ถ้าแถวไม่ valid หรือ snapshot ไม่พร้อม ช่องนั้นว่าง
 โดยจำนวนคอลัมน์และ header คงเดิม กฎนี้ใช้กับ log ทุกไฟล์แทนค่า `0.00` เดิม ถ้า `Read` ไม่ว่างจะใช้สำเนา plan
 ล่าสุดของไฟล์นั้น (3 x 112 B ใน `.bss`)
 
-## ความต่างจาก HEAD เดิมที่ตั้งใจ
+`getRawWx` กับ `getWxJson` เป็น facade แบบ project-only ที่ไม่มีผู้เรียกใน firmware
 
-- `getCSV2Wx` และ `src/weather/csv_adapter.cpp` ถูกลบ `getRawWx` กับ `getWxJson` เหลือเป็น
-  facade แบบ project-only ที่ไม่มีผู้เรียกใน firmware ส่วน `getSensor` และ global
-  `WeatherData weather` ถูกลบ
-- รอบที่ snapshot ไม่พร้อมไม่ส่ง MQTT sample จาก `sen[]` เหมือนเดิม
-- Mode B ตื่นแล้วได้ `Empty` จะลองใหม่ใน 10 s แทนการรายงานจากแถวเก่า
-- รอบ MQTT average บังคับ `wx_timestamp` ของ object เช่นเดียวกับรายงาน APRS
-- แถว SAT/HDOP ไม่ถูก sample ก่อน GNSS เผยแพร่ครั้งแรก แทนค่า 0
-- ตัด calloc ของ TNC2 header ทำให้กรณีจองไม่ได้ได้ header เต็ม
-- settings ไม่ว่างเมื่อมี mutex จะข้ามรอบ แทนการรายงานด้วย flags เดิม
+## ข้อจำกัดที่รู้แล้ว
 
-## งานที่ยังเปิด
-
-- topic ของ MQTT sample ยังอ่าน `config.mqtt_topic` โดยไม่ถือ guard ตาม HEAD
-- stack high-water, เวลา และ heap ของรอบจริง REQUIRES HARDWARE MEASUREMENT
+- topic ของ MQTT sample ยังอ่าน `config.mqtt_topic` โดยไม่ถือ guard
+- ยังไม่ได้วัด stack high-water, เวลา และ heap ของรอบจริงบนบอร์ด

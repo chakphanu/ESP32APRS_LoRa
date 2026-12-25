@@ -1,8 +1,8 @@
 #pragma once
 
-// Reference copy of the pre-Phase-2b collect()/accumulate() path, used only to
+// Reference copy of the earlier collect()/accumulate() path, used only to
 // pin byte identity of the snapshot path (advance()/project()). Do not use in
-// firmware. Copied verbatim from src/weather (commit fb00571) with private
+// firmware. Copied verbatim from src/weather with private
 // copies of its helpers, so later production changes cannot alter it.
 
 #include <stddef.h>
