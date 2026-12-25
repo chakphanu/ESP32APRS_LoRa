@@ -126,10 +126,15 @@ int main()
     assert(said.size() == 1 && said[0].rfind("W VPN: no answer from 192.0.2.1:51820, ", 0) == 0);
     assert(said[0].find(" s after the setup") != std::string::npos);
     assert(said[0].find("private") == std::string::npos && said[0].find("public") == std::string::npos);
-    pass(59999);
+    // Each wait is twice the last one, up to an hour.
+    pass(115000);
     assert(said.size() == 1);
     pass(5000);
     assert(said.size() == 2);
+    said.clear();
+    for (int i = 0; i < 24 * 720; ++i)
+        pass(5000);
+    assert(said.size() >= 26 && said.size() <= 28);
 
     handshake = time(nullptr) - 10;
     said.clear();

@@ -27,6 +27,8 @@ bool connected = false; // The tunnel follows the present uplink.
 char peerName[sizeof(config.wg_peer_address)];
 uint16_t peerPort;
 uint32_t setUpMs, lookedMs, warnedMs;
+constexpr uint32_t firstWarnMs = 60000, longestWarnMs = 3600000;
+uint32_t warnEveryMs = firstWarnMs; // Doubles with each warning, so that others stay visible.
 bool answered = false;
 
 void setUp()
@@ -97,6 +99,7 @@ void setUp()
     snprintf(peerName, sizeof(peerName), "%s", config.wg_peer_address);
     peerPort = config.wg_port;
     setUpMs = lookedMs = warnedMs = millis();
+    warnEveryMs = firstWarnMs;
     answered = false;
 }
 
@@ -112,14 +115,16 @@ void watchServer()
     {
         answered = answers;
         warnedMs = now;
+        warnEveryMs = firstWarnMs;
         if (answers)
             log_i("VPN: the server answers");
         else
             log_w("VPN: the connection is lost");
     }
-    else if (!answers && now - warnedMs >= 60000)
+    else if (!answers && now - warnedMs >= warnEveryMs)
     {
         warnedMs = now;
+        warnEveryMs = warnEveryMs < longestWarnMs / 2 ? warnEveryMs * 2 : longestWarnMs;
         log_w("VPN: no answer from %s:%u, %lu s after the setup", peerName, unsigned(peerPort),
               static_cast<unsigned long>((now - setUpMs) / 1000));
     }
