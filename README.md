@@ -59,19 +59,89 @@ ESP32APRS_LoRa is a Internet Gateway(IGate)/Dital Repeater(DiGi)/Tracker/Weather
 * [How to config Telemetry on IGate Digi Tracker](https://github.com/nakhonthai/ESP32APRS_LoRa/wiki/How-to-config-Telemetry-on-IGate-Digi-Tracker)
 
 
-## PlatformIO Quick Start
+## Building the firmware
 
-See the [firmware architecture and module ownership guide (Thai)](doc/firmware-architecture.md) before moving code between modules.
+### What you need
 
-1. Install [Visual Studio Code](https://code.visualstudio.com/) and [Python](https://www.python.org/)
-2. Search for the `PlatformIO` plugin in the `VisualStudioCode` extension and install it.
-3. After the installation is complete, you need to restart `VisualStudioCode`
-4. After restarting `VisualStudioCode`, select `File` in the upper left corner of `VisualStudioCode` -> `Open Folder` -> select the `ESP32APRS_LoRa` directory
-5. Click on the `platformio.ini` file, and in the `platformio` column, cancel the sample line that needs to be used, please make sure that only one line is valid and change ESP type HT-CT62 Module as `default_envs = ht-ct62` or TTGO LoRa32 V1 as `default_envs = ttgo-lora32-v1`
-6. Click the (✔) symbol in the lower left corner to compile
-7. Connect the board to the computer USB
-8. Click (→) to upload firmware and reboot again
-9. After reboot display monitor and reconfig
+- PlatformIO Core 6.2.0 or newer. `pio --version` shows it, `pio upgrade` updates it.
+- Python 3.11 or newer inside the PlatformIO installation (`tomllib`). `pio system info` shows which one it uses.
+- Internet access and several GB of free disk space for the first build. It downloads the compiler, Arduino
+  and the libraries. Later builds of the same environment need no network.
+
+### 1. Choose the environment of your board
+
+| Environment | Board | Flash | Arduino | File name starts with |
+|---|---|---|---|---|
+| `lora-tracker` | APRS LoRa Tracker Rev. 1 (HT-CT62) | 4 MB | 3.1.3 | `LoRaTracker` |
+| `ht-ct62` | Heltec HT-CT62 | 4 MB | 3.1.3 | `HTCT62` |
+| `ht-ct62-buoy` | Buoy with the HT-CT62 | 4 MB | 3.1.3 | `HTCT62_BUOY` |
+| `esp32c3-mini` | ESP32-C3 with a 72x40 OLED | 4 MB | 3.1.3 | `ESP32C3mini` |
+| `ttgo-t1` | TTGO T1 | 4 MB | 3.1.3 | `ttgo-t1` |
+| `ttgo-lora32-v1` | TTGO LoRa32 V1 | 4 MB | 3.1.3 | `TTGO_LoRa32V1` |
+| `ttgo-lora32-v1_6` | LilyGO T3 V1.6 (SX1276) | 4 MB | 3.1.3 | `TTGO_LoRa32_V16` |
+| `ttgo-lora32-v21` | LilyGO T3 V1.6.1, sold as V2.1 (SX1278) | 4 MB | 3.1.3 | `TTGO_LORA32_V21` |
+| `ttgo-t-beam-v1_2` | LilyGO T-Beam V1.2 (SX1278) | 4 MB | 3.1.3 | `TTGO_TBeam_V12` |
+| `ESP32_DIY_LoRa_GPS` | ESP32 devkit, own wiring, with GNSS | 4 MB | 3.1.3 | `ESP32_DIY_LoRa_GPS` |
+| `BV5DJ-board` | Board of BV5DJ, with SD card | 4 MB | 3.1.3 | `BV5DJ-board` |
+| `esp32_c6_devkit` | ESP32-C6-DevKitC, own wiring | 8 MB | 3.3.13 | `esp32_c6_devkit` |
+| `ttgo-lora32-v1_8MB` | TTGO LoRa32 V1 with 8 MB | 8 MB | 3.3.13 | `ttgo-lora32-v1_8MB` |
+| `esp32-sh1106_8MB` | ESP32 devkit with SH1106 | 8 MB | 3.3.13 | `ESP32SH1106_8B` |
+| `t_beam_s3_supreme` | LilyGO T-Beam Supreme (SX1262) | 8 MB | 3.3.13 | `TBEAM_S3_SUPREME` |
+| `heltec_V3_GPS` | Heltec WiFi LoRa 32 V3 | 8 MB | 3.3.13 | `HELTEC_LoRa32_V3` |
+| `heltec_htit_tracker` | Heltec Wireless Tracker V1.1 | 8 MB | 3.3.13 | `HTITTracker` |
+| `t_beam_s3_bpf` | LilyGO T-Beam BPF | 16 MB | 3.3.13 | `TBEAM_S3_BPF` |
+| `t_beam_s3_1w` | LilyGO T-Beam 1W | 16 MB | 3.3.13 | `TBEAM_S3_1W` |
+| `aprs-lora-ht` | APRS LoRa HT | 16 MB | 3.3.13 | `LoRaHT` |
+| `aprs-lora-dongle` | APRS LoRa Dongle | 16 MB | 3.3.13 | `LoRaDongle` |
+| `NAWS4-ESP32S3` | NAWS4 weather station | 16 MB | 3.3.13 | `NAWS4` |
+
+For a board that is not in the table see [Building for another board](#building-for-another-board).
+
+### 2a. Build on the command line
+
+Run the commands in the folder of the project. Replace `t_beam_s3_1w` with your environment.
+
+```sh
+pio run -e t_beam_s3_1w                # build
+pio run -e t_beam_s3_1w -t upload      # build and write it to the board on USB
+pio device monitor                     # serial monitor, 115200 baud
+```
+
+With more than one board on USB add `--upload-port /dev/ttyACM0` (Windows: `COM5`) to the upload, and
+`-p` with the same port to the monitor. Without `-e`, `pio run` builds only `default_envs` of `platformio.ini`.
+
+### 2b. Or build in Visual Studio Code
+
+1. Install [Visual Studio Code](https://code.visualstudio.com/) and its extension `PlatformIO IDE`, then restart it.
+2. `File` -> `Open Folder` -> select the folder of this project.
+3. Choose your environment in the status bar at the bottom (`Switch PlatformIO Project Environment`).
+4. Click (✔) to build. Connect the board to USB and click (→) to upload.
+
+### 3. The files of a build
+
+| File | Use |
+|---|---|
+| `.pio/build/firmware/<name>_V<version>.bin` | The application, for example `TBEAM_S3_1W_V09e.bin`. For an update on the web page of a device that already runs this firmware. |
+| `.pio/build/<environment>/firmware.factory.bin` | Bootloader, partition table and application in one file, to write at address `0x0` of an empty board. Only the environments with Arduino 3.3.13 make it. |
+
+Do not use `firmware.factory.bin` of `ttgo-lora32-v1_8MB`, `esp32-sh1106_8MB` or `NAWS4-ESP32S3`: it names a smaller
+flash than its partitions need. Use `pio run -e <environment> -t upload` for them, which asks the chip for its size.
+
+The web pages are part of the application. There is no file system image to upload.
+
+### Building environments of both Arduino versions
+
+The two Arduino versions use the same package names, so PlatformIO replaces one with the other when you change
+from one group of the table to the other. That takes time and needs the network again. Do not build both
+groups at the same time in one PlatformIO folder. To keep both, give each group a folder of its own:
+
+```sh
+PLATFORMIO_CORE_DIR=~/.platformio-3.1.3  pio run -e ttgo-lora32-v1
+PLATFORMIO_CORE_DIR=~/.platformio-3.3.13 pio run -e t_beam_s3_1w
+```
+
+See the [firmware architecture and module ownership guide (Thai)](doc/firmware-architecture.md) before moving
+code between modules.
 
 ## Products and boards
 
@@ -87,10 +157,6 @@ with a message when a flag of the catalog is there.
 | `custom_sensors` | `all` (the default), `none`, names, or `all -name`. |
 | `custom_firmware_name` | The start of the file name. Without it: the name of the environment. |
 | `custom_shipping` | `no` keeps the binary out of the release folder and leaves `version.json` alone. |
-
-The build needs PlatformIO Core 6.2.0 or newer: `pio --version` shows it, `pio upgrade` updates it.
-The build tools need Python 3.11 or newer (`tomllib`). PlatformIO runs them with its own Python,
-so the PlatformIO installation has to bring one.
 
 To see why each part is in or out, and what the build gets from it:
 
