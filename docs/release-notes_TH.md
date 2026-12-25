@@ -276,7 +276,9 @@ RAM, PSRAM และ file system แสดงเป็น used/free/total แล
 
 วางเมาส์ค้างบนไฟใต้ Modes Enabled หรือ Network Status จะมี card แสดงรายละเอียด PPPoS แสดงค่า
 เดียวกับ PPPoS Status ในหน้า About ส่วน WX แสดงอากาศปัจจุบัน ถ้าคลิกหรือแตะ card จะเปิดค้างจนกว่าจะคลิก
-อีกครั้งหรือกด Escape ค่าที่ต้อง login จะแสดงทันทีถ้า tab นี้ของเบราว์เซอร์ login แล้ว ไม่เช่นนั้นต้องกด "Show" ก่อน
+อีกครั้งหรือกด Escape card ของ VPN, PPPoS และ MQTT ต้อง login: จะแสดงค่าทันทีถ้า tab นี้ของเบราว์เซอร์ login แล้ว ไม่เช่นนั้นต้องกด
+"Show" ก่อน ส่วน callsign ไม่ใช่ความลับ `/api/v1/dashboard` จึงให้ทุกคนอ่านได้แล้ว ชื่อ `igate_call`, `digi_call`, `tracker_call`
+และ `wx_call` พร้อมชื่อ object และค่าตั้งที่ card เหล่านี้ใช้
 
 ### หน้าเว็บใหม่
 

@@ -23,6 +23,13 @@ namespace {
 
 constexpr unsigned radios = feature::radios;
 
+// Of each part that sends. All of it goes on the air.
+struct Station
+{
+    char call[sizeof(Configuration::igate_mycall) + 5]; // with "-" and the SSID
+    char object[sizeof(Configuration::wx_object) + 1];
+};
+
 // The settings of this answer, copied so that no lock is held afterwards. It is
 // public: no name of a WiFi network, no user and no password belongs here.
 struct Setup
@@ -32,6 +39,9 @@ struct Setup
     bool igate;
     char server[sizeof(config.igate_host) + 1];
     uint16_t port;
+    Station igateStation, digi, tracker, weather;
+    uint16_t digiDelay, trackerInterval;
+    bool trackerSmart;
     bool bluetooth;
     uint8_t bluetoothMode;
     char bluetoothName[sizeof(config.bt_name) + 1];
@@ -42,6 +52,43 @@ template <size_t N, size_t M> void copyText(char (&to)[N], const char (&from)[M]
     static_assert(N == M + 1);
     std::memcpy(to, from, M);
     to[M] = '\0';
+}
+
+// An SSID of 0 is not written, as in a packet.
+template <size_t N> void copyCall(Station &out, const char (&call)[N], uint8_t ssid)
+{
+    static_assert(N + 5 == sizeof(out.call));
+    const int length = strnlen(call, N);
+    if (ssid && length)
+        snprintf(out.call, sizeof(out.call), "%.*s-%u", length, call, unsigned(ssid));
+    else
+        snprintf(out.call, sizeof(out.call), "%.*s", length, call);
+}
+
+void copyStations(Setup &out)
+{
+    copyCall(out.igateStation, config.igate_mycall, config.igate_ssid);
+    copyCall(out.digi, config.digi_mycall, config.digi_ssid);
+    copyCall(out.tracker, config.trk_mycall, config.trk_ssid);
+    copyCall(out.weather, config.wx_mycall, config.wx_ssid);
+    copyText(out.tracker.object, config.trk_item);
+    copyText(out.weather.object, config.wx_object);
+    out.digiDelay = config.digi_delay;
+    out.trackerSmart = config.trk_smartbeacon;
+    out.trackerInterval = config.trk_interval;
+}
+
+void describeStations(JsonObject &json, const Setup &setup)
+{
+    json.text("igate_call", setup.igateStation.call);
+    json.text("digi_call", setup.digi.call);
+    json.number("digi_delay", setup.digiDelay);
+    json.text("tracker_call", setup.tracker.call);
+    json.text("tracker_object", setup.tracker.object);
+    json.flag("tracker_smart", setup.trackerSmart);
+    json.number("tracker_interval", setup.trackerInterval);
+    json.text("wx_call", setup.weather.call);
+    json.text("wx_object", setup.weather.object);
 }
 
 void copyBluetooth(Setup &out)
@@ -93,6 +140,7 @@ bool copySetup(Setup &out)
     out.igate = config.igate_en;
     copyText(out.server, config.igate_host);
     out.port = config.aprs_port;
+    copyStations(out);
     copyBluetooth(out);
     return true;
 }
@@ -162,6 +210,7 @@ bool describeDevice(JsonObject &json)
         json.text("server", setup.server);
         json.number("port", setup.port);
     }
+    describeStations(json, setup);
     json.number("wifi", wifiModeEffective());
     describeBluetooth(json, setup);
     json.beginList("radios");

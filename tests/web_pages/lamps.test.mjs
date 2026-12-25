@@ -5,10 +5,8 @@ import { document, settle } from "./dom.mjs";
 const fields = (values) => ({ tag: "1", fields: Object.entries(values).map(([key, value]) => ({ key, value })) });
 const answers = {
   "device/about": { modem_maker: "SIMCOM", modem: "<b>A7670", imei: "1", imsi: "", operator: "TH", modem_rssi: -71, modem_ip: "192.0.2.9", modem_gateway: "192.0.2.1" },
-  "settings/igate": fields({ callsign: "N0CALL", ssid: 1 }), "settings/digi": fields({ callsign: "N0CALL", ssid: 0, repeat_delay: 300 }),
   "settings/vpn": fields({ enable: true, server: "vpn.example", port: 51820, vpn_address: "192.0.2.5", gateway: "192.0.2.1", private_key: "secret" }),
   "settings/mqtt": fields({ enable: false, server: "", port: 1883, password: "secret" }), "settings/mqtt_topics": fields({ topic: "/x" }),
-  "settings/tracker": fields({ callsign: "N0CALL", ssid: 9, object: "" }), "settings/tracker_position": fields({ smart: true, interval: 60 }),
   weather: { enabled: true, temperature: 25.126, humidity: null, old: ["humidity"] },
 };
 let asked = [], refuse = false;
@@ -25,10 +23,15 @@ page.append(holder, other);
 document.body.replaceChildren(page);
 const cards = lampCards(page);
 cards.add(holder, keys.map((key) => lamp[key]), keys);
+// Before the first answers.
+lamp.digi.click();
+assert.match(page.textContent, /Station Callsign-Repeated-Repeat Delay-$/);
+lamp.digi.click();
 const state = { igate: true, aprs_is: false, aprs_is_state: "no_server", vpn: false, vpn_waits: true, ppp: true };
 cards.update("state", state);
 cards.update("statistics", { rf2inet: 4, inet2rf: 5, digi: 6 });
-cards.update("dashboard", { server: "aprs.example", port: 14580 });
+cards.update("dashboard", { server: "aprs.example", port: 14580, igate_call: "N0CALL-1", digi_call: "N0CALL", digi_delay: 300,
+  tracker_call: "N0CALL-9", tracker_object: "", tracker_smart: true, tracker_interval: 60, wx_call: "N0CALL-13", wx_object: "WX" });
 
 const fire = (node, name, more) => node.dispatchEvent(Object.assign(new Event(name), more));
 const mouse = (node, name) => fire(node, name, { pointerType: "mouse" });
@@ -37,6 +40,15 @@ const click = async (node) => { node.click(); await settle(); };
 const boxes = () => [...page.all()].filter((n) => n.className === "info card");
 const words = () => boxes().map((n) => n.textContent).join("|");
 const ask = () => [...boxes()[0].all()].find((n) => n.tagName === "BUTTON");
+
+// What goes on the air is shown to everybody, without a button.
+for (const key of ["igate", "digi", "wx", "tracker", "aprs_is"]) {
+  await click(lamp[key]);
+  assert.ok(ask() === undefined && (key === "aprs_is" || words().includes("Station CallsignN0CALL")), key);
+  await click(lamp[key]);
+}
+assert.deepEqual(asked, ["weather"]);
+asked = [];
 
 // The mouse has to rest on the lamp. A finger opens nothing by touching it.
 mouse(lamp.ppp, "pointerenter");
@@ -79,7 +91,7 @@ const shows = async (key, wanted) => {
 };
 await shows("igate", "[IGATE] Internet Gateway ModeEnabledStation CallsignN0CALL-1RF2INET4INET2RF5");
 await shows("digi", "[DIGI] Digital Repeater ModeDisabledStation CallsignN0CALLRepeated6Repeat Delay300 ms");
-await shows("wx", "[WX] Weather StationDisabledTemperature25.13 \u00b0CHumidity--");
+await shows("wx", "[WX] Weather StationDisabledStation CallsignN0CALL-13Item/Obj NameWXTemperature25.13 \u00b0CHumidity--");
 await shows("tracker", "[TRACKER] Tracker Position ModeDisabledStation CallsignN0CALL-9Item/Obj Name-Smart BeaconEnabledInterval60 s");
 await shows("vpn", "VPNNot connected, trying againEnableEnabledServer Hostvpn.exampleServer Port51820Local Address192.0.2.5Gateway192.0.2.1");
 await shows("mqtt", "MQTTNot connectedEnableDisabledServer Host-Server Port1883Topic/x");

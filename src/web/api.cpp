@@ -284,7 +284,7 @@ constexpr Route routes[] = {
     {"/api/v1/weather", 1536, describeWeather},
     {"/api/v1/sensors", 3584, describeSensors},
     {"/api/v1/sensor_types", 3072, describeSensorTypes},
-    {"/api/v1/dashboard", 1280, [](JsonObject &json, const Shown &) { return describeDevice(json); }},
+    {"/api/v1/dashboard", 2048, [](JsonObject &json, const Shown &) { return describeDevice(json); }},
     {"/api/v1/statistics", 384, [](JsonObject &json, const Shown &) { return describeStatistics(json); }},
 };
 

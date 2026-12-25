@@ -763,7 +763,8 @@ The old MESSAGE switch under AT-COMMAND CHANNEL ran commands of anybody who knew
 
 The page shows values and changes nothing. Everybody may read it without login, but the name
 of the network under WiFi, which is a secret, only after login. The same is true for the cards of the
-lights: call signs, addresses and the numbers of the modem need the login, and "Show" asks for it.
+lights of VPN, PPPoS and MQTT, with addresses and the numbers of the modem: "Show" asks for the login.
+Call signs and the rest of what goes on the air are shown to everybody.
 
 
 ### Top row

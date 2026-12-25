@@ -62,10 +62,25 @@ void testDashboard(std::string (*get)(const std::string &path))
     config.rf.rx_boost = true;
     config.timeZone = 5.5F;
     config.aprs_port = 14580;
+    std::memset(config.igate_mycall, 'C', sizeof(config.igate_mycall)); // without an end
+    config.igate_ssid = 15;
+    std::strcpy(config.digi_mycall, "N0CALL"); // no "-0"
+    config.digi_ssid = 0;
+    config.digi_delay = 300;
+    config.trk_mycall[0] = '\0'; // no "-9" alone
+    config.trk_ssid = 9;
+    std::strcpy(config.trk_item, "CAR");
+    config.trk_smartbeacon = true;
+    config.trk_interval = 60;
+    std::strcpy(config.wx_mycall, "N0CALL");
+    config.wx_ssid = 13;
+    config.wx_object[0] = '\0';
     std::memset(config.igate_host, 'h', sizeof(config.igate_host)); // without an end
     std::string text = get("/api/v1/dashboard");
     assert(has(text, "{\"uptime\":3,\"ram\":100500,\"ram_size\":300000,\"psram\":7000000,\"psram_size\":8000000,\"files\":65536,\"files_size\":131072,"
-                     "\"cpu\":240,\"cpu_temperature\":null," FAN "\"time_zone\":5.5,\"wifi\":3,\"bluetooth\":false,"));
+                     "\"cpu\":240,\"cpu_temperature\":null," FAN "\"time_zone\":5.5,"
+                     "\"igate_call\":\"CCCCCCCCCC-15\",\"digi_call\":\"N0CALL\",\"digi_delay\":300,\"tracker_call\":\"\",\"tracker_object\":\"CAR\",\"tracker_smart\":true,"
+                     "\"tracker_interval\":60,\"wx_call\":\"N0CALL-13\",\"wx_object\":\"\",\"wifi\":3,\"bluetooth\":false,"));
     // Longer than millis() can count.
     startedUs = int64_t(50) * 86400 * 1000000;
     assert(has(get("/api/v1/dashboard"), "{\"uptime\":4320000,"));
@@ -119,6 +134,10 @@ void testDashboard(std::string (*get)(const std::string &path))
     assert(has(get("/api/v1/statistics"), "\"error\":4294967295,") && has(get("/api/v1/statistics"), "\"heard\":"));
     std::memset(config.igate_host, 1, sizeof(config.igate_host));
     std::memset(config.bt_name, 1, sizeof(config.bt_name));
+    for (char *const text : {config.igate_mycall, config.digi_mycall, config.trk_mycall, config.wx_mycall, config.trk_item, config.wx_object})
+        std::memset(text, 1, 10);
+    config.igate_ssid = config.digi_ssid = config.trk_ssid = config.wx_ssid = 255;
+    config.digi_delay = config.trk_interval = 65535;
     config.igate_en = true;
     config.rf.freq = config.rf.bw = config.rf.br = config.timeZone = -1.17549435e-38F;
     config.rf.power = config.rf.pa = config.rf.lna_ext = -128;
@@ -129,5 +148,7 @@ void testDashboard(std::string (*get)(const std::string &path))
     config.igate_en = false;
     std::memset(config.igate_host, 0, sizeof(config.igate_host));
     std::memset(config.bt_name, 0, sizeof(config.bt_name));
+    for (char *const text : {config.igate_mycall, config.digi_mycall, config.trk_mycall, config.wx_mycall, config.trk_item, config.wx_object})
+        std::memset(text, 0, 10);
     config.rf = before;
 }

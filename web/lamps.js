@@ -18,19 +18,22 @@ const mode = (key) => (now) => [now[key], now[key] ? text.enabled : text.disable
 const link = (key) => (now) => [now[key], now[key] ? text.connected : now[key + "_waits"] ? text.disconnected : text.notConnected];
 
 const flag = (on) => (on ? text.enabled : text.disabled);
-const call = (own) => [labels.callsign, own.callsign && own.callsign + (own.ssid ? "-" + own.ssid : "")];
+const unit = (value, name) => value == null ? null : value + name;
 const server = (own) => [[labels.enable, flag(own.enable)], [labels.server, own.server], [labels.port, own.port]];
 
 // By the key of the lamp. rows() gets the last answers of the polls, and "own" from the paths
-// once they were read. They need a login if the card is not "open".
+// once they were read. They need a login if the card is not "open". What goes on the air is in
+// the polls: it is no secret.
 const cards = {
-  igate: { title: text.igateTitle, state: mode("igate"), paths: ["settings/igate"],
-    rows: ({ statistics }, own) => [own && call(own), [labels.rf_to_inet, statistics.rf2inet], [labels.inet_to_rf, statistics.inet2rf]] },
-  digi: { title: text.digiTitle, state: mode("digi"), paths: ["settings/digi"],
-    rows: ({ statistics }, own) => [own && call(own), [text.repeated, statistics.digi], own && [labels.repeat_delay, own.repeat_delay + " ms"]] },
-  wx: { title: text.wxTitle, state: mode("wx"), paths: ["weather"], open: true, rows: (now, own) => (own ? weatherRows(own) : []) },
-  tracker: { title: text.trackerTitle, state: mode("tracker"), paths: ["settings/tracker", "settings/tracker_position"],
-    rows: (now, own) => (own ? [call(own), [labels.object, own.object], [labels.smart, flag(own.smart)], [labels.interval, own.interval + " s"]] : []) },
+  igate: { title: text.igateTitle, state: mode("igate"),
+    rows: ({ statistics, dashboard }) => [[labels.callsign, dashboard.igate_call], [labels.rf_to_inet, statistics.rf2inet], [labels.inet_to_rf, statistics.inet2rf]] },
+  digi: { title: text.digiTitle, state: mode("digi"),
+    rows: ({ statistics, dashboard }) => [[labels.callsign, dashboard.digi_call], [text.repeated, statistics.digi], [labels.repeat_delay, unit(dashboard.digi_delay, " ms")]] },
+  wx: { title: text.wxTitle, state: mode("wx"), paths: ["weather"], open: true,
+    rows: ({ dashboard }, own) => [[labels.callsign, dashboard.wx_call], [labels.object, dashboard.wx_object], ...(own ? weatherRows(own) : [])] },
+  tracker: { title: text.trackerTitle, state: mode("tracker"),
+    rows: ({ dashboard }) => [[labels.callsign, dashboard.tracker_call], [labels.object, dashboard.tracker_object], [labels.smart, flag(dashboard.tracker_smart)],
+      [labels.interval, unit(dashboard.tracker_interval, " s")]] },
   aprs_is: { title: "APRS-IS SERVER", state: uplinkState,
     rows: ({ dashboard, statistics }) => [["HOST", dashboard.server], ["PORT", dashboard.port], [labels.rf_to_inet, statistics.rf2inet], [labels.inet_to_rf, statistics.inet2rf]] },
   vpn: { title: "VPN", state: link("vpn"), paths: ["settings/vpn"],
@@ -66,7 +69,7 @@ export function lampCards(page) {
 
   function draw() {
     const { key, state, list } = shown, [on, words, reason] = cards[key].state(now.state);
-    const rows = cards[key].rows(now, got[key]?.own).filter(Boolean), content = JSON.stringify([on, words, reason, rows]);
+    const rows = cards[key].rows(now, got[key]?.own), content = JSON.stringify([on, words, reason, rows]);
     if (content === shown.content) return; // The user may have marked some of it.
     shown.content = content;
     state.replaceChildren(pill(h("span"), on, words), reason || "");
