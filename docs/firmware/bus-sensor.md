@@ -7,7 +7,8 @@ This document states the design and its reasons.
 ## Why the work starts with I2C
 
 1. `setup()` calls `initEarlyHardware()` before it reads the config. Some boards use `setupPower()`
-   to open Wire or Wire1 for the PMU. Only then are `initPrimaryI2c()` and `initSecondaryI2c()` called.
+   to open Wire or Wire1 for the PMU. NAWS4 does this in `initPowerAfterSettings()`, after the config,
+   because a radio can have the reset pin of its PMU. Only then are `initPrimaryI2c()` and `initSecondaryI2c()` called.
    Later the display, RTC and sensors all have a chance to access the same bus.
 2. When the master has already started, `TwoWire::begin()` in [Arduino-ESP32 3.1.3](https://github.com/espressif/arduino-esp32/blob/3.1.3/libraries/Wire/src/Wire.cpp#L272-L311)
    and [3.3.6](https://github.com/espressif/arduino-esp32/blob/3.3.6/libraries/Wire/src/Wire.cpp#L276-L315)

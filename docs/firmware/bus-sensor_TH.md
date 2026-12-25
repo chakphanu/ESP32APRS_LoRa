@@ -7,7 +7,8 @@
 ## เหตุผลที่เริ่มจาก I2C
 
 1. `setup()` เรียก `initEarlyHardware()` ก่อนอ่าน config บางบอร์ดใช้ `setupPower()`
-   เปิด Wire หรือ Wire1 ให้ PMU จากนั้นจึงเรียก `initPrimaryI2c()` และ `initSecondaryI2c()`
+   เปิด Wire หรือ Wire1 ให้ PMU ส่วน NAWS4 ทำใน `initPowerAfterSettings()` หลังอ่าน config
+   เพราะวิทยุอาจใช้ขารีเซ็ตของ PMU จากนั้นจึงเรียก `initPrimaryI2c()` และ `initSecondaryI2c()`
    ต่อมาทั้ง display, RTC และ sensor มีโอกาสเข้าถึงบัสเดียวกัน
 2. เมื่อ master เริ่มแล้ว `TwoWire::begin()` ใน [Arduino-ESP32 3.1.3](https://github.com/espressif/arduino-esp32/blob/3.1.3/libraries/Wire/src/Wire.cpp#L272-L311)
    และ [3.3.6](https://github.com/espressif/arduino-esp32/blob/3.3.6/libraries/Wire/src/Wire.cpp#L276-L315)

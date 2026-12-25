@@ -6,6 +6,13 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### NAWS4 with a radio on GPIO 3
+
+- GPIO 3 is the reset pin of the PMU. Some boards have DIO1 of an SX1262 there. If the PMU did not
+  answer at the start, the firmware drove this pin against the radio. Now it reads the settings first,
+  and leaves the pin alone if one of the two radios has it.
+- Other NAWS4 boards still switch the PMU off and on in that case.
+
 ### Bluetooth: wrong PINs are limited, and a new PIN and the power hold at once
 
 - After 5 wrong PINs no new phone can pair until the PIN is changed. The wrong ones are counted from

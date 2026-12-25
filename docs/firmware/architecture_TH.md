@@ -190,8 +190,8 @@ header ภายในโมดูลอยู่ข้างไฟล์ที�
 | ต้องมาก่อน | ผู้ใช้ | เหตุผล |
 | --- | --- | --- |
 | `initializeI2cOwners` | `initEarlyHardware`, `initPrimaryI2c` | บัสต้องมีเจ้าของก่อนมีใครขออนุมัติ |
-| `initEarlyHardware` | `initPrimaryI2c`, `PowerOn` | ตั้ง PMU และอนุมัติบัสของ PMU ก่อนเปิดไฟอุปกรณ์ |
-| `loadBootConfiguration` | `initPrimaryI2c`, `PowerOn`, `startStorage`, `initSecondaryI2c`, `initBootDisplay`, `publishSerialSettings`, `initModbus`, `startEncoder`, `startBootTasks` | ค่าตั้งต้องพร้อมก่อนผู้ใช้ค่า |
+| `initEarlyHardware`, `initPowerAfterSettings` | `initPrimaryI2c`, `PowerOn` | ตั้ง PMU และอนุมัติบัสของ PMU ก่อนเปิดไฟอุปกรณ์ |
+| `loadBootConfiguration` | `initPowerAfterSettings`, `initPrimaryI2c`, `PowerOn`, `startStorage`, `initSecondaryI2c`, `initBootDisplay`, `publishSerialSettings`, `initModbus`, `startEncoder`, `startBootTasks` | ค่าตั้งต้องพร้อมก่อนผู้ใช้ค่า |
 | `initPrimaryI2c` | `restoreClock`, `initBootDisplay`, `initializeAdc`, `startBootTasks` | อนุมัติบัสก่อนใช้อุปกรณ์บนบัส และจดขาที่ ADC ต้องเว้นก่อน |
 | `PowerOn` | `startStorage`, `restoreClock`, `initBootDisplay`, `initModbus`, `sendGnssBootCommand`, `startBootTasks` | ไฟมาก่อนการ์ด นาฬิกา จอ sensor GNSS และวิทยุ |
 | `initSecondaryI2c` | `startBootTasks` | อนุมัติบัสที่สองก่อน sensor |

@@ -686,6 +686,16 @@ void configuredControls()
     config.rf.en = false;
     assert(fw::board::configuredControlPins() == (power | sd));
 
+    // The chip stays wired when its radio is off.
+    for (int pin : {25, 26, 27, 28, 30, 31, 32, 33, 34, 35})
+        assert(fw::board::radioUsesPin(pin));
+#ifdef RF2
+    for (int pin : {20, 22, 23, 24, 29, 37, 44})
+        assert(fw::board::radioUsesPin(pin));
+#endif
+    for (int pin : {-1, 3, 36})
+        assert(!fw::board::radioUsesPin(pin));
+
     config.rf.en = true;
     config.pwr_gpio = 65;
     config.rf.tx_gpio = -1;
@@ -1230,6 +1240,11 @@ int main(int argc, char **argv)
 #endif
     }
     initEarlyHardware();
+#ifdef NAWS4
+    // Its reset pin can belong to a radio, which only the settings tell.
+    assert(!buses[pmuBus].running);
+#endif
+    initPowerAfterSettings();
     if (std::strcmp(scenario, "normal") == 0) normal();
     else if (std::strcmp(scenario, "disabled") == 0) disabled();
     else if (std::strcmp(scenario, "conflict") == 0) conflict();

@@ -151,6 +151,21 @@ uint64_t fw::board::configuredControlPins()
     return mask;
 }
 
+bool fw::board::radioUsesPin(int pin)
+{
+    bool used = false;
+    const auto look = [&](int other) { used = used || (pin >= 0 && pin == other); };
+    visitSpiPins(look);
+    visitRadioControls(config.rf, look);
+    look(config.rf.dio2_gpio);
+    if (const RadioConfig *const second = secondRadio(config))
+    {
+        visitRadioControls(*second, look);
+        look(second->dio2_gpio);
+    }
+    return used;
+}
+
 void fw::board::captureBootAdcExclusions()
 {
     bootAdcExclusions |= pinBit(config.pwr_gpio) | bootDisplayPins();

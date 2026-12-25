@@ -1,6 +1,7 @@
 // The AXP152: its object, its state, its setup at the start and the rails that it switches.
 #include <Arduino.h>
 #include "main.h"
+#include "board/bus_pins.h"
 #include "board/pmu.h"
 #include "board/pmu_bus.h"
 #include "board/pmu_switched.h"
@@ -103,7 +104,9 @@ bool setupPower()
         return failNaws4Setup(PmuAvailability::UnavailableAtBoot, "probe lease");
 
     pmuAvailability = PmuAvailability::Incomplete;
-    if (error != 0)
+    if (error != 0 && fw::board::radioUsesPin(fw::board::profile.pmuReset))
+        log_e("AXP152 does not answer; no power cycle, a radio is on its reset pin");
+    else if (error != 0)
     {
         pinMode(fw::board::profile.pmuReset, OUTPUT);
         log_d("AXP152 Power OFF");

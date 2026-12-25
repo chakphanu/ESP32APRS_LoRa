@@ -51,6 +51,7 @@ void setup()
     countLostInSleep();
     initEarlyHardware();
     loadBootConfiguration();
+    initPowerAfterSettings();
 
     // A hardware reset from the EN pin is reported as a power-on reset. Force
     // the soft-AP on for this boot only so the device stays reachable, while

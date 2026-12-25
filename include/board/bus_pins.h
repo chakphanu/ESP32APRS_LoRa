@@ -8,6 +8,9 @@ namespace fw::board {
 // Call at setup or while holding a settings Read guard.
 uint64_t configuredControlPins();
 
+// By the settings, also of a radio that is switched off: its chip stays wired.
+bool radioUsesPin(int pin);
+
 // Setup only, at the start of initPrimaryI2c(). Preserve exclusions for
 // power, the boot display and SD SPI across a later factory reset.
 void captureBootAdcExclusions();

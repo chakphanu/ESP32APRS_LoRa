@@ -36,6 +36,7 @@ void APRS_resume() {}
 #ifdef NAWS4
 #include "mock_bus.h"
 #include "bus/i2c.h"
+#include "board/bus_pins.h"
 
 static void recordRail(unsigned rail, bool on)
 {
@@ -97,6 +98,13 @@ static void checkControl(bool on, const PowerControl &control)
 }
 
 #ifdef NAWS4
+static bool radioHasReset = false;
+bool fw::board::radioUsesPin(int pin)
+{
+    assert(pin == 3);
+    return radioHasReset;
+}
+
 static unsigned long loseAtDelay = 0;
 static bool persistentLoss = false;
 
@@ -411,6 +419,17 @@ int main(int argc, char **argv)
     for (unsigned i = 1; i <= 4; ++i)
         assert(trace[i].operation == Operation::Write && trace[i].pin == 3 &&
                trace[i].value == (i % 2 ? LOW : HIGH));
+
+    // The same silent PMU, but a radio drives that pin: nothing touches it.
+    radioHasReset = true;
+    test::delays.clear();
+    trace.clear();
+    assert(setupPower());
+    test::checkClean();
+    assert((test::delays == std::vector<unsigned long>{10, 1000, 200}));
+    for (const Entry &entry : trace)
+        assert(entry.operation == Operation::RailEnable);
+    radioHasReset = false;
     test::probeNack = false;
 
     // Boards without an initialized PMU retain the GPIO-only boot/restore.

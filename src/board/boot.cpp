@@ -16,6 +16,8 @@ void forEachPin(fw::board::PinMask pins, Action action)
             action(pin);
 }
 
+constexpr bool powerNeedsSettings = fw::board::profile.pmuReset >= 0;
+
 } // namespace
 
 void initEarlyHardware()
@@ -29,7 +31,8 @@ void initEarlyHardware()
 
     if constexpr (board.cpuMhz > 0)
         setCpuFrequencyMhz(board.cpuMhz);
-    setupPower();
+    if constexpr (!powerNeedsSettings)
+        setupPower();
 
     forEachPin(board.inputs, [](int pin) { pinMode(pin, INPUT); });
     if (!fw::board::prepareAnalogPins())
@@ -38,6 +41,12 @@ void initEarlyHardware()
         pinMode(pin, OUTPUT);
         digitalWrite(pin, LOW);
     });
+}
+
+void initPowerAfterSettings()
+{
+    if constexpr (powerNeedsSettings)
+        setupPower();
 }
 
 void initBoardPins()

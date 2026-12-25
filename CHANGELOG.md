@@ -157,7 +157,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 - **Sensors:** 0 V of an ADS1115, temperatures below zero of the M701 and M702, the power of an INA219, the Modbus
   function of the PZEM-004T v3, and a failed chip that gave a reading.
 - **Power:** the T-Beam V1.2 switches the right parts off, Mode C keeps the telemetry counts, a buoy no longer switches
-  off with a full battery, and a restart waits for the frame on air.
+  off with a full battery, and a restart waits for the frame on air. NAWS4 no longer drives the reset pin of its PMU
+  when a radio is connected to it.
 - **USB, UART and Bluetooth:** lines lost on the USB port of the chip, AT replies in pieces, KISS frames written back to
   their TNC, and long lines cut over BLE.
 - **WiFi and VPN:** the access point starts with its own name and password, the transmit power holds, and the station is

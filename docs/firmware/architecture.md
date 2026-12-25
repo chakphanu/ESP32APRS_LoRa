@@ -197,8 +197,8 @@ as before.
 | Must come first | Users | Reason |
 | --- | --- | --- |
 | `initializeI2cOwners` | `initEarlyHardware`, `initPrimaryI2c` | A bus must have an owner before anyone asks for approval |
-| `initEarlyHardware` | `initPrimaryI2c`, `PowerOn` | Set up the PMU and approve the PMU bus before the devices are powered |
-| `loadBootConfiguration` | `initPrimaryI2c`, `PowerOn`, `startStorage`, `initSecondaryI2c`, `initBootDisplay`, `publishSerialSettings`, `initModbus`, `startEncoder`, `startBootTasks` | The settings must be ready before the users of the values |
+| `initEarlyHardware`, `initPowerAfterSettings` | `initPrimaryI2c`, `PowerOn` | Set up the PMU and approve the PMU bus before the devices are powered |
+| `loadBootConfiguration` | `initPowerAfterSettings`, `initPrimaryI2c`, `PowerOn`, `startStorage`, `initSecondaryI2c`, `initBootDisplay`, `publishSerialSettings`, `initModbus`, `startEncoder`, `startBootTasks` | The settings must be ready before the users of the values |
 | `initPrimaryI2c` | `restoreClock`, `initBootDisplay`, `initializeAdc`, `startBootTasks` | Approve the bus before the devices on it are used, and record the pins that the ADC must leave alone first |
 | `PowerOn` | `startStorage`, `restoreClock`, `initBootDisplay`, `initModbus`, `sendGnssBootCommand`, `startBootTasks` | Power comes before the card, clock, screen, sensors, GNSS and radio |
 | `initSecondaryI2c` | `startBootTasks` | Approve the second bus before the sensors |
