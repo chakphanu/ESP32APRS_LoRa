@@ -18,7 +18,7 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
                     "$cxx" -std="$std" -Os -pthread -funsigned-char -Wall -Wextra -Werror $traits \
                         -DARDUINO_USB_MODE="$mode" -DARDUINO_USB_CDC_ON_BOOT="$cdc" \
                         -Imock -I../../include -I../../src/bus test.cpp ../../src/bus/uart.cpp ../../src/bus/uart_policy.cpp -o "$tmp/test"
-                    for scenario in rx terminal conflict demand failure ppp ppp_failed external_no_driver external_unclaimed modbus prebound implicit bad overlap third \
+                    for scenario in rx terminal conflict demand failure ppp ppp_failed external_no_driver external_unclaimed modbus prebound prebound_modbus prebound_modbus_third implicit bad overlap third \
                         partial observation inactive inactive_idle yaesu diagnostics debug foreign transfer_blocked autodetect \
                         board_guard alias_timeout conflict_admission inactive_at inactive_modbus future_gnss_peer \
                         prospective_de dedicated_boot dedicated_late dedicated_partial_rx dedicated_partial_tx \

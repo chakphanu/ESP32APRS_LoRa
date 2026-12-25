@@ -334,15 +334,25 @@ void prebound() {
     s.uart[1] = {9600, SOC_RX0, SOC_TX0, true};
     s.gnssChannel = 2;
     initializeUarts(s, 0);
-#ifdef APRS_LORA_HT
     assert(Serial1.begins == 1 && serialPort(s, SerialRole::Gnss, UartDirection::Rx));
     assert(driver[0].rx == -1 && driver[0].tx == -1 && !driver[0].installed);
     assert(pins[SOC_RX0].owner == 1 && pins[SOC_TX0].owner == 1);
     s.gnssChannel = 1;
     assert(!prepareGnssUart(s));
-#else
-    assert(Serial1.begins == 0);
-#endif
+}
+
+// The settings of a station with its Modbus line on the pads of UART0.
+void preboundModbus(int channel) {
+    auto s = defaults();
+    debugPort = 0;
+    attach(SOC_RX0, ESP32_BUS_TYPE_UART_RX, 0);
+    attach(SOC_TX0, ESP32_BUS_TYPE_UART_TX, 0);
+    s.uart[channel - 1] = {4800, SOC_RX0, SOC_TX0, true};
+    s.modbusChannel = channel;
+    initializeUarts(s, 0);
+    assert(pins[SOC_RX0].owner == channel - 1 && pins[SOC_TX0].owner == channel - 1);
+    const ModbusLease lease(s, -1);
+    assert(lease && lease.stream());
 }
 
 void implicitPin() {
@@ -1170,6 +1180,12 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "external_unclaimed")) externalUnclaimed();
     else if (!strcmp(name, "modbus")) modbus();
     else if (!strcmp(name, "prebound")) prebound();
+    else if (!strcmp(name, "prebound_modbus")) preboundModbus(2);
+#if SOC_UART_HP_NUM > 2
+    else if (!strcmp(name, "prebound_modbus_third")) preboundModbus(3);
+#else
+    else if (!strcmp(name, "prebound_modbus_third")) return 0;
+#endif
     else if (!strcmp(name, "implicit")) implicitPin();
     else if (!strcmp(name, "bad")) badProfiles();
     else if (!strcmp(name, "overlap")) overlap();

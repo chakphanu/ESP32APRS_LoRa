@@ -36,9 +36,9 @@ uint64_t fixedPins = 0;
 uint64_t excludedPins = 0; // Guarded by ownerMux.
 // Immutable once setup publishes the UART reservations.
 bool atTaskAtBoot = false;
-bool uart0TransferAllowed = false;
-// The GNSS of a handheld is on the pins that the core has given to UART0.
-constexpr bool uart1OnUart0Pins = fw::board::profile.uart1.rx == SOC_RX0 && fw::board::profile.uart1.tx == SOC_TX0;
+// The core gives its default pins to UART0 before setup, even if the settings leave UART0
+// off and have another controller on them. This is that controller, or -1.
+int uart0Heir = -1;
 bool modbusBusy = false;
 int8_t modbusDe = -1;
 
@@ -266,11 +266,10 @@ bool stoppedAndAdmitted(int controller, const UartReservation &r, bool boot)
         !ownedPin(oldTx, ESP32_BUS_TYPE_UART_TX, controller))
         return false;
     bool transfer = false;
-    // The HT uses the core's prebound UART0 pads on UART1. Peripheral
-    // Manager detaches UART0's signals when pinMode claims the pair. Setup
+    // Peripheral Manager detaches UART0's signals when pinMode claims the pair. Setup
     // approves the exact reservation; only a boot-reserved GNSS profile can
     // use that approval for a later explicit start. Recheck the actual pads.
-    if (uart1OnUart0Pins && uart0TransferAllowed && controller == 1 &&
+    if (controller == uart0Heir &&
         (boot || r.use == UartUse::Gnss) &&
         p.rx == SOC_RX0 && p.tx == SOC_TX0 && preboundUart0Pair())
         transfer = true;
@@ -616,23 +615,24 @@ void initializeUarts(const settings::SerialSettings &s, uint64_t reservedPins, E
             if (candidate[i] && !conflict[i])
                 owners[i].policy.reserve(requested[i], now);
         }
-        if constexpr (uart1OnUart0Pins)
-        {
-            // An AT/terminal channel pointing to a disabled UART0 is not a
-            // reservation. A real UART0 owner or enabled UART0 blocks transfer.
-            const auto uart1 = owners[1].policy.snapshot();
-            const auto pins = uart1.reservation.profile.pins;
-            uart0TransferAllowed = !s.uart[0].enabled &&
-                owners[0].policy.state() == UartState::Closed &&
-                uart1.lifecycle.state == UartState::Reserved &&
-                pins.rx == SOC_RX0 && pins.tx == SOC_TX0 &&
-                (s.externalUart < 0 || !pinsOverlap(pins, profileOf(external).pins));
+        // An AT/terminal channel pointing to a disabled UART0 is not a
+        // reservation. A real UART0 owner or enabled UART0 blocks transfer.
+        uart0Heir = -1;
+        if (!s.uart[0].enabled && owners[0].policy.state() == UartState::Closed) {
+            for (int i = 1; i < controllerCount; ++i) {
+                const auto heir = owners[i].policy.snapshot();
+                const auto pins = heir.reservation.profile.pins;
+                if (i != externalController && heir.lifecycle.state == UartState::Reserved &&
+                    pins.rx == SOC_RX0 && pins.tx == SOC_TX0 &&
+                    (s.externalUart < 0 || !pinsOverlap(pins, profileOf(external).pins)))
+                    uart0Heir = i;
+            }
         }
     }
     // This can only authorize the core's actual prebound pair seen at boot.
     // No HAL calls while holding the metadata lock.
-    if (uart1OnUart0Pins && uart0TransferAllowed)
-        uart0TransferAllowed = preboundUart0Pair();
+    if (uart0Heir >= 0 && !preboundUart0Pair())
+        uart0Heir = -1;
     for (int i = 0; i < controllerCount; ++i) {
         if (i == externalController)
             continue;
