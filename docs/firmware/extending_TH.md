@@ -5,6 +5,8 @@
 เอกสารนี้บอกว่าต้องแตะไฟล์ใด เหตุผลของการจัดวางอยู่ใน [Product line](product-line_TH.md)
 รันคำสั่งทั้งหมดจาก root ของ repo ก่อนรัน host suite ครั้งแรกให้ `pio run -e t_beam_s3_1w` หนึ่งครั้ง
 เพราะหลาย suite ใช้ library จาก `.pio/libdeps/t_beam_s3_1w` แต่ละ suite รันด้วย `sh tests/<name>/run.sh`
+และ exit code เป็น 0 เมื่อผ่าน ส่วน `tests/run_all.sh` รันทุก suite หรือเฉพาะชื่อที่ระบุ แล้วพิมพ์ suite ละหนึ่งบรรทัด
+คือ PASS, FAIL พร้อมสาเหตุ หรือ SKIP กำหนดจำนวนที่รันพร้อมกันด้วย `JOBS=12`
 
 สิ่งที่ห้ามเปลี่ยนในทุกกรณี: เลข `PORT_*` และ `SENSOR_*` (ถูกบันทึกในเครื่องผู้ใช้), JSON key ของ settings
 และ Web API, ชื่อไฟล์ board profile กับค่า `.file` ของบอร์ดเดิม (ใช้หา firmware บน server) และชื่อ part
