@@ -174,6 +174,11 @@ counted. They now count as DROP in the next telemetry report.
 The uptime on the dashboard began again from 0 after 49.7 days. It now keeps counting, from the
 start of the device like the one on the display.
 
+### The memory on the web pages
+
+RAM and PSRAM show the part in use now, like the file system beside them, and the labels say so. Before, they
+showed the free part, without a word about it. In `/api/v1/dashboard` the value `ram` is still the free part.
+
 ### New web pages
 
 The pages have the same tabs, names and order as before, in softer colors, with a dark theme and

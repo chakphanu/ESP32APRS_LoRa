@@ -42,6 +42,7 @@ await open();
 shown(/Hardware Version:LilyGo T-Beam-1WFirmware Version:V0.9eRF Module:SX1262/);
 shown(/AP\+STA \(802.11bgn\).*19.5 dBmSSID:<b>net/);
 shown(/1.0\/2.0 KByte/);
+shown(/379.5\/8192.0 KByte/); // The device gives the free PSRAM.
 assert.doesNotMatch(page.textContent, /PPPoS/);
 assert.ok(links().includes("http://fw.nakhonthai.net/LoRa/TBEAM_S3_1W_V09e.bin"));
 
@@ -130,7 +131,7 @@ shown(/The device is back/);
 
 // During a format nobody knows the room of the files.
 await open({ files_used: null, files: null });
-shown(/FILE SYSTEM:--/);
+shown(/FILE SYSTEM used:--/);
 // A modem, and a board without files on the server.
 await open({ file: "", modem_maker: "N/A", modem: "A7670E", imei: "1", imsi: "2", operator: "<i>", modem_rssi: null, modem_ip: "0.0.0.0", modem_gateway: "0.0.0.0" });
 shown(/PPPoS StatusManufacturer:N\/AModel:A7670E.*RSSI:N\/A/);

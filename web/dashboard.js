@@ -126,9 +126,10 @@ export default async function dashboard(page) {
   page.append(top, h("div", { className: "board" }, h("div", { className: "side" }, modes, links, counters, gps, setup), heard));
 
   poll(page, "dashboard", 60, (now) => {
-    const pair = (used, size) => kilo(used) + "/" + kilo(size);
-    const tiles = [["Up Time", upTime(now.uptime)], ["RAM(KByte)", pair(now.ram, now.ram_size)], now.psram_size && ["PSRAM(KByte)", pair(now.psram, now.psram_size)],
-      ["SPIFFS(KByte)", now.files == null ? "--" : kilo(now.files, 1024) + "/" + kilo(now.files_size, 1024)], now.sd_size && ["SD Card(MByte)", kilo(now.sd_size, 1048576)],
+    // Used of all in every tile. The device gives the free part of the RAM.
+    const used = (free, size) => kilo(size - free) + "/" + kilo(size);
+    const tiles = [["Up Time", upTime(now.uptime)], ["RAM used(KByte)", used(now.ram, now.ram_size)], now.psram_size && ["PSRAM used(KByte)", used(now.psram, now.psram_size)],
+      ["SPIFFS used(KByte)", now.files == null ? "--" : kilo(now.files, 1024) + "/" + kilo(now.files_size, 1024)], now.sd_size && ["SD Card(MByte)", kilo(now.sd_size, 1048576)],
       now.battery != null && ["VBat(V)", now.battery.toFixed(2)], ["CPU(Mhz)", now.cpu], ["CPU.Temp(\u00b0C)", known(now.cpu_temperature)]];
     top.replaceChildren(...tiles.filter(Boolean).map(([name, value]) => h("div", null, h("dt", null, name), h("dd", null, value))));
     const cards = now.radios.map((radio, i) => radioFacts(radio, !i));

@@ -757,9 +757,9 @@ label กับ `web/text.js`
 | Old label | Now | Setting |
 |---|---|---|
 | Up Time |  | - |
-| RAM(KByte) |  | - |
-| PSRAM(KByte) |  | - |
-| SPIFFS(KByte) |  | - |
+| RAM(KByte) | RAM used(KByte). แสดงส่วนที่ใช้ไป เดิมแสดงส่วนที่ว่าง | - |
+| PSRAM(KByte) | PSRAM used(KByte). แสดงส่วนที่ใช้ไป เดิมแสดงส่วนที่ว่าง | - |
+| SPIFFS(KByte) | SPIFFS used(KByte) | - |
 | SD Card(MByte) |  | - |
 | VBat(V) |  | - |
 | CPU(Mhz) |  | - |
@@ -933,8 +933,8 @@ label กับ `web/text.js`
 | Revision |  | - |
 | Chip ID |  | - |
 | Flash |  | - |
-| PSRAM |  | - |
-| FILE SYSTEM |  | - |
+| PSRAM | PSRAM used. แสดงส่วนที่ใช้ไป เดิมแสดงส่วนที่ว่าง | - |
+| FILE SYSTEM | FILE SYSTEM used | - |
 
 ### Developer/Support Information
 
