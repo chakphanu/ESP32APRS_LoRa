@@ -193,8 +193,7 @@ typedef struct dataTLM_struct
 //   taskAPRS     8192/7424   4936      2812
 //     (APRS messages can request a save. The loop owns file operations.)
 //     Xtensa peak measured on T-Beam S3 1W at 2310bef with WX and tracker
-//     logging on: a tracker beacon whose LittleFS log append took 72 ms. See
-//     doc/benchmarks/phase5-snapshot-publication.md.
+//     logging on: a tracker beacon whose LittleFS log append took 72 ms.
 //     The RISC-V value is older than the message lines on the stack.
 //     Both are older than the commands of APRS messages. A save by such a command
 //     is the deepest path now. Its static frame sum with LittleFS is 6,112 bytes on
@@ -232,8 +231,7 @@ typedef struct dataTLM_struct
 
 // Leave headroom for TNC2/Yaesu history updates and TCP forwarding.
 // AT+LOGSTAT? and AT+LOGREAD left 804 of 3584 bytes free, below the 25% goal.
-// See the T-Beam S3 1W measurements in doc/benchmarks/phase5-serial.md and
-// doc/benchmarks/phase5-ram-log.md.
+// Measured on a T-Beam S3 1W.
 #define STACK_TASK_SERIAL 4096
 #define STACK_TASK_WARN 512 // log an error when a task has less free than this
 

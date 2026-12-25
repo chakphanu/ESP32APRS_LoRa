@@ -9,7 +9,7 @@ tracker ที่ตื่นจาก deep sleep จึงเห็นเฉพ
 
 เปิด `LOG_FLASH` เพื่อเขียนไฟล์รายเดือนใน LittleFS แบบเดิมเพิ่มจาก RAM เนื้อไฟล์ตรงกับ
 รุ่น `8762a0d` ทุกไบต์ และกลับมามีต้นทุนเดิม คือเขียนไฟล์ในเส้นทางส่ง APRS ของ taskAPRS
-ซึ่งเคย[วัดบนบอร์ด](benchmarks/phase5-snapshot-publication.md)ได้ p95 ราว 130 ms และสูงสุด 156 ms ต่อแถว tracker
+ซึ่งเคยวัดบนบอร์ดได้ p95 ราว 130 ms และสูงสุด 156 ms ต่อแถว tracker
 และทำให้ flash สึก
 
 ไฟล์มี header มากกว่าหนึ่งบรรทัดได้ เมื่อชื่อหรือหน่วยของคอลัมน์เปลี่ยนกลางเดือน แถวถัดไปจะอยู่ใต้ header ใหม่
@@ -85,7 +85,6 @@ stack frame บน S3 1W: `logTelemetry` 896 เป็น 544 ไบต์, `log
 
 **MEASURED** บน T-Beam 1W ที่ `b1a234d` ปิด RF และเครือข่าย: เวลาก่อนถึง `pkgTxPush` ของ WX และ tracker
 มี p50 ราว 2 ms จากเดิมราว 30 ms และไม่มีการเขียน flash
-ดู[ผลวัดและข้อจำกัด](benchmarks/phase5-ram-log.md)
 
 **REQUIRES HARDWARE MEASUREMENT**: เวลารอ lock เมื่อผู้อ่านชนกับ push พอดี, push ขณะดาวน์โหลดผ่านเว็บ,
 stack high-water ของ AsyncTCP, ring ที่เต็ม, largest free block ของบอร์ดไม่มี PSRAM หลังจอง 8 KiB

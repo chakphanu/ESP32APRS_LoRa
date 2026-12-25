@@ -35,8 +35,7 @@ core รับ `SensorSnapshot` ที่คัดลอกแล้ว ปร�
   average, ค่าความดันเมื่อมีและไม่มีอุณหภูมิ, ลมกระโชกห้ารอบ, ฝน
   1,440 ช่องและช่วง 86,400 วินาที รวมกรณีจองประวัติไม่ได้
 - คง reference ของ `collect` เดิมไว้ใน `tests/weather_core/legacy.*` เพื่อเทียบ byte
-  ของ APRS และ JSON กับเส้นทางใหม่ ความต่างที่ตั้งใจต้องจัดประเภทใน
-  [ผลตรวจ](benchmarks/phase5-snapshot-publication.md#oracle-และความต่างที่จัดประเภทแล้ว)
+  ของ APRS และ JSON กับเส้นทางใหม่ ความต่างที่ตั้งใจต้องจัดประเภท
 - แยกความแตกต่างเดิมของรายงาน APRS, JSON และ logger คงกฎ WX mask,
   การใช้ timestamp และกฎเลือกค่าของ logger ก่อนปรับ policy ภายหลัง
 - ทดสอบ Busy, Empty, ConfigChanged, render ซ้ำโดยไม่ advance, ข้อความยาวตามด้วยสั้น

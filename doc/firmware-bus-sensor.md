@@ -122,7 +122,7 @@ repeated START ผ่าน endpoint ของอุปกรณ์ ส่วน
 
 ผู้ใช้แก้ config ระหว่างอ่านได้ งานที่เริ่มแล้วต้องคืนขา DE, ปิด gate, คืน bus
 และจบผลภายใต้ข้อมูลชุดเดิมก่อนรับรุ่นใหม่ การพักเครื่องต้องรอให้ถึงจุดเดียวกัน
-คง [atomic handoff ระหว่าง loop กับ worker](benchmarks/phase4-sensor-lifecycle.md)
+คง atomic handoff ระหว่าง loop กับ worker
 ให้ worker เปลี่ยน state ของตนเอง ป้องกันการเรียก FSM ตัวเดียวกันจากสอง task
 
 ใช้พื้นที่ขนาดคงที่ตามจำนวนช่องที่มีอยู่ หลีกเลี่ยง heap ระหว่างอ่านแต่ละครั้ง
@@ -167,12 +167,12 @@ repeated START ผ่าน endpoint ของอุปกรณ์ ส่วน
 
 | เมื่อเปลี่ยน | ไปที่ | ขอบเขต |
 |---|---|---|
-| คำสั่งหรือการแปลงค่าของชิป I2C | `i2c/<รุ่น>.cpp` | ดู [การตรวจ I2C](benchmarks/phase4-i2c-sensors.md) แบ่ง driver ตามชื่อชิป ใช้ instance ตามแหล่งจริง |
-| การอ่าน register ของ M701, M702 หรือ PZEM | `modbus/m701.cpp`, `modbus/m702.cpp`, `modbus/pzem.cpp` | แต่ละรุ่นเลือก block, word order และ scale ส่วน `modbus.cpp` ถือ lease, DE และ ModbusMaster PZEM อ่านด้วย function 0x04 และลอง 0x03 ในรอบเดียวกันเมื่อโมดูลตอบ exception 1 หรือ 2 แล้วจำต่อ slave (REQUIRES HARDWARE MEASUREMENT) ดู [ผลทดสอบ](benchmarks/phase4-sensor-modbus.md) |
+| คำสั่งหรือการแปลงค่าของชิป I2C | `i2c/<รุ่น>.cpp` | แบ่ง driver ตามชื่อชิป ใช้ instance ตามแหล่งจริง |
+| การอ่าน register ของ M701, M702 หรือ PZEM | `modbus/m701.cpp`, `modbus/m702.cpp`, `modbus/pzem.cpp` | แต่ละรุ่นเลือก block, word order และ scale ส่วน `modbus.cpp` ถือ lease, DE และ ModbusMaster PZEM อ่านด้วย function 0x04 และลอง 0x03 ในรอบเดียวกันเมื่อโมดูลตอบ exception 1 หรือ 2 แล้วจำต่อ slave (REQUIRES HARDWARE MEASUREMENT) |
 | การแปลงอุณหภูมิ NTC | `ntc.cpp` | สมการล้วน ใช้จาก `adc.cpp` และ `fan.cpp` ตามวงจรของบอร์ด |
 | การใช้ ADC และควบคุมพัดลม | `adc.cpp`, `fan.cpp` | การรวมช่องตามขาแยกจากการตัดสิน duty และการตั้ง LEDC บน 1W |
 | การอ่านจากบอร์ด | `battery.cpp`, `cpu_temperature.cpp`, `gnss.cpp`, `logic.cpp` | ใช้แหล่งข้อมูลของแต่ละบอร์ด มีเพียงคำประกาศที่แชร์ผ่าน `local_inputs.h` |
-| การนับ pulse | `pulse.cpp` | ตัวนับใน RTC, mux, ISR และการอ่านแล้วล้างอยู่ที่เดียวกัน ดู [ผลเทียบ ISR](benchmarks/phase4-sensor-models.md) |
+| การนับ pulse | `pulse.cpp` | ตัวนับใน RTC, mux, ISR และการอ่านแล้วล้างอยู่ที่เดียวกัน |
 | การตัดสินว่าแถวใดรับผล | `binding.cpp` | เลือก mask ก่อนเปิด transaction, driver ลงผลได้เฉพาะแถวที่ ticket อนุญาต |
 | การเริ่มและอ่านผ่าน port | `sensor.cpp` | dispatch, fixed setup, การส่งผลเข้าสู่ core และการแสดงค่าตรวจสอบ |
 | กำหนดเวลาและการเผยแพร่ผล | `worker.cpp`, `core.cpp`, `rows.cpp` | จัดลำดับงานจริงที่ worker ส่งเวลาเข้า core แล้วคำนวณ sample, ค่าเฉลี่ยและ deadline |

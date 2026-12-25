@@ -2,8 +2,7 @@
 
 สถานะเป็นแบบที่ใช้งานจริง ตรวจรวมที่ `2310bef` เทียบฐาน `9c38c23`
 ข้อเสนอเดิมที่ `0acc7a6` ถูกแทนด้วยเอกสารนี้ ขอบเขตไฟล์ของ weather ดูที่
-[ขอบเขตของ weather](firmware-weather.md) ผลวัดและการตรวจดูที่
-[ผลการเผยแพร่ snapshot ระยะ 5](benchmarks/phase5-snapshot-publication.md)
+[ขอบเขตของ weather](firmware-weather.md)
 
 ## ภาพรวม
 
@@ -164,8 +163,6 @@ log ของ tracker, IGate และ Digi ใช้ `copyCurrent` กับก
 - แถว SAT/HDOP ไม่ถูก sample ก่อน GNSS เผยแพร่ครั้งแรก แทนค่า 0
 - ตัด calloc ของ TNC2 header ทำให้กรณีจองไม่ได้ได้ header เต็ม
 - settings ไม่ว่างเมื่อมี mutex จะข้ามรอบ แทนการรายงานด้วย flags เดิม
-
-รายการเทียบกับ oracle weather 80 กรณีอยู่ใน[บันทึกผล](benchmarks/phase5-snapshot-publication.md#oracle-และความต่างที่จัดประเภทแล้ว)
 
 ## งานที่ยังเปิด
 
