@@ -14,7 +14,7 @@ for source in WebServer WebRequest WebResponses WebHandlers; do
 done
 wait
 "${CXX:-c++}" $flags -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
-    test.cpp ../../src/web/api_log.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../../src/app/log_lines.cpp \
+    test.cpp ../../src/web/api_log.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp ../../src/app/log_lines.cpp ../memory_ledger/stub.cpp \
     "$tmp"/*.o -o "$tmp/test"
 "$tmp/test" > "$tmp/answers"
 # Each answer is valid JSON and valid UTF-8, whatever bytes the log had.

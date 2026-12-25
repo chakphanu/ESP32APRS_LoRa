@@ -61,7 +61,7 @@ inline Configuration config;
 PY
 build rollover rollover.cpp
 build sleep_check sleep_check.cpp
-build maintenance maintenance.cpp
+build maintenance -D__XTENSA__ maintenance.cpp
 build tx -pthread -I../tx_queue/mock -I"$source/lib/LibAPRS_LoRa" tx.cpp "$source/src/aprs/tx.cpp"
 build activity -pthread -I../power_lifecycle/mock activity.cpp "$source/src/app/power_activity.cpp"
 build rows -I"$source/src/sensors" rows.cpp "$source/src/sensors/rows.cpp"

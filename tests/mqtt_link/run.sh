@@ -7,6 +7,6 @@ trap 'rm -rf "$tmp"' EXIT
 for sanitizer in address,undefined thread; do
     "${CXX:-c++}" -std=gnu++17 -O1 -g -Wall -Wextra -Werror -fsanitize="$sanitizer" -fno-sanitize-recover=all -pthread \
         -DMQTT -DMQTT_MAX_PACKET_SIZE=512 -Itests/mqtt_link/mock -Iinclude \
-        src/network/mqtt.cpp tests/mqtt_link/test.cpp -o "$tmp/test"
+        src/network/mqtt.cpp tests/mqtt_link/test.cpp tests/memory_ledger/stub.cpp -o "$tmp/test"
     "$tmp/test"
 done

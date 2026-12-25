@@ -1,5 +1,6 @@
 #include "driver.h"
 #include "display/runtime.h"
+#include "app/memory_ledger.h"
 #include "board/i2c.h"
 #include "bus/i2c_device.h"
 #include <Wire.h>
@@ -18,6 +19,10 @@ uint8_t savedRotation = 0;
 bool switchedOff = true; // No order to switch the panel on is known to have reached it since.
 
 #ifdef SH1106
+// The library has the picture as a static buffer.
+[[maybe_unused]] const bool noted =
+    (fw::memory::noteMemory("Display picture", fw::memory::Kind::Fixed, SCREEN_WIDTH * SCREEN_HEIGHT / 8), true);
+
 void sendCommand(uint8_t command) { display.SH1106_command(command); }
 
 bool beginPanel(uint8_t address)
@@ -68,7 +73,12 @@ bool beginWithLease(bool probe)
 
     // begin() switches the panel on, but does not tell whether the order has arrived.
     switchedOff = true;
-    return beginPanel(address);
+    const bool began = beginPanel(address);
+#ifndef SH1106
+    // The library takes it at the first start and keeps it.
+    fw::memory::noteBlock("Display picture", display.getBuffer(), SCREEN_WIDTH * ((SCREEN_HEIGHT + 7) / 8));
+#endif
+    return began;
 }
 } // namespace
 

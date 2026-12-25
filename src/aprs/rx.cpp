@@ -1,4 +1,5 @@
 #include "rx_internal.h"
+#include "app/memory_ledger.h"
 #include "app/statistics.h"
 #include <LibAPRSesp.h>
 #include <atomic>
@@ -19,6 +20,7 @@ void initRxQueue()
     rxQueue = xQueueCreateStatic(rxDepth, sizeof(rxPkgType), rxStorage, &rxControl);
     if (!rxQueue)
         log_e("RX packet queue unavailable");
+    fw::memory::noteMemory("Received packet queue", fw::memory::Kind::Fixed, sizeof(rxStorage));
 }
 
 bool receiveRxPacket(rxPkgType &packet)

@@ -6,7 +6,6 @@
 #include "storage_room.h"
 #include "app/power_activity.h"
 #include "app/restart.h"
-#include "app/task_stacks.h"
 #include "board/profile.h"
 #include "main.h"
 #include "network/modem.h"
@@ -37,28 +36,6 @@ void describeChip(JsonObject &json)
     json.number("psram_free", ESP.getFreePsram());
     json.number("psram", ESP.getPsramSize());
     describeStorage(json, "files_used", "files");
-}
-
-// The RAM inside the chip. All values in byte.
-void describeMemory(JsonObject &json)
-{
-    json.number("ram", ESP.getFreeHeap());
-    json.number("ram_size", ESP.getHeapSize());
-    json.number("ram_least", ESP.getMinFreeHeap());
-    json.number("ram_block", ESP.getMaxAllocHeap());
-    json.beginList("stacks");
-    for (unsigned i = 0; i < taskStackCount; ++i)
-    {
-        const TaskStack stack = taskStack(i);
-        if (!stack.size)
-            continue;
-        json.beginItem();
-        json.text("name", stack.name);
-        json.number("free", stack.free);
-        json.number("size", stack.size);
-        json.endItem();
-    }
-    json.endList();
 }
 
 void describeWifi(JsonObject &json)
@@ -117,7 +94,6 @@ void sendAbout(AsyncWebServerRequest *request)
         return sendBusy(request);
     JsonObject json(text.get(), capacity);
     describeChip(json);
-    describeMemory(json);
     describeWifi(json);
     describeModem(json);
     const size_t length = json.finish();

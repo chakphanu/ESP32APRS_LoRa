@@ -1,4 +1,5 @@
 // src/app/maintenance.cpp with a simulated clock that starts shortly before the wrap.
+#include "app/low_memory.h"
 #include "millis_timer.h"
 #include "regular_restart.h"
 #include <assert.h>
@@ -14,6 +15,7 @@ static uint32_t millis() { return now; }
 static unsigned stacks, batteries, recoveries, activities, restarts;
 static uint32_t restartedAt;
 static void logTaskStacks() { ++stacks; }
+static void serviceSystemStacks() {}
 static void serviceBattery() { ++batteries; }
 static void updatePowerActivity() { ++activities; }
 static void systemRestart(const char *) { ++restarts, restartedAt = now; }
@@ -29,9 +31,6 @@ struct
 namespace fw::board {
 void serviceI2cRecovery() { ++recoveries; }
 } // namespace fw::board
-namespace fw::chip {
-constexpr bool xtensa = true;
-} // namespace fw::chip
 
 #include "maintenance.inc"
 

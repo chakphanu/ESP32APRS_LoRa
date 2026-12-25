@@ -1,4 +1,5 @@
 #include "storage/log.h"
+#include "app/memory_ledger.h"
 
 #include <Arduino.h>
 #include "main.h"
@@ -103,7 +104,10 @@ Workspace *workspace()
 {
     static Workspace *lines = nullptr;
     if (!lines)
+    {
         lines = new (std::nothrow) Workspace;
+        fw::memory::noteBlock("Log line buffer", lines, sizeof(Workspace));
+    }
     if (!lines)
         fw::storage::logStore().countUnallocated();
     return lines;

@@ -3,6 +3,7 @@
 #include "main.h"
 #include "driver.h"
 #include "display/runtime.h"
+#include "app/memory_ledger.h"
 
 static_assert(fw::board::profile.panel.cs >= 0 && fw::board::profile.panel.dc >= 0 &&
                   fw::board::profile.panel.sclk >= 0 && fw::board::profile.panel.mosi >= 0,
@@ -31,6 +32,8 @@ void setColours()
 void startTft()
 {
     constexpr const fw::board::Panel &panel = fw::board::profile.panel;
+    // The global object has taken it.
+    fw::memory::noteBlock("Display picture", display.getBuffer(), SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint16_t));
     TFT_SPI.begin(panel.sclk, -1, panel.mosi, panel.cs);
     TFT_SPI.setFrequency(40000000);
     ledcAttach(panel.light, 10000, 8);

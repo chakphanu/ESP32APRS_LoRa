@@ -8,7 +8,7 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
     for sanitizer in address,undefined thread; do
         "$cxx" -std=gnu++17 -O1 -g -Wall -Wextra -Werror -fsanitize="$sanitizer" -fno-sanitize-recover=all -pthread \
             -DSYSLOG -Wl,--wrap=gettimeofday -Itests/syslog/mock -Iinclude -Isrc/app -Isrc/network \
-            src/app/log_lines.cpp src/network/syslog.cpp src/network/syslog_format.cpp tests/syslog/test.cpp -o "$tmp/test"
+            src/app/log_lines.cpp src/network/syslog.cpp src/network/syslog_format.cpp tests/syslog/test.cpp tests/memory_ledger/stub.cpp -o "$tmp/test"
         "$tmp/test"
         "$tmp/test" off
     done

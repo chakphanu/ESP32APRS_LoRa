@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include "app/memory_ledger.h"
 #include "realtime.h"
 #include "web/live.h"
 #include "config/second_radio.h"

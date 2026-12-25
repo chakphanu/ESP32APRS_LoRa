@@ -35,7 +35,7 @@ build() {
         -Wl,--wrap=time,--wrap=calloc,--wrap=vsnprintf,--wrap=__vsnprintf_chk \
         ../../src/weather/adapter.cpp ../../src/weather/fields.cpp ../../src/weather/rain.cpp \
         ../../src/weather/aprs.cpp ../../src/weather/json.cpp \
-        ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp ../../src/aprs/line.cpp ../../src/aprs/position_text.cpp test.cpp "$@" -o "$tmp/test"
+        ../../src/config/persistence.cpp ../../src/config/serial_settings.cpp ../../src/aprs/line.cpp ../../src/aprs/position_text.cpp ../memory_ledger/stub.cpp test.cpp "$@" -o "$tmp/test"
 }
 for uart in 2 3; do
     ppp=""

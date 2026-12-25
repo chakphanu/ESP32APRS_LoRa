@@ -17,7 +17,7 @@ for size in "20 -DRF2" 30; do
         -pthread -funsigned-char -DTLMLISTSIZE=5 -DPKGLISTSIZE=$size -Imock \
         -I../packet_history -I../ax25/host -I../realtime -I../../include -I../../src/aprs -I../../src/web -I"$lib" \
         test.cpp ../../src/web/api_stations.cpp ../../src/web/stations.cpp ../../src/aprs/history.cpp ../../src/aprs/packet_type.cpp \
-        ../../src/aprs/telemetry_owner.cpp "$tmp"/*.o -ffunction-sections -Wl,--gc-sections -o "$tmp/test"
+        ../../src/aprs/telemetry_owner.cpp ../memory_ledger/stub.cpp "$tmp"/*.o -ffunction-sections -Wl,--gc-sections -o "$tmp/test"
     "$tmp/test" > "$tmp/answers"
     # The strict parser refuses what JSON.parse refuses.
     python3 -c 'import json, sys; [json.loads(line) for line in open(sys.argv[1], encoding="latin-1")]' "$tmp/answers"

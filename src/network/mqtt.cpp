@@ -1,6 +1,7 @@
 #include "mqtt_link.h"
 
 #include "main.h"
+#include "app/memory_ledger.h"
 #include "config_persistence.h"
 #include "at_command.h"
 #include <WiFiClient.h>
@@ -17,6 +18,9 @@ PubSubClient brokerClient(brokerSocket);
 namespace fw::network {
 
 MqttLink mqttLink(brokerClient);
+[[maybe_unused]] static const bool noted =
+    (fw::memory::noteMemory("MQTT", fw::memory::Kind::Fixed, sizeof(mqttLink)),
+     fw::memory::noteMemory("MQTT", fw::memory::Kind::Heap, brokerClient.getBufferSize()), true);
 
 namespace {
 
@@ -63,10 +67,12 @@ bool MqttLink::publish(std::string_view topic, std::string_view payload)
 void MqttLink::setOnline(bool value)
 {
     portENTER_CRITICAL(&mux);
-    online = value;
+    const bool lost = online.exchange(value) && !value;
     if (!value)
         queue.clear();
     portEXIT_CRITICAL(&mux);
+    if (lost)
+        fw::memory::noteMemory("MQTT connection", fw::memory::Kind::Estimate, 0);
 }
 
 void MqttLink::service(bool linkUp)
@@ -115,7 +121,12 @@ void MqttLink::connect()
     client.setServer(settings.host, settings.port);
     client.setCallback(received);
     client.setSocketTimeout(answerTimeoutSeconds);
-    if (!(settings.user[0] ? client.connect(id, settings.user, settings.pass) : client.connect(id)))
+    bool accepted;
+    {
+        const fw::memory::Estimate estimate("MQTT connection");
+        accepted = settings.user[0] ? client.connect(id, settings.user, settings.pass) : client.connect(id);
+    }
+    if (!accepted)
     {
         log_d("MQTT Failed, rc=%d ", client.state());
         session.failed(millis());

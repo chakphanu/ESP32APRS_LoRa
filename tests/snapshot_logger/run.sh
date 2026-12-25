@@ -13,7 +13,7 @@ for rtc in internal external; do
         -Imock -I../log_store/mock -I../realtime -I../../include -I../../src/weather -I../../lib/TimeLib \
         test.cpp ../../src/gnss/clock.cpp ../../src/storage/log.cpp ../../src/storage/log_format.cpp \
         ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp \
-        ../../src/weather/fields.cpp ../../src/weather/rain.cpp -Wl,--wrap=time,--wrap=settimeofday \
+        ../../src/weather/fields.cpp ../../src/weather/rain.cpp ../memory_ledger/stub.cpp -Wl,--wrap=time,--wrap=settimeofday \
         -o "$tmp/test"
     "$tmp/test"
 done

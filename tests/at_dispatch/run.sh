@@ -27,7 +27,7 @@ for features in '' '-DRF2 -DBLUETOOTH -DPPPOS -DMQTT -DLOG_FILE -DCONFIG_IDF_TAR
         -I../log_store/mock -I../realtime -I../../src -idirafter ../../include -idirafter ../../lib/LibAPRS_LoRa \
         test.cpp ../../src/commands/at_command.cpp ../../src/commands/setting_commands.cpp ../../src/commands/radio_commands.cpp \
         ../../src/config/groups.cpp ../../src/settings/*.cpp \
-        ../../src/commands/log_commands.cpp ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp \
+        ../../src/commands/log_commands.cpp ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp ../memory_ledger/stub.cpp \
         "$tmp/WString.cpp" "$tmp/noniso.o" -o "$tmp/check"
     "$tmp/check"
 done

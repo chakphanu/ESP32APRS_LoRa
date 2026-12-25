@@ -22,7 +22,7 @@ for sizes in 1:5 30:5 30:100; do
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Os -pthread -I. -I../ax25/host \
         -funsigned-char -DPKGLISTSIZE=$slots -DTLMLISTSIZE=$telemetry -I../realtime -I../../include \
         -I../../src/aprs -I../../src/web -I"$lib" test.cpp telemetry_fields.cpp comments.cpp messages.cpp weather_ui.cpp ../../src/aprs/history.cpp ../../src/web/stations.cpp \
-        ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp "$tmp"/parse_*.o "$tmp/ax25.o" "$tmp/crc.o" \
+        ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp ../memory_ledger/stub.cpp "$tmp"/parse_*.o "$tmp/ax25.o" "$tmp/crc.o" \
         -Wl,--gc-sections -Wl,--wrap=malloc -o "$tmp/test"
     "$tmp/test"
 done

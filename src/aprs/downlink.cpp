@@ -1,5 +1,6 @@
 #include "downlink.h"
 #include "downlink_rules.h"
+#include "app/memory_ledger.h"
 #include "app/statistics.h"
 #include "app/task_mutex.h"
 #include "aprs/packet_type.h"
@@ -17,6 +18,8 @@ namespace {
 TaskMutex heardMutex; // taskAPRS writes, taskNetwork reads.
 HeardStations heardStations; // Empty after every start.
 SentLines sentLines; // Of taskNetwork alone.
+[[maybe_unused]] const bool noted = (fw::memory::noteMemory("Heard stations (IGate)", fw::memory::Kind::Fixed,
+                                                           sizeof(heardStations) + sizeof(sentLines)), true);
 
 // Unlike millis() this does not start again after 49 days.
 uint32_t uptimeS() { return static_cast<uint32_t>(esp_timer_get_time() / 1000000); }

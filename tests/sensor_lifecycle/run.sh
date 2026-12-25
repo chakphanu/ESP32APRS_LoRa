@@ -15,7 +15,7 @@ for arch in -D__XTENSA__ -U__XTENSA__; do
     "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter "$arch" $flags \
         -I"$tmp" -Imock -I../power_lifecycle/mock -I../../include -I../../src \
         ../../src/sensors/lifecycle.cpp ../../src/sensors/rows.cpp ../../src/sensors/core.cpp \
-        ../../src/sensors/worker.cpp ../../src/sensors/snapshot.cpp worker_test.cpp -o "$tmp/worker"
+        ../../src/sensors/worker.cpp ../../src/sensors/snapshot.cpp ../memory_ledger/stub.cpp worker_test.cpp -o "$tmp/worker"
     "$tmp/worker"
 done
 ../power_lifecycle/run.sh

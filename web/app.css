@@ -172,6 +172,15 @@ dl + .state { margin-top: .75rem; }
 .meter { height: .6rem; margin-top: .75rem; border-radius: .3rem; background: var(--tint); overflow: hidden; }
 .meter i { display: block; width: 0; height: 100%; background: var(--strip); }
 h2 a { color: #ffe27a; font-size: .8rem; }
+/* The page Memory: one bar for the chip, and the same colors before the names below. */
+.stack { display: flex; height: 1.25rem; margin-bottom: .75rem; border: 1px solid var(--edge); border-radius: .3rem; overflow: hidden; }
+.stack i { flex-basis: 0; }
+dt b { display: inline-block; width: .8rem; height: .8rem; margin-right: .5rem; border: 1px solid var(--edge); }
+.part-code { background: var(--strip); }
+.part-data { background: var(--part); }
+.part-used { background: var(--alarm); }
+.part-free { background: var(--good); }
+.part-system { background: var(--off); }
 /* The dashboard: a row of numbers, then the state beside the heard stations. */
 .tiles { display: flex; flex-wrap: wrap; gap: 0; border: 2px solid var(--frame); border-radius: .5rem; text-align: center; overflow: hidden; }
 .tiles div { flex: 1 1 7rem; }

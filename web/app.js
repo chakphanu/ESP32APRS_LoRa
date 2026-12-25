@@ -5,7 +5,7 @@ import { help, language, languageFor, languages } from "./help.js";
 // The tabs, with the names and the order that users know from the old pages. Each is a
 // module of the same name.
 const pages = ["dashboard", "radio", "igate", "digi", "tracker", "wx", "tlm", "sensor",
-  "vpn", "mqtt", "messages", "wifi", "mod", "system", "logging", "files", "about"];
+  "vpn", "mqtt", "messages", "wifi", "mod", "system", "logging", "memory", "files", "about"];
 // Pages without a tab of their own, and the tab from which they open.
 const inside = { packets: "dashboard", gnss: "dashboard", commands: "system" };
 const start = "dashboard";

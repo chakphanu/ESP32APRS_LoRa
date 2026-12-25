@@ -1,12 +1,17 @@
 // The names on the pages: settings, headings, buttons, options, units and states. They are
 // English in every language, as in the old pages. The explanations are in help.en.js.
 export const text = {
-  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", language: "Language", auto: "Auto", memoryParts: "used/free/total", memoryTitle: "Memory (KByte)", loading: "Loading...",
+  menu: "Pages", logout: "[LOG OUT]", theme: "Theme", language: "Language", auto: "Auto", memoryParts: "used/free/total", loading: "Loading...",
 
   // The names of the tabs.
   dashboard: "DashBoard", messages: "MSG", radio: "Radio", igate: "IGATE", digi: "DIGI", tracker: "TRACKER", wx: "WX", tlm: "TLM",
-  sensor: "SENSOR", vpn: "VPN", mqtt: "MQTT", wifi: "WiFi", mod: "MOD", system: "System", logging: "Logging", files: "File", about: "About",
+  sensor: "SENSOR", vpn: "VPN", mqtt: "MQTT", wifi: "WiFi", mod: "MOD", system: "System", logging: "Logging", memory: "Memory", files: "File", about: "About",
   packets: "Packets", gnss: "GNSS",
+
+  chipRam: "Chip RAM (byte)", heapTitle: "Heap (KByte)", memoryUsers: "Who uses it (byte)", stacksTitle: "Stacks (byte)",
+  heapUsage: "Heap used/free/total:", heapLeast: "Lowest free since the start:", heapBlock: "Largest free block:",
+  heapRestart: "Restart when free is below:", psramUsage: "PSRAM used/free/total:", taskStacks: "Task stacks",
+  otherData: "Other fixed data", otherHeap: "Other heap", otherPsram: "Other PSRAM", stackLow: "(low)",
 
   connected: "Connected", notConnected: "Not connected", disconnected: "Not connected, trying again", pause: "Pause", resume: "Resume", clear: "Clear",
 
@@ -110,10 +115,14 @@ export const chatColumns = ["Time", "Callsign", "Message", "ACK", "msgID"];
 // What the ACK column shows for a state, and what it means.
 export const chatStates = { waiting: ["2/3", "tries left"], received: ["RX", "received"], sent: ["TX", "sent"], failed: ["TF", "failed"] };
 
+// The page Memory: the parts of the chip, and the columns of its tables.
+export const memoryParts = { code: "Code in RAM", data: "Fixed data", used: "Heap used", free: "Heap free", system: "Cache and system", sram: "SRAM of the chip" };
+export const memoryKinds = { fixed: "Fixed", heap: "Heap", psram: "PSRAM", estimate: "Estimate" };
+export const userColumns = ["Owner", "Byte", "Share", "Kind"];
+export const stackColumns = ["Task", "Used at most", "Size", "Free"];
+
 export const aboutRows = {
   system: ["Hardware Version:", "Firmware Version:", "RF Module:", "ESP32 Model:", "Revision:", "Chip ID:", "Flash:", "PSRAM used/free/total:", "FILE SYSTEM used/free/total:", "Last Restart:"],
-  memory: ["RAM used/free/total:", "RAM lowest free:", "RAM largest free block:"],
-  stack: (name) => `Stack ${name} used/free/total:`,
   wifi: ["Mode:", "MAC:", "Channel:", "TX Power:", "SSID:", "Local IP:", "Gateway IP:", "DNS:"],
   modem: ["Manufacturer:", "Model:", "IMEI:", "IMSI:", "Operator:", "RSSI:", "IP:", "Gateway:"],
 };

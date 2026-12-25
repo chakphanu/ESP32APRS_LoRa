@@ -1,5 +1,6 @@
 #include "ppp_control.h"
 
+#include "app/memory_ledger.h"
 #include "board/profile.h"
 #include "config.h"
 #include "config_persistence.h"
@@ -188,6 +189,7 @@ bool PPPOS_Start(int16_t expectedController)
     startedSinceBoot = true;
     log_d("Starting the modem. It might take a while!");
     PPP.end();
+    fw::memory::noteMemory("Modem (PPP)", fw::memory::Kind::Estimate, 0);
     if (!fw::bus::externalUartApproved(request.controller, request.wiring, true))
         return true;
 
@@ -214,8 +216,12 @@ bool PPPOS_Start(int16_t expectedController)
     }
     log_d("PPP Modem Init...");
     log_d("Using UART %d as PPP interface", request.controller);
-    if (PPP.begin(modem, request.controller, 115200) &&
-        fw::bus::externalUartApproved(request.controller, request.wiring))
+    bool begun;
+    {
+        const fw::memory::Estimate estimate("Modem (PPP)");
+        begun = PPP.begin(modem, request.controller, 115200);
+    }
+    if (begun && fw::bus::externalUartApproved(request.controller, request.wiring))
     {
         log_d("PPP started successfully");
     }
@@ -225,6 +231,7 @@ bool PPPOS_Start(int16_t expectedController)
         sprintf(pppStatus.manufacturer, "Not found modem");
         sprintf(pppStatus.model, "N/A");
         cleanupFailedStart(request);
+        fw::memory::noteMemory("Modem (PPP)", fw::memory::Kind::Estimate, 0);
         return true;
     }
 

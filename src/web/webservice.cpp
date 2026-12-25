@@ -12,6 +12,8 @@
 #include "webservice.h"
 #include "api.h"
 #include "api_about.h"
+#include "api_memory.h"
+#include "app/memory_ledger.h"
 #include "api_log.h"
 #include "api_commands.h"
 #include "api_device.h"
@@ -108,12 +110,19 @@ void handle_ws(const String &tnc2, const rfRxInfoType &rf, bool active)
 	static std::unique_ptr<char[]> json;
 	if (!fw::web::someoneWatches(fw::web::Live::Packet))
 	{
-		json.reset();
+		if (json)
+		{
+			json.reset();
+			fw::memory::noteBlock("Live packet view (web)", nullptr, 0);
+		}
 		return;
 	}
 	constexpr size_t capacity = fw::web::realtimeCapacity(fw::aprs::tnc2Capacity);
 	if (!json)
+	{
 		json.reset(new (std::nothrow) char[capacity]);
+		fw::memory::noteBlock("Live packet view (web)", json.get(), capacity);
+	}
 	if (!json)
 		return;
 
@@ -134,6 +143,7 @@ void webService()
 	{
 		return;
 	}
+	const fw::memory::Estimate estimate("Web server");
 	// The first handler, so it sees every request before a route does.
 	fw::web::guardRequests(async_server);
 
@@ -187,6 +197,7 @@ void webService()
 	fw::web::registerMessagesApi(async_server);
 	fw::web::registerDeviceApi(async_server);
 	fw::web::registerAboutApi(async_server);
+	fw::web::registerMemoryApi(async_server);
 	if constexpr (fw::feature::syslog)
 		fw::web::registerLogApi(async_server);
 	fw::web::registerJobs(async_server);

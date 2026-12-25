@@ -18,6 +18,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | All | TX Channel, Location and similar groups of switches stand in one row | Shorter, and they belong together |
 | All | A line at the bottom says when the device does not answer | The values on the page may be old then |
 | Logging | A new tab of NAWS4 between System and File shows the debug log as it is written, with a filter and a download | It was on the serial port only |
+| Memory | A new tab between System and File (after Logging on NAWS4) shows who has reserved how much RAM, and the stack of each task | The pages showed only used and free |
 | All | LOG OUT opens the login window of the browser. Cancel it to stay logged out | Only this makes the browser forget the login |
 | All | A menu for the language beside Theme: explanations, warnings and errors in Thai or English. The names stay English. The choice is stored in the device | The names are those of the manuals and of other users |
 | All | A question before a page with unsaved changes is left | One tab too early lost the entries |
@@ -947,8 +948,6 @@ The space is above the list of the files.
 | PSRAM | Used, free and total. Before: free and total | - |
 | FILE SYSTEM | Used, free and total. Before: used and total | - |
 | - | Last Restart. Why the device started | - |
-| - | Memory. RAM used, free and total, its lowest free value since the start, and its largest free block | - |
-| - | Memory, Stack. The stack of each task, at its worst moment since the start | - |
 
 ### Developer/Support Information
 

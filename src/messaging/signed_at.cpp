@@ -1,6 +1,7 @@
 #include "signed_at.h"
 
 #include "app/firmware_update.h"
+#include "app/memory_ledger.h"
 #include "app/restart.h"
 #include "app/task_mutex.h"
 #include "aprs/tx.h"
@@ -333,6 +334,15 @@ struct Device final : Board
 std::unique_ptr<Receiver> receiver; // Exists while the feature is on and has a key.
 std::unique_ptr<PlainReceiver> plain; // Exists while any station may command the device.
 std::unique_ptr<BatchSender> sender; // Exists from the first pasted batch on.
+
+// Under guard.
+void dropReceiver()
+{
+    if (!receiver)
+        return;
+    receiver.reset();
+    fw::memory::noteBlock("Signed commands", nullptr, 0);
+}
 Session session(device);
 Confirmation confirmation;
 Session::Status shown{};
@@ -401,7 +411,7 @@ Upload uploadKey(const char *line)
         return Upload::Full;
     if (!writeBook(book))
         return Upload::FlashFailed;
-    receiver.reset();
+    dropReceiver();
     unusable = false;
     return Upload::Ok;
 }
@@ -417,7 +427,7 @@ bool forgetKey()
         if (!writeBook(book))
             return false;
     }
-    receiver.reset();
+    dropReceiver();
     return store != Info::Store::Failed;
 }
 
@@ -471,7 +481,10 @@ Receiver::Taken offer(std::string_view sentBy, std::string_view content, std::st
         Key key;
         unusable = readBook(flash.book) != Info::Store::Ready || !flash.book.current(key);
         if (!unusable)
+        {
             receiver.reset(new (std::nothrow) Receiver(key, deviceId(), flash));
+            fw::memory::noteBlock("Signed commands", receiver.get(), sizeof(Receiver));
+        }
         if (!receiver)
             return Receiver::Taken::Chat;
     }
@@ -484,7 +497,7 @@ __attribute__((noinline)) static Event nextEvent(uint32_t now)
 {
     std::lock_guard<fw::TaskMutex> lock(guard);
     if (config.message_commands == CommandMode::Off)
-        receiver.reset();
+        dropReceiver();
     if (config.message_commands != CommandMode::Insecure)
         plain.reset();
     Event event = confirmation.poll();
@@ -538,7 +551,10 @@ PasteError sendPasted(const char *text, size_t size, const char *target, uint32_
     std::lock_guard<fw::TaskMutex> lock(guard);
     line = 0;
     if (!sender)
+    {
         sender.reset(new (std::nothrow) BatchSender);
+        fw::memory::noteBlock("Signed batch sender", sender.get(), sizeof(BatchSender));
+    }
     if (!sender)
         return PasteError::NoMemory;
     const PasteError error = sender->load(text, size, target, config.msg_mycall, line);

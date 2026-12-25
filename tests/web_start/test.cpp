@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include "app/memory_ledger.h"
 
 #define log_d(...) ((void)0)
 constexpr uint8_t WIFI_AP_FIX = 1, WIFI_STA_FIX = 2, WIFI_AP_STA_FIX = 3;

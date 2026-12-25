@@ -1,4 +1,5 @@
 #include "storage/log_store.h"
+#include "app/memory_ledger.h"
 #include <esp_heap_caps.h>
 #include <freertos/task.h>
 #include <mutex>
@@ -42,7 +43,10 @@ bool LogStore::prepare(uint32_t nowMs)
         // Another task may have been first.
         ready = ring.attached();
         if (!ready && ring.attach(memory, bytes))
+        {
+            fw::memory::noteBlock("Log rows (tracker, IGate, weather)", memory, bytes);
             return true;
+        }
         failed = !ready;
         failedMs = nowMs;
     }

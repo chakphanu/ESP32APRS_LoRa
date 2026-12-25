@@ -1,5 +1,6 @@
 #include "aprs/history.h"
 #include "history_storage.h"
+#include "app/memory_ledger.h"
 #include "aprs/packet_type.h"
 #include <Arduino.h>
 #include <AX25.h>
@@ -16,6 +17,15 @@ fw::TaskMutex fw::aprs::historyMutex;
 
 using fw::aprs::historyMutex;
 using fw::aprs::TelemetryOwner;
+
+// Under historyMutex. The rows keep their text buffers until the restart.
+static void noteTextMemory()
+{
+    fw::memory::Blocks texts;
+    for (int i = 0; i < PKGLISTSIZE; ++i)
+        texts.add(pkgList[i].raw, pkgList[i].capacity);
+    texts.note("Packet history texts");
+}
 
 static int tlmListOld(TelemetryType *table, time_t stamp)
 {
@@ -372,7 +382,13 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
     {
         auto &frame = workspace.frame;
         if (!frame)
+        {
             frame.reset(static_cast<pbuf_t *>(malloc(sizeof(pbuf_t))));
+            static fw::memory::Blocks parsers; // Of every task that has a workspace.
+            std::lock_guard<fw::TaskMutex> guard(historyMutex);
+            parsers.add(frame.get(), sizeof(pbuf_t));
+            parsers.note("Packet parsers");
+        }
         if (frame && pkgRawToAprs(raw, prefix, frame.get()))
             parsed = frame.get();
     }
@@ -422,6 +438,7 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
                     entry.raw = replacement.release();
                     entry.capacity = capacity;
                     replacement.reset(old);
+                    noteTextMemory();
                 }
                 memcpy(entry.raw, raw, bytes);
                 entry.length = bytes;

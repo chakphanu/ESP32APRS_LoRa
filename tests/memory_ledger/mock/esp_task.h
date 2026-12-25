@@ -1,0 +1,4 @@
+#pragma once
+#define ESP_TASK_TIMER_STACK 8704
+#define ESP_TASKD_EVENT_STACK 2560
+#define ESP_TASK_TCPIP_STACK 4608

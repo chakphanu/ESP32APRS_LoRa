@@ -24,4 +24,15 @@ inline constexpr bool xtensa = true;
 inline constexpr bool xtensa = false;
 #endif
 
+// The SRAM inside the chip in byte, as its datasheet gives it. 0: not known.
+#if defined(CONFIG_IDF_TARGET_ESP32)
+inline constexpr unsigned sramBytes = 520 * 1024;
+#elif defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+inline constexpr unsigned sramBytes = 512 * 1024; // Of the C6: without its 16 kB of LP SRAM.
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+inline constexpr unsigned sramBytes = 400 * 1024;
+#else
+inline constexpr unsigned sramBytes = 0;
+#endif
+
 } // namespace fw::chip

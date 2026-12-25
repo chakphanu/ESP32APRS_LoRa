@@ -137,7 +137,7 @@ assert.deepEqual([localStorage.lang, loads, document.documentElement.lang, alert
 // The tabs keep the old names and order. A page without a tab leaves that of its
 // parent active and links back to it.
 const nav = [...document.body.all()].find((n) => n.tagName === "NAV"), active = () => nav.children.filter((n) => n.ariaCurrent).map((n) => n.textContent);
-assert.equal(nav.textContent, "DashBoardRadioIGATEDIGITRACKERWXTLMSENSORVPNMSGWiFiMODSystemFileAbout", "without MQTT");
+assert.equal(nav.textContent, "DashBoardRadioIGATEDIGITRACKERWXTLMSENSORVPNMSGWiFiMODSystemMemoryFileAbout", "without MQTT");
 assert.deepEqual(active(), ["Radio"]);
 globalThis.location.hash = "#/packets";
 moved();

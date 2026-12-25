@@ -232,10 +232,19 @@ Before, the limit was 60,000. For the ESP32-C3 and C6 it is still 80,000.
 The weather report takes the 11,520 bytes for the rain of the last 24 hours only when a sensor is set for Rain. Before,
 every station with a weather report gave this memory away.
 
-### Heap and stack on the page About
+### The new page Memory
 
-The card Memory shows the RAM with its lowest free value since the start and its largest free block, and for each task
-how much of its stack was used at the worst moment. The stacks are measured once a minute.
+The tab Memory shows who has reserved how much RAM, and is renewed every 10 seconds. It has a bar for the whole
+RAM of the chip (code in RAM, fixed data, heap used and free, and the rest for caches and the system), the heap with
+its lowest free value since the start, its largest free block and the free memory below which the device restarts, a
+list of the owners by size, and for each task how much of its stack was used at the worst moment. The stacks are
+measured once a minute, those of the system only while the page is open.
+
+The list tells apart what is measured, known by size or only estimated. Fixed is a static object, Heap and PSRAM are
+blocks of a known size, and Estimate is the free memory before the start of WiFi, the modem, the VPN, Bluetooth, the
+web server, MQTT or the APRS-IS connection minus that after it. An estimate can hold memory that other work took at
+the same moment, and lacks what is taken later. What nobody has noted is shown as Other. The framework is built
+without heap tracing, so no exact owner can be asked for each block.
 
 ### The memory on the web pages
 

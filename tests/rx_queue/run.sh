@@ -32,6 +32,6 @@ int xQueueReceive(QueueHandle_t queue, rxPkgType *pkg, int wait);
 HEADER
 for fcs in 0 1; do
     "${CXX:-c++}" -std=gnu++17 -Os -x c++ -funsigned-char -DKISS_RX_WITH_FCS="$fcs" -I"$tmp" -I../../include -I../../src -I"$lib" \
-        test.cpp ../../src/aprs/rx.cpp "$lib/KISS.cpp" "$lib/AX25.cpp" "$lib/CRC-CCIT.c" -o "$tmp/check"
+        test.cpp ../../src/aprs/rx.cpp ../memory_ledger/stub.cpp "$lib/KISS.cpp" "$lib/AX25.cpp" "$lib/CRC-CCIT.c" -o "$tmp/check"
     "$tmp/check"
 done

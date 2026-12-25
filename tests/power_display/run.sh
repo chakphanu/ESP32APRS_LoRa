@@ -25,7 +25,7 @@ run() {
         "$root/src/app/power_lifecycle.cpp" "$root/src/board/pmu_rails.cpp" "$root/src/board/pmu_state.cpp" "$root/src/app/power_activity.cpp" \
         "$root/src/radio/poll.cpp" "$root/src/app/task_lifecycle.cpp" "$root/src/sensors/lifecycle.cpp" \
         "$root/src/board/battery_state.cpp" "$root/src/network/link.cpp" "$root/src/app/input.cpp" \
-        test.cpp $objects -o "$tmp/test"
+        ../memory_ledger/stub.cpp test.cpp $objects -o "$tmp/test"
     shift 2
     for test in "$@"; do
         timeout 10s "$tmp/test" "$test"

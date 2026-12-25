@@ -4,6 +4,7 @@
 #include "diag.h"
 #include "power_lifecycle.h"
 #include "regular_restart.h"
+#include "app/low_memory.h"
 #include "app/restart.h"
 #include "app/statistics.h"
 #include "aprs/task.h"
@@ -14,7 +15,6 @@
 #include "gnss/task.h"
 #include "millis_timer.h"
 #include "network/wifi.h"
-#include "core/chip.h"
 
 static MillisTimer maintenanceTimer;
 uint8_t heapCount = 0;
@@ -36,6 +36,7 @@ void serviceMaintenance()
             stackLogTimer.restart(maintenanceNowMs, 60000);
             logTaskStacks();
         }
+        serviceSystemStacks();
         serviceBattery();
         fw::board::serviceI2cRecovery();
         log_d("Task process APRS=%iuS\t NETWORK=%iuS\t GPS=%iuS\t SERIAL=%iuS\t \n", timerAPRS, timerNetwork, timerGPS, timerSerial);
@@ -52,10 +53,8 @@ void serviceMaintenance()
             systemRestart("restart timer");
         }
 
-        // Automatic Restart when heap memory not enough. The pages of the web take about 15 kB
-        // for a moment, and no TLS runs here. Not measured on RISC-V, so its old limit stays.
-        constexpr uint32_t leastHeap = fw::chip::xtensa ? 40000 : 80000;
-        if (ESP.getFreeHeap() < leastHeap)
+        // Automatic Restart when heap memory not enough
+        if (ESP.getFreeHeap() < restartBelowHeap)
         {
             if (++heapCount >= 3)
             {

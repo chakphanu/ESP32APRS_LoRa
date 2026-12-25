@@ -8,7 +8,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/ipc-stack.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 for single in 0 1; do
     "${CXX:-g++}" -std=gnu++17 -Os -Wall -Wextra -Werror -DCONFIG_FREERTOS_UNICORE="$single" \
-        -Imock test.cpp "$tree/src/board/ipc_stack.cpp" -o "$tmp/test"
+        -Imock -I"$tree/include" test.cpp "$tree/src/board/ipc_stack.cpp" -o "$tmp/test"
     "$tmp/test"
 done
 

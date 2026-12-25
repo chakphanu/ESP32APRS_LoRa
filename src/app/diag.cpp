@@ -1,6 +1,7 @@
 #include "diag.h"
 #include "app/restart.h"
 #include "app/task_stacks.h"
+#include "system_stacks.h"
 
 #include "main.h"
 #include "app/tasks.h"
@@ -14,6 +15,20 @@ std::atomic<uint32_t> stackFree[taskStackCount], stackSize[taskStackCount];
 } // namespace
 
 TaskStack taskStack(unsigned index) { return {stackNames[index], stackFree[index], stackSize[index]}; }
+
+uint32_t knownStackBytes()
+{
+    // The loop task is always there.
+    uint32_t sum = getArduinoLoopTaskStackSize() + existingSystemStackBytes();
+    const auto add = [&sum](TaskHandle_t task, uint32_t size) { sum += task ? size : 0; };
+    add(taskAPRSHandle, STACK_TASK_APRS);
+    add(taskNetworkHandle, STACK_TASK_NETWORK);
+    add(taskSensorHandle, STACK_TASK_SENSOR);
+    add(taskAPRSPollHandle, STACK_TASK_APRSPOLL);
+    add(taskGPSHandle, STACK_TASK_GPS);
+    add(taskSerialHandle, STACK_TASK_SERIAL);
+    return sum;
+}
 
 // Minimum free stack (in bytes) each task has ever had. ESP-IDF counts task
 // stacks in bytes and uxTaskGetStackHighWaterMark() returns bytes as well, so
@@ -58,6 +73,16 @@ void logTaskStacks()
                   (unsigned int)freeBytes, (unsigned int)tasks[i].size);
     }
     log_d("%s", line);
+}
+
+void serviceSystemStacks()
+{
+    if (!systemStacksWanted())
+        return;
+    const TaskHandle_t ours[] = {xTaskGetCurrentTaskHandle(), taskAPRSHandle, taskNetworkHandle, taskSensorHandle,
+                                 taskAPRSPollHandle, taskGPSHandle, taskSerialHandle};
+    static_assert(std::size(ours) == taskStackCount);
+    measureSystemStacks(ours, taskStackCount);
 }
 
 void logBootDiagnostics()

@@ -1,3 +1,4 @@
+#include "app/task_stacks.h"
 #include "job.h"
 #include "api_reply.h"
 #include "json_object.h"
@@ -61,7 +62,7 @@ bool startJob(AsyncWebServerRequest *request, const Job &job)
     failure = {};
     startedAt = millis();
     running.store(true, std::memory_order_relaxed);
-    if (xTaskCreate(runJob, "web_job", 8192, nullptr, 5, nullptr) != pdPASS)
+    if (xTaskCreate(runJob, "web_job", webJobStackBytes, nullptr, 5, nullptr) != pdPASS)
     {
         running.store(false, std::memory_order_relaxed);
         sendBusy(request);

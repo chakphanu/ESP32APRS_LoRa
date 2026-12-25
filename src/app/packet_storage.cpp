@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "app/memory_ledger.h"
 #include "core/features.h"
 #include "packet_storage.h"
 #include "aprs/history_storage.h"
@@ -36,6 +37,10 @@ void allocatePacketStorage()
     Telemetry = (TelemetryType *)allocPreferPsram(sizeof(TelemetryType) * TLMLISTSIZE);
     txQueue = (txQueueType *)allocPreferPsram(sizeof(txQueueType) * PKGTXSIZE);
     msgQueue = (msgType *)allocPreferPsram(sizeof(msgType) * PKGLISTSIZE);
+    fw::memory::noteBlock("Packet history", pkgList, sizeof(pkgListType) * PKGLISTSIZE);
+    fw::memory::noteBlock("Telemetry", Telemetry, sizeof(TelemetryType) * TLMLISTSIZE);
+    fw::memory::noteBlock("Send queue", txQueue, sizeof(txQueueType) * PKGTXSIZE);
+    fw::memory::noteBlock("Messages", msgQueue, sizeof(msgType) * PKGLISTSIZE);
     if (pkgList == NULL || Telemetry == NULL || txQueue == NULL || msgQueue == NULL)
         log_e("Packet buffers allocation failed");
 }

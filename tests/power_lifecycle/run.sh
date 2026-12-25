@@ -48,7 +48,7 @@ for board in supreme v1_2 bpf one_watt c3 buoy naws; do
         "$source/src/app/power_lifecycle.cpp" "$source/src/board/pmu_rails.cpp" "$source/src/board/pmu_state.cpp" "$source/src/app/power_activity.cpp" \
         "$source/src/radio/poll.cpp" "$source/src/app/task_lifecycle.cpp" \
         "$source/src/sensors/lifecycle.cpp" "$source/src/board/battery_state.cpp" \
-        "$source/src/network/link.cpp" "$source/src/app/input.cpp" test.cpp -o "$tmp/test"
+        "$source/src/network/link.cpp" "$source/src/app/input.cpp" ../memory_ledger/stub.cpp test.cpp -o "$tmp/test"
     for test in $passes $regressions $naws_cases; do
         case "$test:$board" in
             naws_*:naws) ;;

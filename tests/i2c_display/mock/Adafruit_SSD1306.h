@@ -55,5 +55,6 @@ struct Adafruit_SSD1306 : MockOled {
         framebuffer = panelOn = beginSuccess;
         return beginSuccess;
     }
+    uint8_t *getBuffer() { return nullptr; }
     void ssd1306_command(uint8_t value) { command(value); }
 };

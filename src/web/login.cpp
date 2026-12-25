@@ -3,6 +3,7 @@
 #include "config.h"
 #include "login_limit.h"
 #include "login_nonces.h"
+#include "app/memory_ledger.h"
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
 #include <WebAuthentication.h>
@@ -20,6 +21,7 @@ constexpr char realm[] = "asyncesp";
 // All requests come from the AsyncTCP task, so these need no lock.
 LoginLimit limit;
 LoginNonces nonces;
+[[maybe_unused]] const bool noted = (fw::memory::noteMemory("Web logins", fw::memory::Kind::Fixed, sizeof(nonces)), true);
 
 // Stale: the password is right, but the nonce is not worth anything any more.
 enum class Login : uint8_t { Unknown, None, Wrong, Stale, Good, AfterLogout };

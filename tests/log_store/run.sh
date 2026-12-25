@@ -9,6 +9,6 @@ for sanitizer in address,undefined thread; do
     "${CXX:-c++}" -std=c++17 -O1 -g -Wall -Wextra -Werror -pthread -DLOG_FILE \
         -fsanitize="$sanitizer" -fno-sanitize-recover=all \
         -Imock -I../realtime -I../../include \
-        test.cpp ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp -o "$tmp/test"
+        test.cpp ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp ../memory_ledger/stub.cpp -o "$tmp/test"
     ASAN_OPTIONS=detect_leaks=0 timeout 120 "$tmp/test"
 done

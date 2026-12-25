@@ -6,6 +6,6 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
     "$cxx" -std=gnu++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -Itests/network_vpn/mock -Iinclude tests/network_vpn/test.cpp src/network/wireguard_vpn.cpp -o "$tmp/test"
+        -Itests/network_vpn/mock -Iinclude tests/network_vpn/test.cpp src/network/wireguard_vpn.cpp tests/memory_ledger/stub.cpp -o "$tmp/test"
     "$tmp/test"
 done

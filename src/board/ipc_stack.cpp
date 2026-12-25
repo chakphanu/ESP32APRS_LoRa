@@ -5,6 +5,7 @@
 // interrupt on top this passes the end of the stack. tools/ipc_stack.py links
 // esp_ipc_init() to this wrapper, so the tasks keep their core and priority and
 // only get a larger stack.
+#include "board/ipc_stack.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -14,8 +15,6 @@ extern "C" BaseType_t __real_xTaskCreatePinnedToCore(TaskFunction_t, const char 
 
 namespace
 {
-[[maybe_unused]] constexpr uint32_t ipcStackBytes = 2048;
-
 [[maybe_unused]] bool ipcTask(const char *name)
 {
     return name && name[0] == 'i' && name[1] == 'p' && name[2] == 'c' &&

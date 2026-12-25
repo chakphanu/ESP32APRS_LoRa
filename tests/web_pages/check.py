@@ -121,7 +121,7 @@ assert set(inside.values()) <= set(entries) and not set(inside) & set(entries)
 # The names and the order that users know from the old pages.
 words = dict(re.findall(r'(\w+): "([^"]*)"', texts.split("export const")[1]))
 assert [words[name] for name in entries] == ["DashBoard", "Radio", "IGATE", "DIGI", "TRACKER", "WX", "TLM", "SENSOR", "VPN", "MQTT",
-                                             "MSG", "WiFi", "MOD", "System", "Logging", "File", "About"]
+                                             "MSG", "WiFi", "MOD", "System", "Logging", "Memory", "File", "About"]
 assert used | set(entries) | set(inside) == defined, (used | set(entries) | set(inside)) ^ defined
 
 for name in (*entries, *inside):

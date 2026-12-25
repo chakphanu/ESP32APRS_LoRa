@@ -1,5 +1,6 @@
 #include "link.h"
 
+#include "app/memory_ledger.h"
 #include <Arduino.h>
 #include <sys/select.h>
 #include "igate_identity.h"
@@ -9,6 +10,8 @@
 namespace fw::network {
 
 AprsIsLink aprsClient;
+[[maybe_unused]] static const bool noted =
+    (fw::memory::noteMemory("APRS-IS client", fw::memory::Kind::Fixed, sizeof(aprsClient)), true);
 
 // lwIP calls a socket writable when more than two segments fit into its send buffer and
 // fewer than eight writes wait for their ACK. A line then goes in at once, while
@@ -35,6 +38,7 @@ void AprsIsLink::close(AprsIsState why)
     reason = why;
     socket.stop();
     session.failed(millis());
+    fw::memory::noteMemory("APRS-IS connection", fw::memory::Kind::Estimate, 0);
 }
 
 AprsIsLink::Event AprsIsLink::service()
@@ -57,8 +61,13 @@ AprsIsLink::Event AprsIsLink::service()
             port = config.aprs_port;
             memcpy(host, config.igate_host, sizeof(host));
             memcpy(filter, config.igate_filter, sizeof(filter));
-            if (!valid || !memchr(host, 0, sizeof(host)) || !memchr(filter, 0, sizeof(filter)) ||
-                !socket.connect(host, port, 3000))
+            bool connected = valid && memchr(host, 0, sizeof(host)) && memchr(filter, 0, sizeof(filter));
+            if (connected)
+            {
+                const fw::memory::Estimate estimate("APRS-IS connection");
+                connected = socket.connect(host, port, 3000);
+            }
+            if (!connected)
             {
                 close(valid ? AprsIsState::NoServer : AprsIsState::BadCall);
                 return Event::None;

@@ -19,7 +19,7 @@ for board in "" "-DSDCARD -DLOG_FILE"; do
     case "$board" in *SDCARD*) volumes=../../src/storage/card_volume.cpp ;; esac
     "${CXX:-c++}" $flags $board -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized -pthread \
         test.cpp ../../src/web/api_files.cpp ../../src/web/job.cpp ../../src/web/log_page.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp \
-        ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp ../../src/storage/internal_volume.cpp $volumes "$tmp"/*.o -o "$tmp/test"
+        ../../src/storage/log_store.cpp ../../src/storage/log_ring.cpp ../../src/storage/internal_volume.cpp $volumes ../memory_ledger/stub.cpp "$tmp"/*.o -o "$tmp/test"
     "$tmp/test" > "$tmp/answers"
     python3 -c 'import json, sys; [json.loads(line) for line in open(sys.argv[1], encoding="latin-1")]' "$tmp/answers"
 done

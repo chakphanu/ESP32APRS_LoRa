@@ -1,4 +1,5 @@
 #include "weather.h"
+#include "app/memory_ledger.h"
 #include "core/features.h"
 #include "weather/live.h"
 #include "weather/report.h"
@@ -46,6 +47,7 @@ RainEntry *rainStorage(bool wanted)
         entries = static_cast<RainEntry *>(ps_calloc(fw::wx::rainCapacity, sizeof(RainEntry)));
     if (!entries)
         entries = static_cast<RainEntry *>(calloc(fw::wx::rainCapacity, sizeof(RainEntry)));
+    fw::memory::noteBlock("Rain history", entries, fw::wx::rainCapacity * sizeof(RainEntry));
     return entries;
 }
 
@@ -101,7 +103,10 @@ ReportFrame *reportFrame()
 {
     static ReportFrame *frame = nullptr;
     if (!frame)
+    {
         frame = new (std::nothrow) ReportFrame{};
+        fw::memory::noteBlock("Weather report", frame, sizeof(ReportFrame));
+    }
     return frame;
 }
 

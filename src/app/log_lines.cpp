@@ -3,6 +3,7 @@
 #include "app/log_lines.h"
 
 #include "log_buffer.h"
+#include "app/memory_ledger.h"
 
 #include <Arduino.h>
 #include <cstdarg>
@@ -16,6 +17,8 @@ namespace {
 
 LineBuffer lines;
 portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+[[maybe_unused]] const bool noted =
+    (fw::memory::noteMemory("Log lines (syslog, Logging)", fw::memory::Kind::Fixed, sizeof(lines)), true);
 
 void capture(const char *format, va_list arg)
 {
