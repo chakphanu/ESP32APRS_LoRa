@@ -92,6 +92,11 @@ bool readValue(const fw::sensor::Readings &input, Binding field, double &value)
     return true;
 }
 
+bool measuresRain(const Plan &plan)
+{
+    return plan.fields[rainIndex].channel != 0;
+}
+
 bool advance(History &history, Summary &summary, const Plan &plan,
              const fw::sensor::SensorSnapshot &input, const Cycle &cycle)
 {

@@ -35,11 +35,12 @@ fw::wx::Summary published{};
 portMUX_TYPE publishedMux = portMUX_INITIALIZER_UNLOCKED;
 uint32_t cycleId = 0;
 
-// The ring lives for the boot. Cold allocation can be retried after failure.
-RainEntry *rainStorage()
+// The first cycle with a rain sensor takes the ring, and it lives for the boot.
+// Cold allocation can be retried after failure.
+RainEntry *rainStorage(bool wanted)
 {
     static RainEntry *entries = nullptr;
-    if (entries)
+    if (entries || !wanted)
         return entries;
     if (fw::feature::psram)
         entries = static_cast<RainEntry *>(ps_calloc(fw::wx::rainCapacity, sizeof(RainEntry)));
@@ -124,7 +125,7 @@ ReadStatus readSensors(ReportFrame &frame)
 bool advanceCycle(const ReportFrame &frame)
 {
     const time_t now = time(nullptr);
-    RainEntry *entries = rainStorage();
+    RainEntry *entries = rainStorage(measuresRain(frame.plan.bindings));
     uint32_t id = cycleId + 1;
     if (id == 0)
         id = 1;

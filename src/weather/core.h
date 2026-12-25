@@ -75,6 +75,9 @@ struct Summary {
 // timeAvg is then zero while the bit is set, and the average is now used.
 bool readValue(const fw::sensor::Readings &input, Binding field, double &value);
 
+// True if a sensor row is bound to the rain field. Without one the ring stays empty.
+bool measuresRain(const Plan &plan);
+
 // Advance gust and rain history exactly once for a scheduled cycle and write
 // that cycle's summary. A repeated or zero cycle id changes nothing and
 // returns false. Rendering and retransmission must not call this.

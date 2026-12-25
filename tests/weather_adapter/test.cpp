@@ -309,12 +309,17 @@ void testNotReady()
     attempt = fw::aprs::prepareWeatherReport();
     assert(attempt.sensors == ReadStatus::ConfigChanged && fw::wx::lastCycle() == cycle);
     ++requestedVersion;
+    // A station without a rain sensor reports and takes no rain storage.
+    config.wx_sensor_enable[4] = false;
+    assert(fw::aprs::prepareWeatherReport().length && fw::wx::lastCycle() == cycle + 1);
+    assert(internalAttempts == rainCalls && !psramAttempts);
+    config.wx_sensor_enable[4] = true;
     versionReads = 0;
     // The first advance finds no rain storage; the cycle still reports and
     // the next one retries the allocation, then keeps it for the boot.
     refuseStorage = true;
     attempt = fw::aprs::prepareWeatherReport();
-    assert(versionReads == 1 && attempt.sensorsReady() && fw::wx::lastCycle() == cycle + 1);
+    assert(versionReads == 1 && attempt.sensorsReady() && fw::wx::lastCycle() == cycle + 2);
     assert(attempt.length && internalAttempts == rainCalls + 1);
     refuseStorage = false;
     assert(fw::aprs::prepareWeatherReport().length && internalAttempts == rainCalls + 2);
