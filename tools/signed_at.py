@@ -214,7 +214,7 @@ def join_commands(commands):
         if re.search(r"[{|~^]", command):
             raise Stop(f"'{command}' has one of {{ | ~ ^, which these messages cannot carry")
         if rule_of(command) == "refused":
-            raise Stop(f"The device does not take '{command}' this way. See doc/firmware-signed-at.md for the list")
+            raise Stop(f"The device does not take '{command}' this way. See docs/firmware/signed-at.md for the list")
     if any(c in ("AT+RESET", "AT+RESTART") for c in cleaned[:-1]):
         raise Stop("AT+RESET must be the last command")
     if "AT+SAVECONFIG" in cleaned and set(cleaned[cleaned.index("AT+SAVECONFIG") + 1:]) - {"AT+RESET", "AT+RESTART"}:

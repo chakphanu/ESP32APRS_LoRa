@@ -17,7 +17,7 @@
 // arrives first shuts out what comes later: other versions of a part stay side
 // by side, the checksum finds the ones that belong together, and only then is
 // the signature checked. The checksum gives no security by itself.
-// See doc/firmware-signed-at.md.
+// See docs/firmware/signed-at.md.
 namespace fw::signed_at {
 constexpr size_t partChars = 62;
 constexpr size_t commandParts = 4;

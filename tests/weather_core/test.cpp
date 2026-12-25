@@ -649,7 +649,7 @@ void invalidRowsAreAbsent()
     assert(view.visable == 0);
 }
 
-// Rain row on channel 7 as in doc/sensor-weather-design.md.
+// Rain row on channel 7 as in docs/firmware/weather-data-flow.md.
 struct RainStation {
     Plan plan{};
     Readings readings{};

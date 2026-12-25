@@ -6,7 +6,7 @@
 #include <string_view>
 
 // Connects the signed command core to flash, messages, radio and AT commands,
-// and gives the web pages what they need. See doc/firmware-signed-at.md.
+// and gives the web pages what they need. See docs/firmware/signed-at.md.
 namespace fw::signed_at {
 // For handleIncomingAPRS(). number is empty if the message has none. Chat: not
 // ours. Dropped: do not acknowledge it.

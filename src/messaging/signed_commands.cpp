@@ -25,7 +25,7 @@ bool nextCommand(const char *&text, char (&out)[commandChars + 1])
 
 // Settings that a signed command may change. Everything else is refused, so a
 // new command stays out until somebody adds it here. The reasons are in
-// doc/firmware-signed-at.md. tools/signed_at.py has the same list.
+// docs/firmware/signed-at.md. tools/signed_at.py has the same list.
 // signedOnly: not without a signature. A stranger must not lock the owner out of the
 // web pages or hide the warning on the display, nor switch a transmitter on or fill
 // the channel: what sets how often or how strongly this station sends, or puts one

@@ -104,7 +104,7 @@ has the key can command every device that uses it. You need the web page of each
 
 A device takes 16 different keys in its life, because it remembers the used signatures of each one.
 
-If you only change to another computer, keep the key and use `takeover`, see [firmware-signed-at.md](firmware-signed-at.md).
+If you only change to another computer, keep the key and use `takeover`, see [signed-at.md](firmware/signed-at.md).
 
 ## Commands without a signature: Insecure
 
@@ -175,4 +175,4 @@ tools/signed_at.py sign --key ~/aprs.key --from N0CALL-7 --to N0CALL-10 --tnc2 "
 ```
 
 Send batches in the order in which you signed them. A key makes 1,024 signatures; `status` shows how many are left.
-The full list of commands and limits is in [firmware-signed-at.md](firmware-signed-at.md).
+The full list of commands and limits is in [signed-at.md](firmware/signed-at.md).

@@ -5,7 +5,7 @@ class AsyncWebServer;
 namespace fw::web {
 
 // The signed AT commands, below /api/v1/commands. All of it needs a login, reading
-// too. See doc/firmware-signed-at.md.
+// too. See docs/firmware/signed-at.md.
 //
 //   GET  commands          this device: its ID, the key, the switch and the trial
 //   GET  commands/sending  what happens to the batch that was sent last

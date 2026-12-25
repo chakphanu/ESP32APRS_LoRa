@@ -1233,7 +1233,7 @@ static void testShownNumbers()
 
 int main(int argc, char **argv)
 {
-    // The names alone, for the check of doc/web-ui-map.md.
+    // The names alone, for the check of docs/web-ui-map.md.
     if (argc > 1 && !std::strcmp(argv[1], "settings"))
     {
         for (const Member &member : membersOf(config))

@@ -8,7 +8,7 @@ namespace fw {
 
 // Which AT commands of APRS messages this device runs. Only the web page changes
 // it, after a login. Insecure means without knowing who sent them, so the device
-// warns about it all the time. See doc/firmware-signed-at.md.
+// warns about it all the time. See docs/firmware/signed-at.md.
 enum class CommandMode : uint8_t { Off, Signed, Insecure };
 
 // As the settings file and the web page have them.

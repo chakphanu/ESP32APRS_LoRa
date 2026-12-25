@@ -98,7 +98,7 @@ for directory in ("src/bus", "include/bus"):
             print(f"{path.relative_to(root)}: the bus names the modem, see bus/uart.h ExternalUart")
             feature_conditions += 1
 
-# The directions of doc/firmware-product-line.md. A file, a header or a macro that a list
+# The directions of docs/firmware/product-line.md. A file, a header or a macro that a list
 # below does not have is a new way between two parts: change the code, or add it with a reason.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(root / "tools"))

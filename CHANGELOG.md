@@ -1,7 +1,7 @@
 # Changelog
 
 What changed in the firmware, in short. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-[doc/release-notes.md](doc/release-notes.md) has the details, and what to check on a device after an update.
+[docs/release-notes.md](docs/release-notes.md) has the details, and what to check on a device after an update.
 Released versions are on the [releases page](https://github.com/nakhonthai/ESP32APRS_LoRa/releases).
 
 ## Unreleased
@@ -87,10 +87,10 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 ### Added
 
 - New web pages with the old tabs and names, a dark theme, a layout for phones, and explanations in English or Thai.
-  They use a JSON API under `/api/v1`. [web-ui-map.md](doc/web-ui-map.md) says where each old field is now.
+  They use a JSON API under `/api/v1`. [web-ui-map.md](docs/web-ui-map.md) says where each old field is now.
 - Signed AT commands over APRS, with the modes Off, Require signed and Insecure, and the script `tools/signed_at.py`.
   Risky settings are tried first and come back by themselves if nobody confirms them.
-  See [signed-at-howto.md](doc/signed-at-howto.md).
+  See [signed-at-howto.md](docs/signed-at-howto.md).
 - A log in RAM that the page Storage, `AT+LOGSTAT` and `AT+LOGREAD` can read.
 - `AT+RF_STATUS?` and `AT+RF1_STATUS?` tell what a radio does or waits for; `AT+POWERFSM?` tells the state of the
   power saving on the serial port.
@@ -103,7 +103,7 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
   an environment say what goes into a firmware. Each board has a profile in `include/board/profiles`.
 - More than 130 test suites that run on a computer, without a board.
 - The README explains how to build and upload the firmware. New guides describe the
-  [architecture](doc/firmware-architecture.md) and how to [add a board, sensor or product](doc/firmware-extending.md)
+  [architecture](docs/firmware/architecture.md) and how to [add a board, sensor or product](docs/firmware/extending.md)
   (both in Thai).
 
 ### Changed

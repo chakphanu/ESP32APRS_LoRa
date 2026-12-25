@@ -41,10 +41,10 @@ ESP32APRS_LoRa is a Internet Gateway(IGate)/Dital Repeater(DiGi)/Tracker/Weather
 * display received and transmit packet on the LED and display OLED
 
 ## Hardware screen short
-![LILYGO_T_BEAM_BPF](https://lilygo.cc/cdn/shop/files/LILYGO-T-Beam-BPF_1.jpg) ![LILYGO_T_BEAM_SUPREME](doc/LILYGO_T_BEAM_SUPREME.jpg) ![HTIT_Tracker](doc/APRS_LoRa_Heltec_HTIT_Tracker_Quaterwave.jpg) ![APRS_LoRa_VHF](doc/APRS_LoRa_VHF_DIY.jpg)
+![LILYGO_T_BEAM_BPF](https://lilygo.cc/cdn/shop/files/LILYGO-T-Beam-BPF_1.jpg) ![LILYGO_T_BEAM_SUPREME](docs/LILYGO_T_BEAM_SUPREME.jpg) ![HTIT_Tracker](docs/APRS_LoRa_Heltec_HTIT_Tracker_Quaterwave.jpg) ![APRS_LoRa_VHF](docs/APRS_LoRa_VHF_DIY.jpg)
 
 ## Web service screen short
-![Map_LoRa_VHF](doc/TEST_APRS_LoRa_VHF.jpg)
+![Map_LoRa_VHF](docs/TEST_APRS_LoRa_VHF.jpg)
 ![screen_dashboard](image/ESP32APRS_Screen_Dashboard.png) ![screen_radio](image/ESP32APRS_Screen_Radio.png) \
 ![screen_mod](image/ESP32APRS_Screen_Mod.png)
 
@@ -137,7 +137,7 @@ PLATFORMIO_CORE_DIR=~/.platformio-3.1.3  pio run -e ttgo-lora32-v1
 PLATFORMIO_CORE_DIR=~/.platformio-3.3.13 pio run -e t_beam_s3_1w
 ```
 
-See the [firmware architecture and module ownership guide (Thai)](doc/firmware-architecture.md) before moving
+See the [firmware architecture and module ownership guide (Thai)](docs/firmware/architecture.md) before moving
 code between modules.
 
 ## Products and boards
@@ -172,7 +172,7 @@ pio run -c tests/product/reduced.ini -e reduced_sensors
 
 ## Building for another board
 
-[doc/firmware-extending.md](doc/firmware-extending.md) (in Thai) has the steps, with examples, for
+[docs/firmware/extending.md](docs/firmware/extending.md) (in Thai) has the steps, with examples, for
 a new board, product, sensor or network provider.
 
 The board profile `include/board/profiles/<name>.h` has the name of the board, the pins that the

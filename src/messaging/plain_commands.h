@@ -6,7 +6,7 @@
 // Commands of messages without a signature, for CommandMode::Insecure. Nobody
 // knows who sent them, so what they can cost is limited: messages, answers,
 // writes to flash and restarts. Has no I/O and no clock of its own.
-// See doc/firmware-signed-at.md.
+// See docs/firmware/signed-at.md.
 namespace fw::signed_at {
 constexpr unsigned plainBurst = 6;                // Messages at once,
 constexpr uint32_t plainGap = 2 * 60000;          // and then one after every gap. Each has one answer.

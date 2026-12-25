@@ -74,7 +74,7 @@ text = open("../../web/text.js").read()
 labels = dict(re.findall(r'\b(\w+): "([^"]*)"', re.search(r"export const labels = \{(.*?)\};", text, re.S)[1]))
 own = dict(re.findall(r'"(\w+\.\w+)": "([^"]*)"', text))
 settings = set(open(sys.argv[1]).read().split())
-found = re.findall(r"^\| (.*?) \| (.*?) \| `(.*?)` \|$", open("../../doc/web-ui-map.md").read(), re.M)
+found = re.findall(r"^\| (.*?) \| (.*?) \| `(.*?)` \|$", open("../../docs/web-ui-map.md").read(), re.M)
 for old, now, name in found:
     assert name in settings, name
     label = own.get(name) or labels[name.split(".")[1]]
