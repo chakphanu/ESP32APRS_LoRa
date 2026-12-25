@@ -24,6 +24,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | All | A question before a page with unsaved changes is left | One tab too early lost the entries |
 | MOD, WiFi | A line below Enable names what uses the port, bus or network although it is off | GNSS, the modem, the display and the start with power do not ask this switch |
 | MOD, System | A line below a pin says what else has it, or that the board has wired it | Two parts on one pin do not work, and nothing told so |
+| DashBoard | A card opens at each light of Modes Enabled and Network Status, by mouse, tap or keyboard | The details were on other pages, such as PPPoS Status on About |
 | DashBoard | On a phone LAST HEARD has five columns; the rest opens with the call sign | More does not fit |
 | DashBoard | LAST HEARD shows the day only if it is not today, and the units are in the heading | One line for each station |
 | DashBoard | Both radios have the same labels: Modem and BW, not Modem Mode and Band Width | One word for one thing |
@@ -761,7 +762,8 @@ The old MESSAGE switch under AT-COMMAND CHANNEL ran commands of anybody who knew
 ### (new)
 
 The page shows values and changes nothing. Everybody may read it without login, but the name
-of the network under WiFi, which is a secret, only after login.
+of the network under WiFi, which is a secret, only after login. The same is true for the cards of the
+lights: call signs, addresses and the numbers of the modem need the login, and "Show" asks for it.
 
 
 ### Top row

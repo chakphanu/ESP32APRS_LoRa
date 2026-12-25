@@ -39,6 +39,9 @@ export function hasChanges() {
 // One request at a time: the device has little memory for connections. An answer
 // that explains a refusal by its fields is not an error; it has "error" set.
 let queue = Promise.resolve();
+const needsLogin = /^(settings|commands|device|messages|files|log|memory)/;
+// Whether the browser has the password, as far as this tab knows.
+export const loggedIn = () => Boolean(sessionStorage.login);
 export function api(method, path, body, tag) {
   const run = async () => {
     for (let tries = 1; ; tries++) {
@@ -47,7 +50,7 @@ export function api(method, path, body, tag) {
         response = await fetch("/api/v1/" + path, {
           method, headers: tag ? { "If-Match": '"' + tag + '"' } : {}, body: body && JSON.stringify(body),
           // The user may have to log in first.
-          signal: AbortSignal.timeout(/^(settings|commands|device|messages|files|log)/.test(path) ? 120000 : 10000),
+          signal: AbortSignal.timeout(needsLogin.test(path) ? 120000 : 10000),
         });
       } catch (e) {
         throw Object.assign(new Error(help.notReached), { lost: true });
@@ -59,6 +62,8 @@ export function api(method, path, body, tag) {
         await new Promise((done) => setTimeout(done, 1000));
         continue;
       }
+      if (response.status === 401) delete sessionStorage.login;
+      else if (response.ok && needsLogin.test(path)) sessionStorage.login = 1;
       const answer = await response.json().catch(() => ({}));
       if (!response.ok && !answer.fields) throw new Error(words(answer) || (response.status === 401 ? help.notLoggedIn : "HTTP " + response.status));
       return answer;

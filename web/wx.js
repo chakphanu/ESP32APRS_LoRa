@@ -1,8 +1,9 @@
 // The weather that the station reports, and its settings.
 import { h, card, get, poll } from "./core.js";
-import { text, labels, weatherUnits } from "./text.js";
+import { text, weatherUnits } from "./text.js";
 import { help } from "./help.js";
 import { sheet } from "./form.js";
+import { rowNodes, weatherRows } from "./lamps.js";
 import { positionItems, sensorNames } from "./station.js";
 
 // The unit of a field in the table of the device. The page leaves out what a percentage is of.
@@ -38,11 +39,9 @@ export default function weather(page) {
   });
   page.append(main.node, card(text.weatherNow, values, hint, h("p", { className: "dim" }, help.weatherHelp)));
 
-  poll(page, "weather", 5, ({ enabled, old, ...fields }) => {
-    const keys = Object.keys(fields);
-    values.replaceChildren(...keys.flatMap((key) => [h("dt", null, labels[key]),
-      h("dd", { className: old.includes(key) ? "old" : "" }, fields[key] === null ? text.unknown
-        : Number(fields[key].toFixed(key === "battery_current" ? 3 : 2)) + " " + weatherUnits[key] + (old.includes(key) ? ", " + text.old : ""))]));
-    hint.textContent = keys.length ? (enabled ? "" : help.weatherOff) : help.noFields;
+  poll(page, "weather", 5, (now) => {
+    const rows = weatherRows(now);
+    values.replaceChildren(...rowNodes(rows));
+    hint.textContent = rows.length ? (now.enabled ? "" : help.weatherOff) : help.noFields;
   });
 }

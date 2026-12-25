@@ -1,5 +1,6 @@
 // What the device is, who made it, and the update of the firmware.
 import { h, card, facts, get, job, usage } from "./core.js";
+import { modemRows, rowNodes } from "./lamps.js";
 import { text, aboutRows, wifiModes, author } from "./text.js";
 import { help } from "./help.js";
 import { waitForStart } from "./reach.js";
@@ -19,7 +20,7 @@ export default async function about(page) {
     list(text.wifiStatus, aboutRows.wifi, wifiModes[now.wifi] + (now.standard && ` (802.11${now.standard})`), now.mac, now.channel, now.tx_power + " dBm", now.ssid, now.ip, now.gateway, now.dns),
   ];
   if (now.modem != null)
-    cards.push(list(text.modemStatus, aboutRows.modem, now.modem_maker, now.modem, now.imei, now.imsi, now.operator, now.modem_rssi == null ? "N/A" : now.modem_rssi + " dBm", now.modem_ip, now.modem_gateway));
+    cards.push(card(text.modemStatus, h("dl", null, rowNodes(modemRows(now)))));
 
   const buttons = [];
   // One update at a time, and none while the device restarts.

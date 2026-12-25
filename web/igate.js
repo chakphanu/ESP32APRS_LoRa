@@ -2,14 +2,16 @@
 import { facts, h, pill, poll } from "./core.js";
 import { labels, text } from "./text.js";
 import { help } from "./help.js";
+import { uplinkState } from "./lamps.js";
 import { sheet } from "./form.js";
 import { filterItems, phgPart, positionItems, telemetryItems } from "./station.js";
 
 export default function igate(page) {
   const state = pill(h("span"), false, "-"), reason = h("span");
   poll(page, "state", 5, (now) => {
-    pill(state, now.aprs_is || now.aprs_is_rx, now.aprs_is ? text.connected : now.aprs_is_rx ? text.rxOnly : now.igate ? text.notConnected : text.off);
-    reason.textContent = help.linkStates[now.aprs_is_state] || "";
+    const [on, words, why] = uplinkState(now);
+    pill(state, on, words);
+    reason.textContent = why || "";
   });
 
   const downlink = facts(labels.inet_to_rf, [text.sentOnRf, text.notHeard, text.ownCall, text.repeated]);

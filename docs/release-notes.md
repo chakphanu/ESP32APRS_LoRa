@@ -274,6 +274,12 @@ The light VPN was green as soon as the tunnel was set up, even if its server did
 if the server has answered in the last 210 seconds. Until then it shows "VPN (connecting)" in amber. In
 `/api/v1/state` this is `vpn_waits`, and `vpn` means connected.
 
+### Cards at the lights of the dashboard
+
+Rest the mouse on a light under Modes Enabled or Network Status, and a card with its details opens. PPPoS shows the
+same values as PPPoS Status on the page About, WX the present weather. A click or a tap keeps the card open until
+the next one or Escape. What needs the login is shown at once if this tab of the browser has logged in, and after "Show" otherwise.
+
 ### New web pages
 
 The pages have the same tabs, names and order as before, in softer colors, with a dark theme and

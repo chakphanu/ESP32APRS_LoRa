@@ -2,6 +2,7 @@
 import { h, about, card, deviceTime, facts, get, pill, poll, shortTime, usage } from "./core.js";
 import { text, labels, choices, heardColumns, radioModes, wifiModes } from "./text.js";
 import { help } from "./help.js";
+import { lampCards } from "./lamps.js";
 import { showStation, stationName, symbolIcon } from "./heard.js";
 
 const two = (n) => String(Math.floor(n)).padStart(2, "0");
@@ -109,15 +110,17 @@ function heardTable(page) {
 export default async function dashboard(page) {
   const has = await get("system");
   const top = h("dl", { className: "tiles" });
-  const lamps = (title, names) => {
-    const all = names.map((name) => pill(h("span"), false, name));
+  const cards = lampCards(page);
+  const lamps = (title, names, keys) => {
+    const all = names.map((name) => pill(h("button", { type: "button" }), false, name));
     const node = card(title, h("div", { className: "lamps" }, all));
     node.set = (...on) => on.forEach((value, i) => pill(all[i], value, names[i]));
     node.lamps = all;
+    cards.add(node, all, keys);
     return node;
   };
   const network = [["APRS-IS", "aprs_is"], has.vpn && ["VPN", "vpn"], has.modem && ["PPPoS", "ppp"], has.mqtt && ["MQTT", "mqtt"]].filter(Boolean);
-  const modes = lamps(text.modesEnabled, [text.igate, text.digi, text.wx, text.tracker]), links = lamps(text.networkStatus, network.map(([name]) => name));
+  const modes = lamps(text.modesEnabled, [text.igate, text.digi, text.wx, text.tracker], ["igate", "digi", "wx", "tracker"]), links = lamps(text.networkStatus, network.map(([name]) => name), network.map(([, key]) => key));
   const counters = facts(text.statistics, ["RADIO RX", "PACKET RX", "PACKET TX", labels.rf_to_inet, labels.inet_to_rf, text.digi, "DROP/ERR"]);
   const gps = facts([text.gpsInfo + " ", h("a", { href: "#/gnss" }, "[View]")], ["LAT", "LON", "ALT", "SAT"]);
   gps.hidden = true;
@@ -131,22 +134,23 @@ export default async function dashboard(page) {
       ["SPIFFS(KByte)", now.files == null ? "--" : memory(now.files, now.files_size)], now.sd_size && ["SD Card(MByte)", (now.sd_size / 1048576).toFixed(1)],
       now.battery != null && ["VBat(V)", now.battery.toFixed(2)], ["CPU(Mhz)", now.cpu], ["CPU.Temp(\u00b0C)", known(now.cpu_temperature)]];
     top.replaceChildren(...tiles.filter(Boolean).map(([name, value]) => h("div", null, h("dt", null, name), h("dd", null, value))));
-    const cards = now.radios.map((radio, i) => radioFacts(radio, !i));
-    if ("fan" in now) cards[0].append(h("dl", null, h("dt", null, text.fan), h("dd", null, `${known(now.fan_temperature, "\u00b0C")}/${now.fan}%`)));
+    const setups = now.radios.map((radio, i) => radioFacts(radio, !i));
+    if ("fan" in now) setups[0].append(h("dl", null, h("dt", null, text.fan), h("dd", null, `${known(now.fan_temperature, "\u00b0C")}/${now.fan}%`)));
     if (now.server != null) {
       const server = facts("APRS-IS SERVER", ["HOST", "PORT"]);
       server.set(now.server, now.port);
-      cards.push(server);
+      setups.push(server);
     }
-    cards.push(wifi);
+    setups.push(wifi);
     if ("bluetooth" in now) {
       const bluetooth = facts(text.bluetoothInfo, ["Master", labels.bt_name, labels.bt_mode]);
       bluetooth.set(pill(h("span"), now.bluetooth, now.bluetooth ? text.enabled : text.disabled), now.bluetooth_name, choices.bt_mode[now.bluetooth_mode]);
-      cards.push(bluetooth);
+      setups.push(bluetooth);
     }
-    setup.replaceChildren(...cards);
+    setup.replaceChildren(...setups);
     wifi.draw(now);
     heard.setZone(now.time_zone);
+    cards.update("dashboard", now);
   });
   poll(page, "state", 5, (now) => {
     modes.set(now.igate, now.digi, now.wx, now.tracker);
@@ -158,11 +162,13 @@ export default async function dashboard(page) {
     };
     if (now.aprs_is_rx) part("aprs_is", "APRS-IS (RX only)");
     if (now.vpn_waits) part("vpn", "VPN (connecting)");
+    cards.update("state", now);
   });
   poll(page, "statistics", 3, (now) => {
     counters.set(now.radio_rx, now.packet_rx, now.packet_tx, now.rf2inet, now.inet2rf, now.digi, now.drop + "/" + now.error);
     wifi.draw(now);
     heard.update(now.heard);
+    cards.update("statistics", now);
   });
   poll(page, "gnss", 10, (now) => {
     gps.hidden = !now.enabled;

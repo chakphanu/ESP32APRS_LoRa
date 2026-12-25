@@ -88,6 +88,7 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 - NAWS4 can send its log to a syslog server by UDP, set on the page System; off by default. The log also tells whether
   the VPN server answers.
+- The lights of the dashboard open a card with details, by mouse, tap or keyboard. PPPoS shows what the page About does.
 - NAWS4 has a new tab Logging that shows the debug log of the device as it is written, also with syslog off.
 - New web pages with the old tabs and names, a dark theme, a layout for phones, and explanations in English or Thai.
   They use a JSON API under `/api/v1`. [web-ui-map.md](docs/web-ui-map.md) says where each old field is now.

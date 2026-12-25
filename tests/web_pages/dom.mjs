@@ -69,6 +69,7 @@ class Element extends EventTarget {
     this.append(...nodes);
   }
   before(...nodes) { const up = this.parent, added = up.#adopt(nodes); up.nodes.splice(up.nodes.indexOf(this), 0, ...added); }
+  after(...nodes) { const up = this.parent, added = up.#adopt(nodes); up.nodes.splice(up.nodes.indexOf(this) + 1, 0, ...added); }
   replaceWith(...nodes) { if (!this.parent) return; this.before(...nodes); this.remove(); }
   remove() {
     if (this.parent) this.parent.nodes.splice(this.parent.nodes.indexOf(this), 1);
@@ -90,6 +91,7 @@ class Element extends EventTarget {
   * all() { for (const n of this.children) { yield n; yield* n.all(); } }
 }
 
+globalThis.sessionStorage = {};
 export const document = globalThis.document = {
   createElement: (tag) => new Element(tag), hidden: false, title: "", documentElement: new Element("html"),
 };

@@ -193,8 +193,11 @@ dt b { display: inline-block; width: .8rem; height: .8rem; margin-right: .5rem; 
 .side .card[hidden] { display: none; }
 .side button { min-height: 1.5rem; padding: 0 .5rem; }
 .lamps { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; text-align: center; }
-.lamps .pill { padding: 0 .3rem; }
-.lamps .part { grid-column: 1 / -1; }
+.lamps > .pill { min-height: 0; padding: 0 .3rem; border: 0; font-size: .85rem; }
+/* The card of a lamp stands beside the lamps, over the heard stations. */
+.side > .card:has(> .lamps) { position: relative; }
+.side .info { position: absolute; z-index: 8; left: 100%; width: 21rem; box-shadow: 0 .25rem 1rem rgb(0 0 0 / .4); text-align: left; }
+.lamps > .part { grid-column: 1 / -1; }
 .heard { --pad: .5rem; }
 .heard table { font-size: .85rem; }
 .heard th, .heard td { padding: .2rem .3rem; text-align: center; white-space: normal; overflow-wrap: normal; word-break: normal; }
@@ -284,6 +287,7 @@ code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: brea
   .side .card { order: 2; }
   .board > .side > :nth-child(-n+2) { order: 0; }
   .heard { order: 1; }
+  .side .info { left: var(--pad); right: var(--pad); width: auto; margin-top: 2rem; }
   /* What is hidden here is in the details of the station. */
   .heard .path, .heard .packet, .heard .freqErr { display: none; }
   .heard th, .heard td { padding: .3rem .1rem; }
