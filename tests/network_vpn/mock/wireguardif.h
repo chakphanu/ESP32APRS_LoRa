@@ -1,0 +1,21 @@
+#pragma once
+#include "lwip/tcpip.h"
+#define WIREGUARDIF_INVALID_INDEX (0xFF)
+struct wireguardif_init_data
+{
+    const char *private_key;
+    uint16_t listen_port;
+    netif *bind_netif;
+};
+struct wireguardif_peer
+{
+    const char *public_key;
+    const uint8_t *preshared_key;
+    ip_addr_t allowed_ip, allowed_mask, endpoint_ip;
+    uint16_t endport_port;
+};
+err_t wireguardif_init(netif *);
+void wireguardif_peer_init(wireguardif_peer *);
+err_t wireguardif_add_peer(netif *, wireguardif_peer *, uint8_t *index);
+err_t wireguardif_connect(netif *, uint8_t index);
+err_t wireguardif_changedevice(netif *);

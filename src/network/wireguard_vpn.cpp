@@ -10,6 +10,7 @@
 extern "C" {
 #include "wireguardif.h"
 #include "wireguard.h"
+#include "wireguard-platform.h"
 }
 
 namespace {
@@ -44,12 +45,24 @@ void setUp()
     wg.bind_netif = NULL; // NB! not working on ESP32 even if set!
 
     if(wg_netif==NULL){
+        // The random numbers of the keys. Without this mbedTLS calls an entropy source that is not there.
+        if (wireguard_platform_init() != ESP_OK)
+        {
+            log_e("VPN: no random numbers");
+            return;
+        }
         // Register the new WireGuard network interface with lwIP
         LOCK_TCPIP_CORE();
         wg_netif = netif_add(&wg_netif_struct, ip_2_ip4(&ipaddr), ip_2_ip4(&netmask), ip_2_ip4(&gateway), &wg, &wireguardif_init, &ip_input);
         // Mark the interface as administratively up, link up flag is set automatically when peer connects
-        netif_set_up(wg_netif);
+        if (wg_netif != NULL)
+            netif_set_up(wg_netif);
         UNLOCK_TCPIP_CORE();
+        if (wg_netif == NULL)
+        {
+            log_e("VPN: no tunnel, check the private key");
+            return;
+        }
     }
 
     // Initialise the first WireGuard peer structure
