@@ -38,7 +38,6 @@ void AprsIsLink::close(AprsIsState why)
     reason = why;
     socket.stop();
     session.failed(millis());
-    fw::memory::noteMemory("APRS-IS connection", fw::memory::Kind::Estimate, 0);
 }
 
 AprsIsLink::Event AprsIsLink::service()
@@ -61,13 +60,8 @@ AprsIsLink::Event AprsIsLink::service()
             port = config.aprs_port;
             memcpy(host, config.igate_host, sizeof(host));
             memcpy(filter, config.igate_filter, sizeof(filter));
-            bool connected = valid && memchr(host, 0, sizeof(host)) && memchr(filter, 0, sizeof(filter));
-            if (connected)
-            {
-                const fw::memory::Estimate estimate("APRS-IS connection");
-                connected = socket.connect(host, port, 3000);
-            }
-            if (!connected)
+            if (!valid || !memchr(host, 0, sizeof(host)) || !memchr(filter, 0, sizeof(filter)) ||
+                !socket.connect(host, port, 3000))
             {
                 close(valid ? AprsIsState::NoServer : AprsIsState::BadCall);
                 return Event::None;

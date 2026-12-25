@@ -1,8 +1,6 @@
 #include "app/memory_ledger.h"
 
-#include "app/task_stacks.h"
 #include <cstring>
-#include <esp_heap_caps.h>
 #include <esp_memory_utils.h>
 #include <freertos/FreeRTOS.h>
 
@@ -18,19 +16,6 @@ struct Slot
 Slot slots[ledgerRows];
 uint32_t refused;
 portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-
-uint32_t notedHeap()
-{
-    uint32_t sum = 0;
-    portENTER_CRITICAL(&mux);
-    for (const Slot &slot : slots)
-        if (slot.owner && Kind(slot.kind) == Kind::Heap)
-            sum += slot.bytes;
-    portEXIT_CRITICAL(&mux);
-    return sum;
-}
-
-uint32_t freeHeap() { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL); }
 
 } // namespace
 
@@ -95,25 +80,6 @@ uint32_t memoryNotesRefused()
     const uint32_t count = refused;
     portEXIT_CRITICAL(&mux);
     return count;
-}
-
-Estimate::Estimate(const char *owner, bool starts) : owner_(starts ? owner : nullptr)
-{
-    if (!owner_)
-        return;
-    noted_ = notedHeap();
-    stacks_ = knownStackBytes();
-    free_ = freeHeap();
-}
-
-Estimate::~Estimate()
-{
-    if (!owner_)
-        return;
-    const int64_t taken = int64_t(free_) - freeHeap() - (int64_t(notedHeap()) - noted_) -
-                          (int64_t(knownStackBytes()) - stacks_);
-    if (taken > 0)
-        noteMemory(owner_, Kind::Estimate, uint32_t(taken));
 }
 
 } // namespace fw::memory

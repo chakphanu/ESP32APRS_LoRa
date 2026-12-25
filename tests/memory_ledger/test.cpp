@@ -1,4 +1,4 @@
-// The memory ledger, the estimate around a start and the stacks of the other tasks.
+// The memory ledger and the stacks of the other tasks.
 #include "app/memory_ledger.h"
 #include "app/task_stacks.h"
 #include "system_stacks.h"
@@ -15,9 +15,6 @@
 using fw::memory::Kind;
 using fw::memory::noteMemory;
 using fw::memory::Row;
-
-static uint32_t stackBytes = 0;
-uint32_t knownStackBytes() { return stackBytes; }
 
 static bool noMemory = false;
 void *operator new[](std::size_t size, const std::nothrow_t &) noexcept
@@ -118,47 +115,6 @@ static void testBlocks()
     mockPsram = nullptr;
 }
 
-static void testEstimate()
-{
-    mockFreeHeap = 100000;
-    {
-        const fw::memory::Estimate estimate("WiFi");
-        mockFreeHeap -= 5000;
-    }
-    assert(bytesOf("WiFi", Kind::Estimate) == 5000);
-    { // Nothing taken, or more free than before: the last value stays.
-        const fw::memory::Estimate estimate("WiFi");
-        mockFreeHeap += 10;
-    }
-    assert(bytesOf("WiFi", Kind::Estimate) == 5000);
-    { // What is noted by size meanwhile, and new stacks, are counted there.
-        noteMemory("moves", Kind::Heap, 4000);
-        const fw::memory::Estimate estimate("Web");
-        mockFreeHeap -= 20000;
-        noteMemory("block", Kind::Heap, 3000);
-        noteMemory("moves", Kind::Heap, 4500);
-        noteMemory("outside", Kind::Psram, 900);
-        stackBytes += 8192;
-    }
-    assert(bytesOf("Web", Kind::Estimate) == 20000 - 3000 - 500 - 8192);
-    { // All of it is noted already.
-        const fw::memory::Estimate estimate("none");
-        mockFreeHeap -= 100;
-        noteMemory("block", Kind::Heap, 3100);
-    }
-    assert(bytesOf("none", Kind::Estimate) == -1);
-    {
-        const fw::memory::Estimate estimate("off", false);
-        mockFreeHeap -= 100;
-    }
-    assert(bytesOf("off", Kind::Estimate) == -1);
-    for (const char *owner : {"block", "moves"})
-        noteMemory(owner, Kind::Heap, 0);
-    noteMemory("outside", Kind::Psram, 0);
-    for (const char *owner : {"WiFi", "Web"})
-        noteMemory(owner, Kind::Estimate, 0);
-}
-
 static void testThreads()
 {
     std::atomic<bool> stop{false};
@@ -216,7 +172,6 @@ static void testSystemStacks()
     measureSystemStacks(ours, 3);
     assert(copySystemStacks(out) == 3);
     noMemory = false;
-    assert(existingSystemStackBytes() == 1536);
 
     mockTasks.assign(systemStackRows + 5, {"tiT", 1});
     measureSystemStacks(nullptr, 0);
@@ -228,7 +183,6 @@ int main()
     testRows();
     testFull();
     testBlocks();
-    testEstimate();
     testThreads();
     testSystemStacks();
     puts("Memory ledger passed");

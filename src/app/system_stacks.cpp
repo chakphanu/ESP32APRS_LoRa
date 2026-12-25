@@ -52,15 +52,6 @@ uint32_t systemStackSize(const char *name)
     return 0;
 }
 
-uint32_t existingSystemStackBytes()
-{
-    uint32_t sum = 0;
-    for (const Known &task : known)
-        if (xTaskGetHandle(task.name))
-            sum += task.size;
-    return sum;
-}
-
 bool systemStacksWanted() { return wanted.exchange(false); }
 
 void measureSystemStacks(const TaskHandle_t *ours, unsigned count)

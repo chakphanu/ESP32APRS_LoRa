@@ -143,7 +143,6 @@ void webService()
 	{
 		return;
 	}
-	const fw::memory::Estimate estimate("Web server");
 	// The first handler, so it sees every request before a route does.
 	fw::web::guardRequests(async_server);
 

@@ -34,7 +34,7 @@ done
 for chip in -DCONFIG_IDF_TARGET_ESP32 -DCONFIG_IDF_TARGET_ESP32S3; do
     "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -DBLUETOOTH -DSOC_UART_NUM=2 -DSOC_UART_HP_NUM=2 -DSOC_I2C_NUM=1 -DportTICK_PERIOD_MS=1 $chip \
         -Imock -I../serial/mock -I"$tmp" -I../../include -I../../lib/LibAPRS_LoRa \
-        test.cpp ../../src/commands/bt.cpp ../../src/aprs/telemetry_owner.cpp ../../src/aprs/packet.cpp ../memory_ledger/stub.cpp "$tmp/KISS.o" "$tmp/AX25.o" "$tmp/crc.o" "$tmp/WString.cpp" "$tmp/Stream.cpp" "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
+        test.cpp ../../src/commands/bt.cpp ../../src/aprs/telemetry_owner.cpp ../../src/aprs/packet.cpp "$tmp/KISS.o" "$tmp/AX25.o" "$tmp/crc.o" "$tmp/WString.cpp" "$tmp/Stream.cpp" "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
     "$tmp/test"
 done
 # The stream under the port of the BLE chips, as the library has it.

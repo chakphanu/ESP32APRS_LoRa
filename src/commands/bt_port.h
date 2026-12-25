@@ -2,7 +2,6 @@
 
 // The serial port over Bluetooth of the chip: classic Bluetooth on the first ESP32, the Nordic
 // UART service over BLE on the later ones. For bt.cpp only.
-#include "app/memory_ledger.h"
 #include "at_command.h"
 #include "commands/ble_power.h"
 #include "config.h"
@@ -189,7 +188,6 @@ void startPort()
     // taskNetwork is made anew after a light sleep. The port has stayed and belongs to taskAPRS.
     if (portStarted)
         return;
-    const fw::memory::Estimate estimate("Bluetooth");
     // Initialize BLE stack and Nordic UART service
     NimBLEDevice::init(config.bt_name);
     applyPower();

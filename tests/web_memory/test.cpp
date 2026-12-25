@@ -49,7 +49,6 @@ unsigned copySystemStacks(SystemStack (&out)[systemStackRows])
     return systemStackRows;
 }
 uint32_t systemStackSize(const char *name) { return !std::strcmp(name, "wifi") ? 0 : 4294967295U; }
-uint32_t knownStackBytes() { return 0; }
 
 // The buffer of an answer is the only large block.
 void *operator new[](std::size_t size, const std::nothrow_t &) noexcept
@@ -107,7 +106,7 @@ int main()
     fw::memory::noteMemory("Settings", Kind::Fixed, 4088);
     fw::memory::noteMemory("Rain history", Kind::Heap, 11520);
     fw::memory::noteMemory("Packet history", Kind::Psram, 2400);
-    fw::memory::noteMemory("WiFi", Kind::Estimate, 1073741823);
+    fw::memory::noteMemory("Messages", Kind::Heap, 1073741823);
     mockRtcSize = 8192;
     mockRtcFree = 8000;
     std::string all = talk();
@@ -119,7 +118,7 @@ int main()
     // The login notes its own table.
     assert(has(all, "\"ledger\":[{\"owner\":\"Web logins\",\"kind\":\"fixed\",\"bytes\":"));
     assert(has(all, "},{\"owner\":\"Settings\",\"kind\":\"fixed\",\"bytes\":4088},{\"owner\":\"Rain history\",\"kind\":\"heap\",\"bytes\":11520},"
-                    "{\"owner\":\"Packet history\",\"kind\":\"psram\",\"bytes\":2400},{\"owner\":\"WiFi\",\"kind\":\"estimate\",\"bytes\":1073741823}],\"refused\":0,"));
+                    "{\"owner\":\"Packet history\",\"kind\":\"psram\",\"bytes\":2400},{\"owner\":\"Messages\",\"kind\":\"heap\",\"bytes\":1073741823}],\"refused\":0,"));
     // A stack that is not measured has no line, and an unknown size no number.
     assert(has(all, "\"stacks\":[{\"name\":\"LOOP\",\"free\":1024,\"size\":8192},{\"name\":\"LOOP\""));
     assert(!has(all, "APRS") && has(all, "{\"name\":\"IDLE0\",\"free\":700,\"size\":4294967295},{\"name\":\"wifi\",\"free\":1200}]}"));
@@ -129,7 +128,7 @@ int main()
     for (size_t i = 0; i < fw::memory::ledgerRows; ++i)
     {
         std::snprintf(names[i], sizeof(names[i]), "An owner with a name of forty bytes %02zu", i);
-        fw::memory::noteMemory(names[i], Kind::Estimate, 1073741823);
+        fw::memory::noteMemory(names[i], Kind::Heap, 1073741823);
     }
     longNames = true;
     all = talk();

@@ -13,7 +13,7 @@ globalThis.fetch = async (url) => {
 
 const full = { sram: 524288, code: 86528, data: 91903, heap: 301824, free: 80000, least: 61440, block: 40960, rtc_heap: 8192, rtc_free: 8000,
   psram: 0, psram_free: 0, restart_below: 40000, refused: 0,
-  ledger: [{ owner: "Settings", kind: "fixed", bytes: 4088 }, { owner: "<img src=x>", kind: "heap", bytes: 11520 }, { owner: "WiFi", kind: "estimate", bytes: 50000 }],
+  ledger: [{ owner: "Settings", kind: "fixed", bytes: 4088 }, { owner: "<img src=x>", kind: "heap", bytes: 11520 }, { owner: "Log rows", kind: "heap", bytes: 50000 }],
   stacks: [{ name: "LOOP", free: 4000, size: 8192 }, { name: "NET", free: 1535, size: 6144 }, { name: "SENSOR", free: 896, size: 3584 },
     { name: "<b>wifi", free: 1200 }] };
 
@@ -44,16 +44,16 @@ assert.equal(bar().getAttribute("role"), "img");
 assert.equal(bar().getAttribute("ariaLabel"), "Code in RAM 86,528, Fixed data 91,903, Heap used 221,632, Heap free 72,000, Cache and system 52,225");
 shown(/Code in RAM86,528Fixed data91,903Heap used221,632Heap free72,000Cache and system52,225SRAM of the chip524,288The heap also has 8,192 byte of RTC memory/);
 shown(/Heap used\/free\/total:216.6\/78.1\/294.8Lowest free since the start:60.0Largest free block:40.0Restart when free is below:39.1/);
-assert.doesNotMatch(page.textContent, /PSRAM used|Other PSRAM/);
+assert.doesNotMatch(page.textContent, /PSRAM used|Unknown PSRAM/);
 
-// By size, the stacks of known size in one row, and then what nobody has noted.
+// By size, the stacks of known size in one row, and then what is unknown.
 assert.deepEqual(rows(0), [
-  ["WiFi", "50,000", "16.6 %", "Estimate"],
+  ["Log rows", "50,000", "16.6 %", "Heap"],
   ["Task stacks", "17,920", "5.9 %", "Heap"],
   ["<img src=x>", "11,520", "3.8 %", "Heap"],
   ["Settings", "4,088", "4.4 %", "Fixed"],
-  ["Other fixed data", "87,815", "95.6 %", "Fixed"],
-  ["Other heap", "142,384", "47.2 %", "Heap"],
+  ["Unknown fixed data", "87,815", "95.6 %", "Fixed"],
+  ["Unknown heap", "142,384", "47.2 %", "Heap"],
 ]);
 // Less than a quarter free is marked; a stack without a size shows only what is free.
 assert.deepEqual(rows(1), [
@@ -66,14 +66,14 @@ assert.deepEqual(all("TABLE")[1].children[1].children.map((n) => n.className), [
 assert.equal(all("IMG").length, 0);
 assert.doesNotMatch(page.textContent, /list full/);
 
-// Estimates can take more than is used: no negative rest. A board with PSRAM, a full list,
+// The numbers are read one after the other and may not fit: no negative rest. A board with PSRAM, a full list,
 // and a chip whose size is not known.
 const { sram, ...unknown } = full;
 await next({ ...unknown, rtc_heap: 0, rtc_free: 0, psram: 8388608, psram_free: 8000000, refused: 3,
-  ledger: [{ owner: "WiFi", kind: "estimate", bytes: 300000 }, { owner: "Settings", kind: "fixed", bytes: 100000 }, { owner: "Log rows", kind: "psram", bytes: 65536 }] });
+  ledger: [{ owner: "Rain", kind: "heap", bytes: 300000 }, { owner: "Settings", kind: "fixed", bytes: 100000 }, { owner: "Log rows", kind: "psram", bytes: 65536 }] });
 assert.deepEqual(rows(0).map(([owner, bytes, share]) => [owner, bytes, share]), [
-  ["WiFi", "300,000", "99.4 %"], ["Settings", "100,000", "108.8 %"], ["Log rows", "65,536", "0.8 %"], ["Task stacks", "17,920", "5.9 %"],
-  ["Other fixed data", "0", "0.0 %"], ["Other heap", "0", "0.0 %"], ["Other PSRAM", "323,072", "3.9 %"],
+  ["Rain", "300,000", "99.4 %"], ["Settings", "100,000", "108.8 %"], ["Log rows", "65,536", "0.8 %"], ["Task stacks", "17,920", "5.9 %"],
+  ["Unknown fixed data", "0", "0.0 %"], ["Unknown heap", "0", "0.0 %"], ["Unknown PSRAM", "323,072", "3.9 %"],
 ]);
 assert.deepEqual(bar().children.map((n) => n.className), ["part-code", "part-data", "part-used", "part-free"]);
 assert.doesNotMatch(page.textContent, /SRAM of the chip|RTC memory/);
@@ -84,7 +84,7 @@ shown(/3 notes found the list full/);
 const { code, data, stacks, ...bare } = full;
 await next({ ...bare, ledger: [], sram: 1000 });
 assert.deepEqual(bar().children.map((n) => n.className), ["part-used", "part-free"]);
-assert.deepEqual(rows(0).map(([owner]) => owner), ["Other heap"]);
+assert.deepEqual(rows(0).map(([owner]) => owner), ["Unknown heap"]);
 assert.deepEqual(rows(1), []);
 console.log("Memory page passed");
 process.exit(0);

@@ -1,6 +1,5 @@
 // The WireGuard tunnel. Built only with the feature, see include/wireguard_vpn.h.
 #include "wireguard_vpn.h"
-#include "app/memory_ledger.h"
 #include "main.h"
 #include "millis_timer.h"
 #include "network/modem.h"
@@ -56,7 +55,6 @@ void setUp()
     wg.bind_netif = NULL; // NB! not working on ESP32 even if set!
 
     if(wg_netif==NULL){
-        const fw::memory::Estimate estimate("VPN (WireGuard)");
         // The random numbers of the keys. Without this mbedTLS calls an entropy source that is not there.
         if (wireguard_platform_init() != ESP_OK)
         {

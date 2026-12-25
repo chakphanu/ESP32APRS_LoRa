@@ -28,5 +28,3 @@ inline constexpr unsigned systemStackRows = 18;
 unsigned copySystemStacks(SystemStack (&out)[systemStackRows]);
 // The size of the stack of such a task, 0 where no constant tells it.
 uint32_t systemStackSize(const char *name);
-// The sum of the stacks of known size of the tasks that exist now.
-uint32_t knownStackBytes();

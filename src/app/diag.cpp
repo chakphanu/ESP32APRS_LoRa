@@ -16,20 +16,6 @@ std::atomic<uint32_t> stackFree[taskStackCount], stackSize[taskStackCount];
 
 TaskStack taskStack(unsigned index) { return {stackNames[index], stackFree[index], stackSize[index]}; }
 
-uint32_t knownStackBytes()
-{
-    // The loop task is always there.
-    uint32_t sum = getArduinoLoopTaskStackSize() + existingSystemStackBytes();
-    const auto add = [&sum](TaskHandle_t task, uint32_t size) { sum += task ? size : 0; };
-    add(taskAPRSHandle, STACK_TASK_APRS);
-    add(taskNetworkHandle, STACK_TASK_NETWORK);
-    add(taskSensorHandle, STACK_TASK_SENSOR);
-    add(taskAPRSPollHandle, STACK_TASK_APRSPOLL);
-    add(taskGPSHandle, STACK_TASK_GPS);
-    add(taskSerialHandle, STACK_TASK_SERIAL);
-    return sum;
-}
-
 // Minimum free stack (in bytes) each task has ever had. ESP-IDF counts task
 // stacks in bytes and uxTaskGetStackHighWaterMark() returns bytes as well, so
 // a task whose value gets close to 0 is dangerously close to the canary.

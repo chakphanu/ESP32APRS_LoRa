@@ -8,7 +8,6 @@
 #include <string>
 #include <vector>
 
-#include "app/memory_ledger.h"
 #include "millis_timer.h"
 #include "network/tx_power.h"
 

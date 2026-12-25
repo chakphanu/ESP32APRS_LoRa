@@ -67,12 +67,10 @@ bool MqttLink::publish(std::string_view topic, std::string_view payload)
 void MqttLink::setOnline(bool value)
 {
     portENTER_CRITICAL(&mux);
-    const bool lost = online.exchange(value) && !value;
+    online = value;
     if (!value)
         queue.clear();
     portEXIT_CRITICAL(&mux);
-    if (lost)
-        fw::memory::noteMemory("MQTT connection", fw::memory::Kind::Estimate, 0);
 }
 
 void MqttLink::service(bool linkUp)
@@ -121,12 +119,7 @@ void MqttLink::connect()
     client.setServer(settings.host, settings.port);
     client.setCallback(received);
     client.setSocketTimeout(answerTimeoutSeconds);
-    bool accepted;
-    {
-        const fw::memory::Estimate estimate("MQTT connection");
-        accepted = settings.user[0] ? client.connect(id, settings.user, settings.pass) : client.connect(id);
-    }
-    if (!accepted)
+    if (!(settings.user[0] ? client.connect(id, settings.user, settings.pass) : client.connect(id)))
     {
         log_d("MQTT Failed, rc=%d ", client.state());
         session.failed(millis());

@@ -1,5 +1,4 @@
 #include <Arduino.h>
-#include "app/memory_ledger.h"
 #include "input.h"
 #include "encoder.h"
 #include "main.h"
@@ -128,7 +127,6 @@ void serviceInput()
                             WiFi.disconnect(true); // Disconnect from the network
                             WiFi.persistent(false);
                             WiFi.mode(WIFI_OFF); // Switch WiFi off
-                            fw::memory::noteMemory("WiFi", fw::memory::Kind::Estimate, 0);
                         }
                         else
                         {

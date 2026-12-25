@@ -1,6 +1,5 @@
 #include "network/wifi.h"
 #include "main.h"
-#include "app/memory_ledger.h"
 #include "app/restart.h"
 #include "board/profile.h"
 #include "bus/uart.h"
@@ -177,11 +176,7 @@ static void prepareAccessPoint()
 static void radioMode(wifi_mode_t mode)
 {
     WiFi.setHostname(config.host_name);
-    // The driver takes its memory when the radio starts, and gives it back when it stops.
-    const fw::memory::Estimate estimate("WiFi", mode != WIFI_MODE_NULL && WiFi.getMode() == WIFI_MODE_NULL);
-    if (mode == WIFI_MODE_NULL)
-        fw::memory::noteMemory("WiFi", fw::memory::Kind::Estimate, 0);
-    else
+    if (mode != WIFI_MODE_NULL)
         prepareAccessPoint();
     WiFi.mode(mode);
     if (mode == WIFI_MODE_NULL)

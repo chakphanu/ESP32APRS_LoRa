@@ -1,5 +1,4 @@
-// Who has reserved how much RAM. What is measured, what is known by its size and what is
-// only an estimate are told apart, and what nobody has noted is "Other".
+// Who has reserved how much RAM. Only known sizes have an owner, the rest is "Unknown".
 import { h, card, fill, poll, usage } from "./core.js";
 import { text, memoryKinds, memoryParts, userColumns, stackColumns } from "./text.js";
 import { help } from "./help.js";
@@ -44,11 +43,11 @@ function users(now) {
   const stacks = (now.stacks || []).reduce((all, { size }) => all + (size || 0), 0);
   if (stacks) rows.push({ owner: text.taskStacks, bytes: stacks, kind: "heap" });
   rows.sort((a, b) => b.bytes - a.bytes);
-  const of = (...kinds) => rows.filter((row) => kinds.includes(row.kind));
-  const totals = { fixed: now.data, heap: now.heap, estimate: now.heap, psram: now.psram };
-  if (now.data != null) rows.push({ owner: text.otherData, bytes: rest(now.data, sum(of("fixed"))), kind: "fixed" });
-  rows.push({ owner: text.otherHeap, bytes: rest(now.heap - now.free, sum(of("heap", "estimate"))), kind: "heap" });
-  if (now.psram > 0) rows.push({ owner: text.otherPsram, bytes: rest(now.psram - now.psram_free, sum(of("psram"))), kind: "psram" });
+  const of = (kind) => rows.filter((row) => row.kind === kind);
+  const totals = { fixed: now.data, heap: now.heap, psram: now.psram };
+  if (now.data != null) rows.push({ owner: text.unknownData, bytes: rest(now.data, sum(of("fixed"))), kind: "fixed" });
+  rows.push({ owner: text.unknownHeap, bytes: rest(now.heap - now.free, sum(of("heap"))), kind: "heap" });
+  if (now.psram > 0) rows.push({ owner: text.unknownPsram, bytes: rest(now.psram - now.psram_free, sum(of("psram"))), kind: "psram" });
   return [table(userColumns, rows.map(({ owner, bytes, kind }) =>
     h("tr", null, h("td", null, owner), h("td", null, number(bytes)), h("td", null, share(bytes, totals[kind])), h("td", null, memoryKinds[kind])))),
   now.refused > 0 && note(fill(help.memoryFull, { count: now.refused })), note(help.memoryUsers)].filter(Boolean);

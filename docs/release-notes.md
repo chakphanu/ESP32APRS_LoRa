@@ -240,11 +240,9 @@ its lowest free value since the start, its largest free block and the free memor
 list of the owners by size, and for each task how much of its stack was used at the worst moment. The stacks are
 measured once a minute, those of the system only while the page is open.
 
-The list tells apart what is measured, known by size or only estimated. Fixed is a static object, Heap and PSRAM are
-blocks of a known size, and Estimate is the free memory before the start of WiFi, the modem, the VPN, Bluetooth, the
-web server, MQTT or the APRS-IS connection minus that after it. An estimate can hold memory that other work took at
-the same moment, and lacks what is taken later. What nobody has noted is shown as Other. The framework is built
-without heap tracing, so no exact owner can be asked for each block.
+Each owner stands with the size that it has really reserved: Fixed is a static object, Heap and PSRAM are blocks. What
+the device cannot tell the owner of is shown as Unknown. Among it is what WiFi, the modem, the VPN, the connections
+and the web server take, because the framework is built without heap tracing.
 
 ### The memory on the web pages
 

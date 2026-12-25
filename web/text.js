@@ -11,7 +11,7 @@ export const text = {
   chipRam: "Chip RAM (byte)", heapTitle: "Heap (KByte)", memoryUsers: "Who uses it (byte)", stacksTitle: "Stacks (byte)",
   heapUsage: "Heap used/free/total:", heapLeast: "Lowest free since the start:", heapBlock: "Largest free block:",
   heapRestart: "Restart when free is below:", psramUsage: "PSRAM used/free/total:", taskStacks: "Task stacks",
-  otherData: "Other fixed data", otherHeap: "Other heap", otherPsram: "Other PSRAM", stackLow: "(low)",
+  unknownData: "Unknown fixed data", unknownHeap: "Unknown heap", unknownPsram: "Unknown PSRAM", stackLow: "(low)",
 
   connected: "Connected", notConnected: "Not connected", disconnected: "Not connected, trying again", pause: "Pause", resume: "Resume", clear: "Clear",
 
@@ -117,7 +117,7 @@ export const chatStates = { waiting: ["2/3", "tries left"], received: ["RX", "re
 
 // The page Memory: the parts of the chip, and the columns of its tables.
 export const memoryParts = { code: "Code in RAM", data: "Fixed data", used: "Heap used", free: "Heap free", system: "Cache and system", sram: "SRAM of the chip" };
-export const memoryKinds = { fixed: "Fixed", heap: "Heap", psram: "PSRAM", estimate: "Estimate" };
+export const memoryKinds = { fixed: "Fixed", heap: "Heap", psram: "PSRAM" };
 export const userColumns = ["Owner", "Byte", "Share", "Kind"];
 export const stackColumns = ["Task", "Used at most", "Size", "Free"];
 

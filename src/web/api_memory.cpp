@@ -41,7 +41,7 @@ void describeRam(JsonObject &json)
 
 void describeLedger(JsonObject &json)
 {
-    static constexpr const char *kinds[] = {"fixed", "heap", "psram", "estimate"};
+    static constexpr const char *kinds[] = {"fixed", "heap", "psram"};
     memory::Row rows[memory::ledgerRows];
     const size_t count = memory::readMemory(rows);
     json.beginList("ledger");

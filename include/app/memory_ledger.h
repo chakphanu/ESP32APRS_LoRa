@@ -7,8 +7,9 @@
 // notes itself once it has it. A call never allocates and never logs, any task may make it.
 namespace fw::memory {
 
-// Static object, block of the internal heap, block in PSRAM, or what a start has taken.
-enum class Kind : uint8_t { Fixed, Heap, Psram, Estimate };
+// Static object, block of the internal heap or block in PSRAM. Only a known size is noted:
+// what ESP-IDF and the libraries take is unknown, and the page says so.
+enum class Kind : uint8_t { Fixed, Heap, Psram };
 
 struct Row
 {
@@ -37,21 +38,5 @@ void noteBlock(const char *owner, const void *block, uint32_t bytes);
 size_t readMemory(Row (&out)[ledgerRows]);
 // The notes that found the table full.
 uint32_t memoryNotesRefused();
-
-// Around a start that takes memory out of sight, such as that of WiFi: the free internal
-// heap before minus the one after. What is noted as Heap meanwhile and the stacks of
-// known size that were made are counted there, not here. Other tasks allocate too.
-class Estimate
-{
-public:
-    explicit Estimate(const char *owner, bool starts = true);
-    ~Estimate();
-    Estimate(const Estimate &) = delete;
-    Estimate &operator=(const Estimate &) = delete;
-
-private:
-    const char *owner_;
-    uint32_t free_ = 0, noted_ = 0, stacks_ = 0;
-};
 
 } // namespace fw::memory
