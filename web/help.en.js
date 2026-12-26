@@ -9,7 +9,7 @@ export default {
   jobLost: "The device has started something else meanwhile. Try again.",
   streamFull: "Too many browsers watch this, trying again",
   noPackets: "Waiting for packets. They appear here when the radio receives them.",
-  signalDigi: "The signal of a digipeated packet is that of the digipeater. Those frames are hollow points and not in min, average and max.",
+  signalDigi: "The signal of a digipeated packet is that of the digipeater. Those frames are not in min, average and max.",
   signalAirtime: "Airtime is worked out from the length and our radio settings. The preamble of the sender is taken to be ours.",
   gnssOff: "The GNSS receiver is off. Turn it on under {link}.",
   noSignals: "Waiting for GSV sentences.",

@@ -32,8 +32,8 @@ struct StationWork
 
 // Room for one row of the list.
 constexpr size_t stationCapacity = 768;
-// Room for the signal statistics, and for one sample of them.
-constexpr size_t signalCapacity = 256 + 32 * aprs::HeardSignal::ringSize;
+// Room for the signal statistics.
+constexpr size_t signalCapacity = 256;
 // Room for the packet, its longest text and the names around it, every byte escaped.
 constexpr size_t stationDetailCapacity = 2048 + 6 * (aprs::tnc2Capacity + sizeof(AprsPacket::data)) + signalCapacity;
 

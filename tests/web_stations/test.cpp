@@ -188,28 +188,25 @@ static void testSignal()
     const std::string line = "N0CALL-1>APRS:>hello";
     receive(line, "N0CALL-1", 1, heardAs(-110, -5, 1810, 5));
     receive(line, "N0CALL-1", 1, heardAs(-100.5f, 7.25f, 1650, 8));
-    // Of the digipeater: counted and sampled, not in the minimum, average and maximum.
+    // Of the digipeater: counted, not in the minimum, average and maximum.
     const std::string row = receive("N0CALL-1>APRS,WIDE1-1*:>hello", "N0CALL-1", 1, heardAs(-30, 12, 2000, 5));
     const std::string list = get("/api/v1/stations");
     assert(has(list, "\"rssi\":-30.0,\"freq_error\":-12345,\"snr\":12.0,\"airtime\":2000,\"coding_rate\":5}"));
     std::string text = detail(row);
     assert(has(text, "\"snr\":12.0,\"airtime\":2000,\"coding_rate\":5,"));
     assert(has(text, "\"signal\":{\"direct\":2,\"digipeated\":1,\"airtime\":5460,"
-                     "\"rssi_min\":-110.0,\"rssi_avg\":-105.2,\"rssi_max\":-100.5,\"snr_min\":-5.0,\"snr_avg\":1.1,\"snr_max\":7.2,\"samples\":[["));
-    // The oldest first, each with its time, RSSI, SNR and whether it was digipeated.
-    const size_t first = text.find(",-110.0,-5.0,0],["), second = text.find(",-100.5,7.2,0],["), third = text.find(",-30.0,12.0,1]]},\"length\":");
-    assert(first != std::string::npos && second > first && third > second && third != std::string::npos);
+                     "\"rssi_min\":-110.0,\"rssi_avg\":-105.2,\"rssi_max\":-100.5,\"snr_min\":-5.0,\"snr_avg\":1.1,\"snr_max\":7.2},\"length\":"));
 
     // Only LoRa measures the SNR.
     config.rf.mode = RF_MODE_GFSK;
     text = detail(row);
-    assert(has(text, "\"rssi_max\":-100.5,\"snr_min\":null,\"snr_avg\":null,\"snr_max\":null,\"samples\":[[") && has(text, ",-30.0,null,1]]"));
+    assert(has(text, "\"rssi_max\":-100.5,\"snr_min\":null,\"snr_avg\":null,\"snr_max\":null},"));
     config.rf.mode = RF_MODE_LoRa;
 
     // Without a direct frame there is no minimum, and without any airtime no total.
     const std::string digipeated = receive("N0CALL-2>APRS,WIDE1-1*:>hello", "N0CALL-2");
     assert(has(detail(digipeated), "\"signal\":{\"direct\":0,\"digipeated\":1,\"airtime\":null,"
-                                   "\"rssi_min\":null,\"rssi_avg\":null,\"rssi_max\":null,\"snr_min\":null,\"snr_avg\":null,\"snr_max\":null,\"samples\":[["));
+                                   "\"rssi_min\":null,\"rssi_avg\":null,\"rssi_max\":null,\"snr_min\":null,\"snr_avg\":null,\"snr_max\":null},"));
 #ifdef RF2
     // Each radio has its own.
     config.rf1.mode = RF_MODE_LoRa;
@@ -234,7 +231,7 @@ static void testLongest()
     std::string longest = "N0CALL-6>APRS,WIDE1-1:!1345.00N/10030.00E-";
     longest.resize(fw::aprs::tnc2Capacity, '\1');
     std::string row;
-    for (unsigned i = 0; i < fw::aprs::HeardSignal::ringSize; ++i)
+    for (unsigned i = 0; i < 16; ++i)
         row = receive(longest, "N0CALL-6", 1, heardAs(-4000, -100, 100000000, 8));
     for (auto &signal : signals)
         if (signal.rfch)
@@ -242,11 +239,9 @@ static void testLongest()
             signal.direct = signal.digipeated = signal.airtimeMs = UINT32_MAX;
             signal.rssiSum10 = int64_t{INT16_MIN} * UINT32_MAX;
             signal.snrSum4 = INT32_MIN;
-            for (auto &sample : signal.ring)
-                sample.time = UINT32_MAX;
         }
     const std::string text = detail(row);
-    assert(has(text, "\"raw\":\"N0CALL-6>") && has(text, ",[4294967295,-3276.8,-32.0,0]]"));
+    assert(has(text, "\"raw\":\"N0CALL-6>") && has(text, "\"signal\":{\"direct\":4294967295,"));
     fprintf(stderr, "Longest detail %zu of %zu bytes\n", text.size(), fw::web::stationDetailCapacity);
 
     // A full path of digipeaters is still written out in the list.

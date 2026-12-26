@@ -10,19 +10,8 @@
 
 namespace fw::aprs
 {
-// One frame of a station.
-struct SignalSample
-{
-    uint32_t time;  // s, the clock of the history rows.
-    int16_t rssi10; // dBm * 10
-    int8_t snr4;    // dB * 4
-    bool digipeated;
-};
-
 struct HeardSignal
 {
-    static constexpr unsigned ringSize = 16;
-
     int64_t rssiSum10;           // Of the direct frames, like the minima and maxima.
     uint32_t direct, digipeated; // Frames. Without a direct one the values are 0.
     uint32_t airtimeMs;          // Of all frames that have one.
@@ -31,12 +20,7 @@ struct HeardSignal
     int16_t rssiMin10, rssiMax10;
     int8_t snrMin4, snrMax4;
     uint8_t rfch; // 1 = RF1, 2 = RF2
-    uint8_t count, next; // Of the ring.
     char call[11];
-    SignalSample ring[ringSize];
-
-    // The last `count` frames, 0 is the oldest.
-    const SignalSample &sample(unsigned i) const { return ring[(next + ringSize - count + i) % ringSize]; }
 };
 
 // The rule of the dashboard: a '*' in the path. Such a frame has the signal of a digipeater.
@@ -70,8 +54,7 @@ inline const HeardSignal *findSignal(const HeardSignal *table, unsigned entries,
 
 // Takes a frame into the entry of its station and radio. A new one replaces the
 // station that was heard longest ago. A frame without a radio is left out.
-inline void noteSignal(HeardSignal *table, unsigned entries, const char *call, uint32_t time,
-                       const rfRxInfoType &rf, bool digipeated)
+inline void noteSignal(HeardSignal *table, unsigned entries, const char *call, const rfRxInfoType &rf, bool digipeated)
 {
     if (!table || !entries || !rf.rfch || !call[0])
         return;
@@ -115,9 +98,5 @@ inline void noteSignal(HeardSignal *table, unsigned entries, const char *call, u
         entry->rssiSum10 += rssi;
         entry->snrSum4 += snr;
     }
-    entry->ring[entry->next] = {time, rssi, snr, digipeated};
-    entry->next = (entry->next + 1) % HeardSignal::ringSize;
-    if (entry->count < HeardSignal::ringSize)
-        ++entry->count;
 }
 }

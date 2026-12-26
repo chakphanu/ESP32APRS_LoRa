@@ -101,16 +101,6 @@ public:
         first_ = false;
         print("%d", value);
     }
-    // A number of a list with this many decimals, null without a value.
-    void itemReal(bool known, double value, int decimals)
-    {
-        print(first_ ? "" : ",");
-        first_ = false;
-        if (known && std::isfinite(value))
-            print("%.*f", decimals, value);
-        else
-            print("null");
-    }
     void item(const char *text)
     {
         print(first_ ? "" : ",");

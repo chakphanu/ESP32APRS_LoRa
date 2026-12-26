@@ -409,8 +409,7 @@ static void testSignals()
     const int idx = pkgListUpdate(workspace, "W1AW", direct, FILTER_STATUS, false, &first);
     assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS,HS5TQA*:>Relayed", FILTER_STATUS, false, &first) == idx);
     assert(snapshotSignal("W1AW", 1, copy));
-    assert(copy.direct == 1 && copy.digipeated == 1 && copy.airtimeMs == 800 && copy.count == 2);
-    assert(copy.sample(1).time == static_cast<uint32_t>(records[idx].time) && copy.sample(1).digipeated);
+    assert(copy.direct == 1 && copy.digipeated == 1 && copy.airtimeMs == 800);
     assert(!snapshotSignal("W1AW", 2, copy));
     pkgListUpdate(workspace, "W1AW", direct, FILTER_STATUS, false, &second);
     assert(snapshotSignal("W1AW", 2, copy) && copy.direct == 1 && !copy.airtimeMs);

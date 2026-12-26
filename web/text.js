@@ -92,7 +92,6 @@ export const text = {
   close: "Close",
   airtime: "Airtime", rxAirtime: "RX airtime (60 min)", crcErrors: "CRC error", signalStats: "Signal statistics",
   frames: "Direct / digipeated", rssiRange: "RSSI min / avg / max", snrRange: "SNR min / avg / max", totalAirtime: "Total airtime",
-  digipeated: "digipeated",
   messageTitle: "Message Configuration", chatTitle: "CHAT MESSAGE", chatTo: "TO:", chatText: "MSG:",
 
   totalSpace: "Total space:", usedSpace: "Used space:", download: "DOWNLOAD", view: "VIEW",

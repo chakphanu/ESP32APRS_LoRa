@@ -93,7 +93,7 @@ class Element extends EventTarget {
 
 globalThis.sessionStorage = {};
 export const document = globalThis.document = {
-  createElement: (tag) => new Element(tag), createElementNS: (space, tag) => Object.assign(new Element(tag), { namespaceURI: space }), hidden: false, title: "", documentElement: new Element("html"),
+  createElement: (tag) => new Element(tag), hidden: false, title: "", documentElement: new Element("html"),
 };
 document.body = document.activeElement = new Element("body");
 export const byId = (id) => [...document.body.all()].find((n) => n.id === id);

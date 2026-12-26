@@ -25,11 +25,9 @@ What changes for users, and what to check after an update. Newest first.
   header of the packet. The preamble of the sender is taken to be ours. Only LoRa has it. The coding rate comes from an
   SX127x or SX126x chip; an SX128x shows `--`. The coding rate of an SX126x is not tried on hardware yet.
 - The window of a station also has the airtime and the coding rate of the latest packet. For a station heard by radio
-  it has the number of direct and digipeated frames, the minimum, average and maximum of RSSI and SNR, the total
-  airtime, and graphs of RSSI and SNR over the last 16 frames.
-- A digipeated packet (with a `*` in the path) has the signal of the digipeater. It is counted and drawn as a hollow
-  point, and left out of the minimum, average and maximum. A third-party packet heard by radio counts for the gateway
-  that sent it.
+  it has the number of direct and digipeated frames, the minimum, average and maximum of RSSI and SNR, the total airtime.
+- A digipeated packet (with a `*` in the path) has the signal of the digipeater. It is counted, and left out of
+  the minimum, average and maximum. A third-party packet heard by radio counts for the gateway that sent it.
 - The statistics are for each sending station and radio, not for each packet type. They are kept for 20 stations, 30
   with PSRAM; the one heard longest ago makes room for a new one. They are in RAM only (about 3.5 KB, 5 KB with PSRAM)
   and empty after a restart. There is no setting.

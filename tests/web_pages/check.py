@@ -16,8 +16,7 @@ for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write",
 # The pages work without the Internet. A link that the user follows is fine.
 # The free VPN service is asked only when the user wants it.
 # The pictures and the pages of the stations are on the site of the author.
-# The name of the SVG elements looks like an address, and nothing asks for it.
-linked = {"http://www.w3.org/", "http://aprs.nakhonthai.net/", "http://aprs.nakhonthai.net", "https://www.openstreetmap.org/", "http://hs1.hs5tqa.ampr.org", "http://vpn.nakhonthai.net", ".hs5tqa.ampr.org",
+linked = {"http://aprs.nakhonthai.net/", "http://aprs.nakhonthai.net", "https://www.openstreetmap.org/", "http://hs1.hs5tqa.ampr.org", "http://vpn.nakhonthai.net", ".hs5tqa.ampr.org",
           "http://fw.nakhonthai.net/", "https://github.com/"}
 for name, content in [*modules.items(), ("app.html", (web / "app.html").read_text()), ("app.css", (web / "app.css").read_text())]:
     for address in re.findall(r"(?:https?:)?//[\w.-]+\.\w+/?", content):

@@ -90,7 +90,7 @@ void describe(JsonObject &json, const StationWork &work, const StationView &view
 }
 
 // What the radio of the row has heard of the station: the statistics, which leave out
-// the digipeated frames, and the last frames as [time, RSSI, SNR, digipeated].
+// the digipeated frames.
 void describeSignal(JsonObject &json, StationWork &work, const StationView &view)
 {
     aprs::HeardSignal &signal = work.signal;
@@ -108,18 +108,6 @@ void describeSignal(JsonObject &json, StationWork &work, const StationView &view
     json.real("snr_min", snr, signal.snrMin4 / 4.0, 1);
     json.real("snr_avg", snr, signal.snrSum4 / 4.0 / count, 1);
     json.real("snr_max", snr, signal.snrMax4 / 4.0, 1);
-    json.beginList("samples");
-    for (unsigned i = 0; i < signal.count; ++i)
-    {
-        const aprs::SignalSample &sample = signal.sample(i);
-        json.beginRow();
-        json.item(static_cast<long long>(sample.time));
-        json.itemReal(true, sample.rssi10 / 10.0, 1);
-        json.itemReal(onLora(work.packet, view), sample.snr4 / 4.0, 1);
-        json.item(int{sample.digipeated});
-        json.endRow();
-    }
-    json.endList();
     json.endItem();
 }
 

@@ -27,7 +27,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | DashBoard | A card opens at each light of Modes Enabled and Network Status, by mouse, tap or keyboard | The details were on other pages, such as PPPoS Status on About |
 | DashBoard | On a phone LAST HEARD has six columns; the rest opens with the call sign | More does not fit |
 | DashBoard | LAST HEARD has a row for each radio and one for the Internet, so a station can stand twice | UHF and VHF are different links, and an Internet copy hid what the radio had heard |
-| DashBoard | LAST HEARD has SNR and Airtime, Radio Info the received airtime and the CRC errors, and the page of a station has signal statistics and graphs | New: shows how a packet was received |
+| DashBoard | LAST HEARD has SNR and Airtime, Radio Info the received airtime and the CRC errors, and the page of a station has signal statistics | New: shows how a packet was received |
 | DashBoard | LAST HEARD shows the day only if it is not today, and the units are in the heading | One line for each station |
 | DashBoard | Both radios have the same labels: Modem and BW, not Modem Mode and Band Width | One word for one thing |
 | Radio | Only the fields of the chosen modem are shown | The others are not in use |
@@ -873,7 +873,7 @@ Call signs and the rest of what goes on the air are shown to everybody.
 | - | SNR (dB) | - |
 | FreqErr | FreqErr (Hz) | - |
 | - | Airtime (s) | - |
-| Page of a station (opened by Callsign) | A window on the same page. For a station heard by radio it also has the airtime, the coding rate, signal statistics and graphs of RSSI and SNR. On a phone it has the path, the packets, the frequency error and the airtime, which the table leaves out | - |
+| Page of a station (opened by Callsign) | A window on the same page. For a station heard by radio it also has the airtime, the coding rate, signal statistics. On a phone it has the path, the packets, the frequency error and the airtime, which the table leaves out | - |
 
 ## MSG
 

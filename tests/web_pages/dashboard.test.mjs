@@ -103,10 +103,10 @@ const rows = Object.fromEntries(all("DIALOG")[0].children[1].children[0].childre
 assert.equal(all("DIALOG")[0].children[0].textContent, "O(A)");
 assert.deepEqual([rows.Position, rows.Altitude, rows.Speed, rows.Temperature, rows.Telemetry, rows["A2 Volt"], rows["A3 "], rows["Received by"], rows.Airtime, rows["Coding Rate"]],
   ["13.75000\u00b0 S, 100.50000\u00b0 E", "0 m", undefined, "25 \u00b0C", "#3  (Z)", "19.9 V (sent as 199)", "7 ", "RF1, -90.5 dBm, SNR -4, 5 Hz", "1.81 s", "4/5"]);
-// Without statistics of the station there is no graph, and no word about digipeaters.
+// Without statistics of the station there is nothing about them, and no word about digipeaters.
 const drawn = (tag) => [...all("DIALOG")[0].all()].filter((n) => n.tagName === tag);
 const said = (words) => all("DIALOG")[0].textContent.includes(words);
-assert.ok(!drawn("SVG").length && !said("Signal statistics") && !said("digipeater") && said("taken to be ours"));
+assert.ok(!said("Signal statistics") && !said("digipeater") && said("taken to be ours"));
 all("DIALOG")[0].close();
 const popup = async (change) => {
   detail = { ...detail, ...change };
@@ -114,29 +114,16 @@ const popup = async (change) => {
   const nodes = drawn("DT");
   return Object.fromEntries(nodes.map((n) => [n.textContent, n.parent.children[n.parent.children.indexOf(n) + 1].textContent]));
 };
-const marks = (svg) => [...svg.all()].filter((n) => n.tagName === "CIRCLE").map((n) => [n.attributes.get("class") || "", n.attributes.get("cx"), n.attributes.get("cy")]);
-const labels = (svg) => [...svg.all()].filter((n) => n.tagName === "TEXT").map((n) => n.textContent);
-let seen = await popup({ signal: { direct: 2, digipeated: 1, airtime: 5460, rssi_min: -110, rssi_avg: -105.2, rssi_max: -100.5, snr_min: -5, snr_avg: 1.1, snr_max: 7.2,
-  samples: [[10, -110, -5, 0], [20, -100.5, 7.2, 0], [30, -30, 12, 1]] } });
+let seen = await popup({ signal: { direct: 2, digipeated: 1, airtime: 5460, rssi_min: -110, rssi_avg: -105.2, rssi_max: -100.5, snr_min: -5, snr_avg: 1.1, snr_max: 7.2 } });
 assert.deepEqual([seen["Direct / digipeated"], seen["RSSI min / avg / max"], seen["SNR min / avg / max"], seen["Total airtime"]],
   ["2 / 1", "-110 / -105.2 / -100.5 dBm", "-5 / 1.1 / 7.2 dB", "5.5 s"]);
-let [rssi, snr] = drawn("SVG");
-assert.equal(rssi.namespaceURI, "http://www.w3.org/2000/svg");
-assert.deepEqual(drawn("FIGCAPTION").map((n) => n.textContent), ["RSSI (dBm)", "SNR (dB)"]);
-// The range of what is drawn, the digipeated frame too. The oldest is at the left.
-assert.deepEqual([labels(rssi), labels(snr)], [["-30", "-110"], ["12", "-5"]]);
-assert.deepEqual(marks(rssi).map((m) => m[0]), ["", "", "hop"]);
-assert.ok(+marks(rssi)[0][1] < +marks(rssi)[1][1] && +marks(rssi)[1][1] < +marks(rssi)[2][1]);
-assert.ok(+marks(rssi)[0][2] > +marks(rssi)[1][2] && +marks(rssi)[1][2] > +marks(rssi)[2][2]);
-assert.ok(said("T10 - T30") && said("that of the digipeater") && said("taken to be ours"));
+assert.ok(said("that of the digipeater") && said("taken to be ours"));
 all("DIALOG")[0].close();
-// Only digipeated frames, one sample, no SNR and nothing about airtime.
+// Only digipeated frames, no SNR and nothing about airtime.
 seen = await popup({ airtime: null, coding_rate: null, snr: null, freq_error: null,
-  signal: { direct: 0, digipeated: 1, airtime: null, rssi_min: null, rssi_avg: null, rssi_max: null, snr_min: null, snr_avg: null, snr_max: null, samples: [[30, -30, null, 1]] } });
+  signal: { direct: 0, digipeated: 1, airtime: null, rssi_min: null, rssi_avg: null, rssi_max: null, snr_min: null, snr_avg: null, snr_max: null } });
 assert.deepEqual([seen["RSSI min / avg / max"], seen["SNR min / avg / max"], seen["Total airtime"], seen.Airtime, seen["Coding Rate"], seen["Received by"]],
   ["--", "--", "--", "--", "--", "RF1, -90.5 dBm, SNR --"]);
-assert.equal(drawn("SVG").length, 1);
-assert.deepEqual([labels(drawn("SVG")[0]), marks(drawn("SVG")[0]).map((m) => m[0])], [["-30"], ["hop"]]);
 assert.ok(!said("taken to be ours") && said("that of the digipeater"));
 all("DIALOG")[0].close();
 // The Internet has no signal.

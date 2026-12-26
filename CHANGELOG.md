@@ -93,7 +93,7 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
   the VPN server answers.
 - The lights of the dashboard open a card with details, by mouse, tap or keyboard. PPPoS shows what the page About does.
 - LAST HEARD shows the SNR and the airtime of a packet. The window of a station has the coding rate, the number of
-  direct and digipeated frames, the range of RSSI and SNR and a graph of both. Radio Info has the airtime received in
+  direct and digipeated frames, the range of RSSI and SNR. Radio Info has the airtime received in
   the last hour and a count of CRC errors, which is new for each radio. All in RAM only. `/api/v1/stations`,
   `/api/v1/station` and `/api/v1/statistics` carry the same values.
 - NAWS4 has a new tab Logging that shows the debug log of the device as it is written, also with syslog off.

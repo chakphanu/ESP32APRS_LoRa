@@ -9,7 +9,7 @@ export default {
   jobLost: "ระหว่างนั้นอุปกรณ์เริ่มงานอื่นไปแล้ว ลองใหม่อีกครั้ง",
   streamFull: "มีเบราว์เซอร์เปิดดูส่วนนี้มากเกินไป กำลังลองใหม่",
   noPackets: "กำลังรอ packet เมื่อวิทยุรับได้จะแสดงที่นี่",
-  signalDigi: "สัญญาณของ packet ที่ผ่าน digipeater คือสัญญาณของ digipeater ตัวนั้น แสดงเป็นจุดกลวง และไม่นับใน min, avg และ max",
+  signalDigi: "สัญญาณของ packet ที่ผ่าน digipeater คือสัญญาณของ digipeater ตัวนั้น และไม่นับใน min, avg และ max",
   signalAirtime: "Airtime คำนวณจากความยาวของ packet และค่าวิทยุของเรา โดยถือว่า preamble ของผู้ส่งเท่ากับของเรา",
   gnssOff: "ตัวรับ GNSS ปิดอยู่ เปิดได้ที่ {link}",
   noSignals: "กำลังรอประโยค GSV",

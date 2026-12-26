@@ -421,7 +421,7 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
     {
         const bool digipeated = fw::aprs::hasDigipeated(raw);
         std::lock_guard<fw::TaskMutex> guard(historyMutex);
-        fw::aprs::noteSignal(heardSignals, SIGNALLISTSIZE, callsign, stamp, *rf, digipeated);
+        fw::aprs::noteSignal(heardSignals, SIGNALLISTSIZE, callsign, *rf, digipeated);
     }
 
     const time_t tlmStamp = parsed ? now() : 0;
