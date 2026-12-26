@@ -13,6 +13,7 @@
 #include <vector>
 #include "config.h"
 #include "aprs/intervals.h"
+#include "aprs/telemetry_frame.h"
 #include "aprs/uplink.h"
 
 #define log_d(...) ((void)0)
@@ -188,13 +189,10 @@ struct LineWriter
     LineWriter(char *out, size_t) { *out = 0; }
     void append(const char *) {}
 };
-constexpr size_t tnc2Capacity = 300, telemetryBase91Capacity = 40;
+constexpr size_t tnc2Capacity = 300;
 struct PositionTelemetryPlan
 {
-    struct
-    {
-        int count = 0;
-    } channels;
+    PositionTelemetryChannels channels{};
 };
 template <class... A> bool capturePositionTelemetryPlan(PositionTelemetryPlan &, A...) { return true; }
 static void appendPositionTelemetry(LineWriter &, uint16_t, const PositionTelemetryPlan &) {}

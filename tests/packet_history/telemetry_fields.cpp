@@ -44,7 +44,7 @@ TelemetryType receiveFields(const std::string &line, bool wrapped)
     char raw[300];
     assert(snapshotPacket(idx, record, raw, sizeof(raw), &row));
     assert(record.tlm >= 0 && record.channel == wrapped);
-    assert(record.rfch == (wrapped ? 0 : rf.rfch));
+    assert(record.rf.rfch == (wrapped ? 0 : rf.rfch));
     assert(!strcmp(raw, line.c_str()) && !strcmp(row.owner.callsign, "K1ABC-1"));
     return row;
 }
@@ -102,7 +102,7 @@ void checkLabels(pbuf_t &frame, bool wrapped)
     labels(frame, wrapped, false, "PARM.Temp,Volt,,Speed,RSSI,Dig1",
            {"Temp", "Volt", "", "Speed", "RSSI"});
     auto row = receiveFields(frameLine(wrapped, "T#123,001,002,003,004,005,10000000"), wrapped);
-    assert(row.ch_mask == 31 && row.VAL[2] == 3 && row.RAW[2] == 3);
+    assert(row.ch_mask == 31 && row.VAL[2] == 3);
     assert(!row.PARM[2][0] && !row.UNIT[2][0]);
     assert(!strcmp(row.PARM[3], "Speed") && !strcmp(row.UNIT[3], "kmh"));
     assert(!strcmp(row.PARM[4], "RSSI") && !strcmp(row.UNIT[4], "dB"));
@@ -167,7 +167,7 @@ void checkLegacy(pbuf_t &frame, bool wrapped)
               {0.375,1.375,2.375,0.625,1.625,2.625,0,1,0,0,1,0,0,1,0});
     const auto line = frameLine(wrapped, "!4903.50N/07201.75W>|!\"\"A&\"|");
     auto row = receiveFields(line, wrapped);
-    assert(row.seq == 1 && row.ch_mask == 3 && row.RAW[0] == 123 && row.RAW[1] == 456);
+    assert(row.seq == 1 && row.ch_mask == 3 && row.VAL[0] == 123 && row.VAL[1] == 456);
     assert(evaluate(row, 0) == 5844.875f && evaluate(row, 1) == 130703.625f);
     labels(frame, wrapped, false, "PARM.A2,A4,,,,,,,,,,, ", {"A2", "A4", "", "", ""});
     labels(frame, wrapped, true, "UNIT.,mV,,,,,,,,,,, ", {"", "mV", "", "", ""});
@@ -216,10 +216,10 @@ void checkLiteralDefinitions(pbuf_t &frame, bool wrapped)
         assert(!strcmp(frame.tlm_parm.val[1], marker) && !strcmp(frame.tlm_parm.val[2], "Volt"));
         const auto line = frameLine(wrapped, ":K1ABC-1  :" + body);
         auto row = receiveFields(line, wrapped);
-        assert(row.seq == 123 && row.RAW[0] == 5 && row.BITS == 128 && row.bits_valid);
+        assert(row.seq == 123 && row.VAL[0] == 5 && row.BITS == 128 && row.bits_valid);
         assert(!strcmp(row.PARM[2], "Volt"));
         assert(overlayTelemetry(row, line.c_str(), line.size(), frame));
-        assert(row.seq == 123 && row.RAW[0] == 5 && row.BITS == 128 && row.bits_valid);
+        assert(row.seq == 123 && row.VAL[0] == 5 && row.BITS == 128 && row.bits_valid);
     }
     checkDefinitionText(frame, wrapped, "UNIT.C,RNG,PHG,/A=001234,dB", F_UNIT);
     assert(!strcmp(frame.tlm_unit.val[2], "PHG") && !strcmp(frame.tlm_unit.val[3], "/A=001234"));

@@ -8,7 +8,8 @@ uint16_t nextId();
 // The first attempt can receive an ACK before the queue call returns.
 // Until then the row is neither visible as sent nor eligible for retries.
 constexpr int8_t awaitingQueue = -3;
-void finishEnqueue(int index, uint16_t id, int8_t ack);
+constexpr int8_t sentAck = -2, receivedAck = -1, failedAck = 0;
+void finishEnqueue(int index, uint16_t id, bool queued, int8_t retries);
 // Add a received message, or renew it if this is a repeat of it.
 int storeReceived(const char *call, const Incoming &message, std::string_view text);
 int acknowledge(const char *call, uint16_t id);

@@ -20,17 +20,18 @@ assert tick.count("sendTelemetry_0_metadata()") == 1
 assert tick.count("sendTelemetry_0_data()") == 1
 (build / "tick.inc").write_text(tick + "\n")
 
-# Compile the original telemetry blocks with their complete interval guards.
-for role, indent, following in (
-    ("trk", 16, "if (config.trk_loc2rf)"),
-    ("igate", 24, "if (config.igate_gps)"),
-    ("digi", 24, "if (config.digi_gps)"),
+# Compile the shared position schedule and its actual role bindings. The
+# calls at the three report sites include the tracker-only standing rule.
+schedule = block("src/aprs/task.cpp", "struct PositionTelemetrySchedule\n", "} // namespace")
+(build / "position_schedule.inc").write_text(schedule)
+for role, writer, binding in (
+    ("trk", "extra", "trackerTelemetry"),
+    ("igate", "telemetry", "igateTelemetry"),
+    ("digi", "telemetry", "digiTelemetry"),
 ):
-    start = " " * indent + f"if (config.{role}_tlm_interval > 0)\n"
-    end = "\n" + " " * indent + following
-    role_tick = block("src/aprs/task.cpp", start, end)
-    assert role_tick.rstrip().endswith(" " * indent + "}")
-    (build / f"{role}_tick.inc").write_text(role_tick + "\n")
+    start = f"appendScheduledTelemetry({writer}, {binding}"
+    call = block("src/aprs/task.cpp", start, ";\n")
+    (build / f"{role}_tick.inc").write_text(call + ";\n")
 
 defaults = block("src/config/defaults.cpp", "    // Telemetry_0\n", "    //--Position")
 (build / "defaults.inc").write_text(defaults)

@@ -51,9 +51,12 @@ struct Configuration
     uint16_t tlm0_data_interval, tlm0_info_interval, msg_interval, log, rf2inetFilter, digiFilter, digi_delay;
     uint8_t trk_tlm_interval, igate_tlm_interval, digi_tlm_interval;
     char trk_status[50], igate_status[50], digi_status[50], trk_item[10];
-    int trk_tlm_sensor, trk_tlm_precision, trk_tlm_factor, trk_tlm_offset;
-    int igate_tlm_sensor, igate_tlm_precision, igate_tlm_factor, igate_tlm_offset;
-    int digi_tlm_sensor, digi_tlm_precision, digi_tlm_factor, digi_tlm_offset;
+    uint8_t trk_tlm_sensor[5], trk_tlm_precision[5];
+    float trk_tlm_factor[5], trk_tlm_offset[5];
+    uint8_t igate_tlm_sensor[5], igate_tlm_precision[5];
+    float igate_tlm_factor[5], igate_tlm_offset[5];
+    uint8_t digi_tlm_sensor[5], digi_tlm_precision[5];
+    float digi_tlm_factor[5], digi_tlm_offset[5];
     float trk_lat, trk_lon, trk_alt, igate_lat, igate_lon, igate_alt, digi_lat, digi_lon, digi_alt;
 };
 inline Configuration config;

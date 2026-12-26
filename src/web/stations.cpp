@@ -54,13 +54,14 @@ bool hasObject(const pbuf_t &frame)
 }
 
 // Only a radio measures anything, and only LoRa the SNR and the frequency error.
-bool onRadio(const pkgListType &packet) { return packet.rfch == 1 || packet.rfch == 2; }
+bool onRadio(const rfRxInfoType &rf) { return rf.rfch == 1 || rf.rfch == 2; }
 
 // What the list and the detail have in common.
 void describe(JsonObject &json, const StationWork &work, const StationView &view)
 {
     const pbuf_t &frame = work.frame;
     const pkgListType &packet = work.packet;
+    const auto &rf = packet.rf;
     json.number("time", packet.time);
     json.text("call", work.source);
     if (hasObject(frame))
@@ -69,7 +70,7 @@ void describe(JsonObject &json, const StationWork &work, const StationView &view
     json.text("symbol", frame.symbol[1] ? frame.symbol : "");
     json.text("path", work.path);
     // 1 and 2 are the radios. 0 came from the Internet or a connected TNC.
-    json.number("radio", packet.rfch);
+    json.number("radio", rf.rfch);
 
     const bool placed = frame.flags & F_HASPOS;
     json.flag("position", placed);
@@ -79,13 +80,13 @@ void describe(JsonObject &json, const StationWork &work, const StationView &view
     json.real("bearing", measured, measured ? ParseAPRS::direction(view.longitude, view.latitude, frame.lng, frame.lat) : 0, 0);
 
     json.number("count", packet.pkg);
-    const bool heard = onRadio(packet);
-    json.real("rssi", heard, packet.rssi, 1);
-    json.real("freq_error", heard && packet.lora, packet.freqErr, 0);
-    json.real("snr", heard && packet.lora, packet.snr, 1);
+    const bool heard = onRadio(rf);
+    json.real("rssi", heard, rf.rssi, 1);
+    json.real("freq_error", heard && rf.lora, rf.freqErr, 0);
+    json.real("snr", heard && rf.lora, rf.snr, 1);
     // 0 = the frame did not tell it.
-    json.real("airtime", heard && packet.airtimeMs, packet.airtimeMs, 0);
-    json.real("coding_rate", heard && packet.codingRate, packet.codingRate, 0);
+    json.real("airtime", heard && rf.airtimeMs, rf.airtimeMs, 0);
+    json.real("coding_rate", heard && rf.codingRate, rf.codingRate, 0);
 }
 
 // What the radio of the row has heard of the station: the statistics, which leave out
@@ -93,7 +94,8 @@ void describe(JsonObject &json, const StationWork &work, const StationView &view
 void describeSignal(JsonObject &json, StationWork &work)
 {
     aprs::HeardSignal &signal = work.signal;
-    if (!onRadio(work.packet) || !snapshotSignal(work.packet.calsign, work.packet.rfch, signal))
+    const auto &rf = work.packet.rf;
+    if (!onRadio(rf) || !snapshotSignal(work.packet.calsign, rf.rfch, signal))
         return;
     const bool direct = signal.direct, snr = signal.snrCount;
     const double count = direct ? signal.direct : 1;

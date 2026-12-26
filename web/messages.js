@@ -40,7 +40,7 @@ export default function messages(page) {
     body.replaceChildren(...now.messages.map((m) => {
       const [word, meaning] = chatStates[m.state];
       return h("tr", { className: m.state }, h("td", null, shortTime(m.time, now.time_zone)),
-        h("td", null, m.call), h("td", null, m.text), h("td", { title: meaning }, m.state === "waiting" ? m.left + "/" + now.retries : word), h("td", null, m.number));
+        h("td", null, m.call), h("td", null, m.text), h("td", { title: meaning }, m.state === "waiting" ? m.left + "/" + (m.retries ?? now.retries) : word), h("td", null, m.number));
     }));
   });
 

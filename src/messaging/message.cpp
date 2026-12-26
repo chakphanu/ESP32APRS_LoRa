@@ -78,7 +78,7 @@ fw::messages::SendResult fw::messages::queueMessage(const char *toCall, const ch
     if (!length || reserved || strlen(message) > messageTextMax)
     {
         // Nothing can go out, now or on a retry: list the message as failed.
-        pkgMsgUpdate(toCall, message, id, 0);
+        pkgMsgUpdate(toCall, message, id, failedAck);
         ++status.dropCount;
         log_w("Message to %s does not fit a line, has a reserved character or cannot be encrypted", toCall);
         return SendResult::Invalid;
@@ -92,7 +92,7 @@ fw::messages::SendResult fw::messages::queueMessage(const char *toCall, const ch
         return SendResult::Unavailable;
     }
     const bool queued = queueLine(line, length);
-    finishEnqueue(index, id, queued ? (retries ? retries : -2) : 0);
+    finishEnqueue(index, id, queued, retries);
     if (!queued)
         return SendResult::Unavailable;
     log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall, id, line);

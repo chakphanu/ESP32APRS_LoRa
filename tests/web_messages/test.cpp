@@ -107,7 +107,14 @@ static void testTable()
     }
     pkgMsgUpdate("N0CALL-1", "<b>one</b>", 7, -2);
     pkgMsgUpdate("N0CALL-1", "two", 8, 0);
-    pkgMsgUpdate("N0CALL-1", "three", 9, 2);
+    const int pending = pkgMsgUpdate("N0CALL-1", "three", 9, awaitingQueue);
+    assert(pending == 2);
+    finishEnqueue(pending, 9, true, config.msg_retry);
+    config.msg_retry = 1;
+    int index = pending;
+    Retry retry;
+    const time_t now = rows[pending].time;
+    assert(readNextRetry(index, now, 0, retry) && claimRetry(index, now, 0, retry));
     Incoming message{};
     message.number = "1aB";
     storeReceived("N0CALL-2", message, "four \"&'");
@@ -115,7 +122,7 @@ static void testTable()
     storeReceived("N0CALL-2", message, "five");
     all = answer(path);
     assert(has(all, "\"call\":\"N0CALL-1\",\"text\":\"<b>one</b>\",\"state\":\"sent\",\"number\":7},{"));
-    assert(has(all, "\"text\":\"two\",\"state\":\"failed\",\"number\":8},{") && has(all, "\"text\":\"three\",\"state\":\"waiting\",\"left\":2,\"number\":9},{"));
+    assert(has(all, "\"text\":\"two\",\"state\":\"failed\",\"number\":8},{") && has(all, "\"text\":\"three\",\"state\":\"waiting\",\"left\":2,\"retries\":3,\"number\":9},{"));
     assert(has(all, "\"call\":\"N0CALL-2\",\"text\":\"four \\\"&'\",\"state\":\"received\",\"number\":\"1aB\"},{") && has(all, "\"text\":\"five\",\"state\":\"received\",\"number\":\"\"}]}"));
     msgQueue = nullptr;
     assert(answer(path).substr(0, 3) == "503");

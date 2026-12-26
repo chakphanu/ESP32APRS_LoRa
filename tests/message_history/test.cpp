@@ -214,6 +214,7 @@ static void checkQueueFailure()
     config.msg_retry = 0;
     assert(sendAPRSMessage("HS5TQA-1", "hello", false));
     assert(sends == before + 1 && slots[0].ack == -2);
+    assert(deliveryOf(slots[0]) == Delivery::Sent && slots[0].retryBudget == 0);
     clearHistory();
     config.msg_retry = saved;
 
@@ -223,14 +224,14 @@ static void checkQueueFailure()
     MessageHistorySnapshot copy;
     assert(snapshotMessages(copy) && !copy.count);
     assert(reject("HS5TQA-1", 1) == 0);
-    finishEnqueue(0, 1, 2);
+    finishEnqueue(0, 1, true, 2);
     assert(!slots[0].ack);
     clearHistory();
     assert(pkgMsgUpdate("HS5TQA-1", "second", 2, awaitingQueue) == 0);
-    finishEnqueue(0, 1, 0);
+    finishEnqueue(0, 1, false, 0);
     assert(slots[0].ack == awaitingQueue);
     assert(acknowledge("HS5TQA-1", 2) == 0);
-    finishEnqueue(0, 2, 0);
+    finishEnqueue(0, 2, false, 0);
     assert(slots[0].ack == -2);
     clearHistory();
 }
@@ -251,7 +252,7 @@ static void checkRetries()
     assert(!readNextRetry(index, 129, 30, ticket) && index == PKGLISTSIZE);
     index = 0;
     assert(readNextRetry(index, 130, 30, ticket) && claimRetry(index, 130, 30, ticket));
-    assert(slots[0].ack == 1 && slots[0].time == 130);
+    assert(slots[0].ack == 1 && slots[0].time == 130 && slots[0].retryBudget == 2);
     assert(!claimRetry(index, 130, 30, ticket));
     assert(!readNextRetry(index, 159, 30, ticket));
     index = 0;
@@ -348,6 +349,7 @@ static void checkRejected()
     assert(!strcmp(slots[1].text, "rej") && !strcmp(slots[2].text, "rejected 1") && !slots[3].text);
     handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :rej1");
     assert(!slots[0].ack && !slots[3].text && sends == before); // Failed, no answer to it.
+    assert(deliveryOf(slots[0]) == Delivery::Failed);
     slots[0].time = 0;
     sendAPRSMessageRetry();
     assert(sends == before);

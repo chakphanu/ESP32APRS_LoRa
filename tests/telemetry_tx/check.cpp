@@ -239,6 +239,8 @@ static void tick()
 #include "tick.inc"
 }
 
+#include "position_schedule.inc"
+
 // The start of each pass of taskAPRS.
 static std::atomic<uint8_t> reportRequests{0};
 void reportAgain(uint8_t reports) { reportRequests |= reports; }
@@ -1830,6 +1832,23 @@ static void testRoleInteractions()
     config.trk_tlm_interval = 0;
     expectRoleTick(roles[0], "", 8, 0);
     CHECK(txIdle());
+    finishCase();
+
+    caseName = "standing tracker retries its metadata after a busy read, other roles wait";
+    resetRoles();
+    config.trk_smartbeacon = true;
+    tx_interval = config.trk_slowinterval;
+    TLM_SEQ = 100;
+    trkTlmInvCount = 1;
+    settingsBusy = true;
+    expectRoleTick(roles[0], "", 100, 1);
+    expectRoleTick(roles[1], "", 42, 1);
+    expectRoleTick(roles[2], "", 43, 1);
+    CHECK(settingsReads == 1 && snapshotCopies == 0 && txIdle());
+    settingsBusy = false;
+    expectRoleTick(roles[0], "|\"+!!{{|", 101, 0);
+    CHECK(settingsReads == 2 && snapshotCopies == 1);
+    expectRoleMetadata(roles[0]);
     finishCase();
 
     caseName = "all roles operating around tracker rollover";

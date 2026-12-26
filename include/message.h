@@ -16,6 +16,7 @@ typedef struct
 	uint16_t msgID; // Ours. Of a received message the leading digits, for display.
 	char number[6]; // Received: the number as its sender wrote it, or empty.
 	char callsign[10];
+	uint8_t retryBudget; // Original retries, independent of later changes to the settings.
 	size_t length;
 	char *text;	
 } msgType;
@@ -39,6 +40,10 @@ constexpr size_t messageTextMax = 255;
 // Add or renew a message of ours.
 int pkgMsgUpdate(const char *call, std::string_view text, uint16_t msg_id, int8_t ack, bool encrypted = false);
 namespace fw::messages {
+// The state of a visible history row. A successful send without retries is Sent.
+enum class Delivery { Waiting, Received, Sent, Failed };
+Delivery deliveryOf(const msgType &row);
+
 enum class SendResult { Queued, Invalid, Unavailable };
 SendResult queueMessage(const char *toCall, const char *message, bool encrypt);
 } // namespace fw::messages

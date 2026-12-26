@@ -27,25 +27,19 @@
 typedef struct
 {
 	time_t time;
+	rfRxInfoType rf; // As received, even if the radio changes mode.
+	unsigned int pkg;
+	char *raw;
+	size_t length;     // With the NUL.
+	uint16_t type;
+	uint16_t capacity; // Bytes behind raw in the live table; it only grows.
+	int16_t audio_level;
 	char calsign[11];
 	char object[10];
 	char ssid[5];
 	bool channel;
-	unsigned int pkg;
-	uint16_t type;
 	uint8_t symbol;
-	int16_t audio_level;
-	float rssi;
-	float snr;
-	float freqErr;
-	uint8_t rfch;
-	uint8_t codingRate; // As in rfRxInfoType, like the airtime.
-	bool lora; // As received, even if the radio changes mode.
-	uint32_t airtimeMs;
 	int8_t tlm; // Telemetry[] index holding this packet's telemetry, -1 = none
-	char *raw;
-	size_t length;     // With the NUL.
-	uint16_t capacity; // Bytes behind raw in the live table; it only grows.
 } pkgListType;
 
 typedef struct Telemetry_struct
@@ -60,8 +54,7 @@ typedef struct Telemetry_struct
 	bool EQNS_FLAG;
 	char PARM[5][10];
 	char UNIT[5][10];
-	float VAL[5];
-	float RAW[5];
+	float VAL[5]; // Received values. Apply equations only when reading.
 	float EQNS[15];
 } TelemetryType;
 

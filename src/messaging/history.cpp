@@ -52,6 +52,12 @@ int oldestLocked()
     return oldest;
 }
 
+void setInitialAck(msgType &row, int8_t ack)
+{
+    row.ack = ack;
+    row.retryBudget = ack > 0 ? ack : 0;
+}
+
 bool due(const msgType &row, time_t now, uint16_t interval)
 {
     return row.text && !row.rxtx && row.ack > 0 && now - row.time >= interval;
@@ -114,7 +120,7 @@ int pkgMsgUpdate(const char *call, std::string_view text, uint16_t id, int8_t ac
 {
     msgType next{};
     next.msgID = id;
-    next.ack = ack;
+    setInitialAck(next, ack);
     next.encrypted = encrypted;
     return store(call, next, text);
 }
@@ -192,13 +198,22 @@ bool snapshotMessages(MessageHistorySnapshot &out)
 }
 
 namespace fw::messages {
+Delivery deliveryOf(const msgType &row)
+{
+    if (row.ack > 0)
+        return Delivery::Waiting;
+    if (row.ack == receivedAck)
+        return Delivery::Received;
+    return row.ack == sentAck ? Delivery::Sent : Delivery::Failed;
+}
+
 uint16_t nextId()
 {
     std::lock_guard<fw::TaskMutex> guard(historyMutex);
     return ++msgID;
 }
 
-void finishEnqueue(int index, uint16_t id, int8_t ack)
+void finishEnqueue(int index, uint16_t id, bool queued, int8_t retries)
 {
     std::lock_guard<fw::TaskMutex> guard(historyMutex);
     if (!msgQueue || index < 0 || index >= PKGLISTSIZE)
@@ -207,7 +222,7 @@ void finishEnqueue(int index, uint16_t id, int8_t ack)
     // An immediate ACK, rejection or replacement takes precedence.
     if (!row.text || row.rxtx || row.msgID != id || row.ack != awaitingQueue)
         return;
-    row.ack = ack;
+    setInitialAck(row, !queued ? failedAck : retries ? retries : sentAck);
     ++version;
 }
 
@@ -216,7 +231,7 @@ int storeReceived(const char *call, const Incoming &message, std::string_view te
     msgType next{};
     next.msgID = message.id();
     message.number.copy(next.number, sizeof(next.number) - 1);
-    next.ack = -1;
+    next.ack = receivedAck;
     next.rxtx = true;
     return store(call, next, text);
 }
@@ -229,7 +244,7 @@ int acknowledge(const char *call, uint16_t id)
     int index = findSentLocked(call, id);
     if (index < 0)
         return -1;
-    msgQueue[index].ack = -2;
+    msgQueue[index].ack = sentAck;
     ++version;
     return index;
 }
@@ -242,7 +257,7 @@ int reject(const char *call, uint16_t id)
     const int index = findSentLocked(call, id);
     if (index < 0 || (msgQueue[index].ack <= 0 && msgQueue[index].ack != awaitingQueue))
         return -1;
-    msgQueue[index].ack = 0;
+    msgQueue[index].ack = failedAck;
     ++version;
     return index;
 }
@@ -280,7 +295,7 @@ bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry, bo
         strcmp(row.text, retry.text))
         return false;
     // The chat shows the attempt time. Only due() adds the wait between attempts.
-    row.ack = sendable ? row.ack - 1 : 0;
+    row.ack = sendable ? row.ack - 1 : failedAck;
     if (sendable)
         row.time = now;
     ++version;

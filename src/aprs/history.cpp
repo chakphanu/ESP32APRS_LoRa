@@ -130,10 +130,7 @@ static void applyTelemetry(TelemetryType &row, const pbuf_t *aprs)
     else if (aprs->flags & (F_TLM | F_B91TLM))
     {
         for (int i = 0; i < 5; i++)
-        {
             row.VAL[i] = aprs->telemetry.val[i];
-            row.RAW[i] = aprs->telemetry.val[i];
-        }
         row.bits_valid = aprs->telemetry.bits_set;
         row.BITS = row.bits_valid ? aprs->telemetry.bits : 0;
         if (row.bits_valid && (aprs->flags & F_B91TLM))
@@ -272,7 +269,7 @@ static int stationSlotLocked(const char *call, const char *object, uint16_t type
     for (int i = 0; i < PKGLISTSIZE; ++i)
     {
         const auto &entry = pkgList[i];
-        if (entry.type == type && entry.rfch == rfch && !strcmp(entry.calsign, call) &&
+        if (entry.type == type && entry.rf.rfch == rfch && !strcmp(entry.calsign, call) &&
             !strcmp(entry.object, object))
         {
             found = true;
@@ -283,7 +280,7 @@ static int stationSlotLocked(const char *call, const char *object, uint16_t type
             minimum = entry.time;
             oldest = i;
         }
-        if (!entry.rfch && entry.time < minimumOwn)
+        if (!entry.rf.rfch && entry.time < minimumOwn)
         {
             minimumOwn = entry.time;
             oldestOwn = i;
@@ -415,13 +412,16 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
     }
 
     const time_t stamp = time(NULL);
-    const uint8_t rfch = !channel && rf ? rf->rfch : 0;
+    // An Internet frame ignores RF metadata. KISS can supply its own zeroed record.
+    static constexpr rfRxInfoType noRadio{0, -140, 0, 0};
+    const rfRxInfoType &received = !channel && rf ? *rf : noRadio;
+    const uint8_t rfch = received.rfch;
     // Also of a third-party packet, which makes no row: its gateway was heard.
     if (rfch)
     {
         const bool digipeated = fw::aprs::hasDigipeated(raw);
         std::lock_guard<fw::TaskMutex> guard(historyMutex);
-        fw::aprs::noteSignal(heardSignals, SIGNALLISTSIZE, callsign, *rf, digipeated);
+        fw::aprs::noteSignal(heardSignals, SIGNALLISTSIZE, callsign, received, digipeated);
     }
 
     const time_t tlmStamp = parsed ? now() : 0;
@@ -475,13 +475,9 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
                 entry.time = stamp;
                 ++entry.pkg;
                 entry.type = type;
-                entry.rssi = !channel && rf ? rf->rssi : -140;
-                entry.snr = !channel && rf ? rf->snr : 0;
-                entry.freqErr = !channel && rf ? rf->freqErr : 0;
-                entry.rfch = rfch;
-                entry.lora = rfch && rf->lora;
-                entry.airtimeMs = !channel && rf ? rf->airtimeMs : 0;
-                entry.codingRate = !channel && rf ? rf->codingRate : 0;
+                entry.rf = received;
+                if (!rfch)
+                    entry.rf.lora = false;
                 entry.tlm = parsed ? updateTelemetryLocked(*parsed, owner, tlmStamp,
                                                            found ? entry.tlm : -1) : -1;
                 ++historyVersion;

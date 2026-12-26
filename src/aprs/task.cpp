@@ -179,6 +179,68 @@ __attribute__((noinline)) void queueStationReport(size_t (*format)(const Station
     pushTxDisp(TXCH_RF, name, sts);
 }
 
+// The settings and counters belong to the indicated role. These bindings do
+// not copy the settings or change the placement of the retained sequences.
+struct PositionTelemetrySchedule
+{
+    int &reports;
+    uint16_t &sequence;
+    const uint8_t &interval;
+    const uint8_t (&sensors)[fw::aprs::telemetryBase91Channels];
+    const uint8_t (&precision)[fw::aprs::telemetryBase91Channels];
+    const float (&factor)[fw::aprs::telemetryBase91Channels];
+    const float (&offset)[fw::aprs::telemetryBase91Channels];
+    void (*sendMetadata)(const fw::aprs::PositionTelemetryChannels &);
+};
+
+constexpr PositionTelemetrySchedule trackerTelemetry{
+    trkTlmInvCount, TLM_SEQ, config.trk_tlm_interval, config.trk_tlm_sensor,
+    config.trk_tlm_precision, config.trk_tlm_factor, config.trk_tlm_offset, sendTelemetry_trk_metadata};
+constexpr PositionTelemetrySchedule igateTelemetry{
+    igateTlmInvCount, IGATE_TLM_SEQ, config.igate_tlm_interval, config.igate_tlm_sensor,
+    config.igate_tlm_precision, config.igate_tlm_factor, config.igate_tlm_offset, sendTelemetry_igate_metadata};
+constexpr PositionTelemetrySchedule digiTelemetry{
+    digiTlmInvCount, DIGI_TLM_SEQ, config.digi_tlm_interval, config.digi_tlm_sensor,
+    config.digi_tlm_precision, config.digi_tlm_factor, config.digi_tlm_offset, sendTelemetry_digi_metadata};
+
+constexpr uint16_t metadataPeriod = 100;
+constexpr uint16_t lastPositionSequence = 8279;
+
+void requestPositionMetadata(const PositionTelemetrySchedule &role)
+{
+    role.sequence = (role.sequence + metadataPeriod - 1) / metadataPeriod * metadataPeriod;
+}
+
+void appendScheduledTelemetry(fw::aprs::LineWriter &line, const PositionTelemetrySchedule &role,
+                              bool standing = false)
+{
+    const uint8_t interval = role.interval;
+    if (!interval)
+        return;
+    if (role.reports + 1 < interval && role.sequence && !standing)
+    {
+        ++role.reports;
+        return;
+    }
+
+    // A busy settings read leaves this report due. An empty channel list
+    // starts the next interval but does not consume a sequence number.
+    fw::aprs::PositionTelemetryPlan plan;
+    if (!fw::aprs::capturePositionTelemetryPlan(plan, role.sensors, role.precision, role.factor, role.offset))
+        return;
+    role.reports = 0;
+    if (!plan.channels.count)
+        return;
+
+    // Metadata belongs to the old sequence. A missing sensor reading can
+    // omit the comment, but the sequence has still advanced.
+    if (role.sequence % metadataPeriod == 0)
+        role.sendMetadata(plan.channels);
+    if (++role.sequence > lastPositionSequence)
+        role.sequence = 0;
+    fw::aprs::appendPositionTelemetry(line, role.sequence, plan);
+}
+
 } // namespace
 
 static std::atomic<uint8_t> reportRequests{0};
@@ -256,11 +318,11 @@ void taskAPRS(void *pvParameters)
             }
             // A sequence number that ends with 00 brings the names.
             if (asked & IgateNames)
-                IGATE_TLM_SEQ = (IGATE_TLM_SEQ + 99) / 100 * 100;
+                requestPositionMetadata(igateTelemetry);
             if (asked & DigiNames)
-                DIGI_TLM_SEQ = (DIGI_TLM_SEQ + 99) / 100 * 100;
+                requestPositionMetadata(digiTelemetry);
             if (asked & TrackerNames)
-                TLM_SEQ = (TLM_SEQ + 99) / 100 * 100;
+                requestPositionMetadata(trackerTelemetry);
         }
         if (igateBeaconRequest.exchange(false))
             igateTimer.restart(millis(), 10000);
@@ -406,29 +468,8 @@ void taskAPRS(void *pvParameters)
                 fw::aprs::LineWriter extra(extraText, sizeof(extraText));
                 Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_TRACKER), std::memory_order_relaxed);
                 fw::power::noteStandbyActivity(5000);
-                if (config.trk_tlm_interval > 0)
-                {
-                    trkTlmInvCount++;
-                    if ((trkTlmInvCount >= config.trk_tlm_interval) || (TLM_SEQ == 0) || (config.trk_smartbeacon && (tx_interval == fw::aprs::standingInterval())))
-                    {
-                        fw::aprs::PositionTelemetryPlan plan;
-                        if (fw::aprs::capturePositionTelemetryPlan(
-                                plan, config.trk_tlm_sensor, config.trk_tlm_precision, config.trk_tlm_factor,
-                                config.trk_tlm_offset))
-                            trkTlmInvCount = 0;
-                        else
-                            --trkTlmInvCount;
-                        if (plan.channels.count)
-                        {
-                            if ((TLM_SEQ % 100) == 0)
-                                sendTelemetry_trk_metadata(plan.channels);
-
-                            if (++TLM_SEQ > 8279)
-                                TLM_SEQ = 0;
-                            fw::aprs::appendPositionTelemetry(extra, TLM_SEQ, plan);
-                        }
-                    }
-                }
+                appendScheduledTelemetry(extra, trackerTelemetry,
+                                         config.trk_smartbeacon && tx_interval == fw::aprs::standingInterval());
 
                 if (config.trk_loc2rf)
                 {
@@ -567,29 +608,7 @@ void taskAPRS(void *pvParameters)
                         igateTimer.restart(millis(), fw::aprs::igateInterval() * 1000);
                         Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_IGATE), std::memory_order_relaxed);
                         fw::power::noteStandbyActivity(5000);
-                        if (config.igate_tlm_interval > 0)
-                        {
-                            igateTlmInvCount++;
-                            if ((igateTlmInvCount >= config.igate_tlm_interval) || (IGATE_TLM_SEQ == 0))
-                            {
-                                fw::aprs::PositionTelemetryPlan plan;
-                                if (fw::aprs::capturePositionTelemetryPlan(
-                                        plan, config.igate_tlm_sensor, config.igate_tlm_precision, config.igate_tlm_factor,
-                                        config.igate_tlm_offset))
-                                    igateTlmInvCount = 0;
-                                else
-                                    --igateTlmInvCount;
-                                if (plan.channels.count)
-                                {
-                                    if ((IGATE_TLM_SEQ % 100) == 0)
-                                        sendTelemetry_igate_metadata(plan.channels);
-
-                                    if (++IGATE_TLM_SEQ > 8279)
-                                        IGATE_TLM_SEQ = 0;
-                                    fw::aprs::appendPositionTelemetry(telemetry, IGATE_TLM_SEQ, plan);
-                                }
-                            }
-                        }
+                        appendScheduledTelemetry(telemetry, igateTelemetry);
                         if (config.igate_gps)
                             sprintf(sts, "POSITION GPS\nINTERVAL %ds", int(fw::aprs::igateInterval()));
                         else
@@ -664,29 +683,7 @@ void taskAPRS(void *pvParameters)
                         fw::aprs::LineWriter telemetry(telemetryText, sizeof(telemetryText));
                         Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_DIGI), std::memory_order_relaxed);
                         fw::power::noteStandbyActivity(5000);
-                        if (config.digi_tlm_interval > 0)
-                        {
-                            digiTlmInvCount++;
-                            if ((digiTlmInvCount >= config.digi_tlm_interval) || (DIGI_TLM_SEQ == 0))
-                            {
-                                fw::aprs::PositionTelemetryPlan plan;
-                                if (fw::aprs::capturePositionTelemetryPlan(
-                                        plan, config.digi_tlm_sensor, config.digi_tlm_precision, config.digi_tlm_factor,
-                                        config.digi_tlm_offset))
-                                    digiTlmInvCount = 0;
-                                else
-                                    --digiTlmInvCount;
-                                if (plan.channels.count)
-                                {
-                                    if ((DIGI_TLM_SEQ % 100) == 0)
-                                        sendTelemetry_digi_metadata(plan.channels);
-
-                                    if (++DIGI_TLM_SEQ > 8279)
-                                        DIGI_TLM_SEQ = 0;
-                                    fw::aprs::appendPositionTelemetry(telemetry, DIGI_TLM_SEQ, plan);
-                                }
-                            }
-                        }
+                        appendScheduledTelemetry(telemetry, digiTelemetry);
                         if (config.digi_gps)
                             sprintf(sts, "POSITION GPS\nINTERVAL %ds", int(fw::aprs::digiInterval()));
                         else

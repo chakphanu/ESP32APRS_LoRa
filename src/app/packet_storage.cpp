@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <new>
 #include "app/memory_ledger.h"
 #include "core/features.h"
 #include "packet_storage.h"
@@ -15,29 +16,28 @@ static void addPsramToHeap() { psramAddToHeap(); }
 static void addPsramToHeap() {}
 #endif
 
-// Allocate a zeroed buffer, preferring PSRAM when the board has it so the
-// internal heap stays available for the network stack and TLS. Falls back to
-// internal RAM (and returns NULL only when both are exhausted).
-static void *allocPreferPsram(size_t size)
+// Construct the rows in their final storage, including any member defaults.
+// Prefer PSRAM so the network stack and TLS can use the internal heap.
+template <typename Row, size_t Count>
+static Row *allocPreferPsram()
 {
+    constexpr size_t size = sizeof(Row) * Count;
     void *ptr = NULL;
     if (fw::feature::psram)
         ptr = ps_malloc(size);
     if (ptr == NULL)
         ptr = malloc(size);
-    if (ptr != NULL)
-        memset(ptr, 0, size);
-    return ptr;
+    return ptr ? ::new (ptr) Row[Count]{} : nullptr;
 }
 
 void allocatePacketStorage()
 {
     addPsramToHeap();
-    pkgList = (pkgListType *)allocPreferPsram(sizeof(pkgListType) * PKGLISTSIZE);
-    Telemetry = (TelemetryType *)allocPreferPsram(sizeof(TelemetryType) * TLMLISTSIZE);
-    txQueue = (txQueueType *)allocPreferPsram(sizeof(txQueueType) * PKGTXSIZE);
-    msgQueue = (msgType *)allocPreferPsram(sizeof(msgType) * PKGLISTSIZE);
-    heardSignals = (fw::aprs::HeardSignal *)allocPreferPsram(sizeof(fw::aprs::HeardSignal) * SIGNALLISTSIZE);
+    pkgList = allocPreferPsram<pkgListType, PKGLISTSIZE>();
+    Telemetry = allocPreferPsram<TelemetryType, TLMLISTSIZE>();
+    txQueue = allocPreferPsram<txQueueType, PKGTXSIZE>();
+    msgQueue = allocPreferPsram<msgType, PKGLISTSIZE>();
+    heardSignals = allocPreferPsram<fw::aprs::HeardSignal, SIGNALLISTSIZE>();
     fw::memory::noteBlock("Packet history", pkgList, sizeof(pkgListType) * PKGLISTSIZE);
     fw::memory::noteBlock("Telemetry", Telemetry, sizeof(TelemetryType) * TLMLISTSIZE);
     fw::memory::noteBlock("Send queue", txQueue, sizeof(txQueueType) * PKGTXSIZE);

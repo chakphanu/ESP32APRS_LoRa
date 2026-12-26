@@ -8,7 +8,7 @@ let saveResult = { saved: true };
 const at = Math.floor(Date.now() / 1000);
 const chat = [
   { time: at - 90000, call: "N0CALL-1", text: "<b>one</b>", state: "sent", number: 7 }, { time: at, call: "N0CALL-1", text: "two", state: "failed", number: 8 },
-  { time: at, call: "N0CALL-1", text: "three", state: "waiting", left: 2, number: 9 }, { time: at, call: "N0CALL-2", text: "four", state: "received", number: "1aB" },
+  { time: at, call: "N0CALL-1", text: "three", state: "waiting", left: 2, retries: 3, number: 9 }, { time: at, call: "N0CALL-2", text: "four", state: "received", number: "1aB" },
 ];
 globalThis.fetch = async (path, { method, body }) => {
   asked.push(method + " " + path.slice(8));
@@ -25,7 +25,7 @@ globalThis.fetch = async (path, { method, body }) => {
     sent = JSON.parse(body);
     return refuse ? answer({ error: refuse }, 422) : answer({});
   }
-  return answer(path.endsWith("seen=" + version) ? { version } : { version, time_zone: 0, retries: 3, messages: chat });
+  return answer(path.endsWith("seen=" + version) ? { version } : { version, time_zone: 0, retries: 1, messages: chat });
 };
 const wait = async () => { for (let i = 0; i < 8; i++) await settle(); };
 const open = async () => {

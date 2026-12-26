@@ -45,9 +45,14 @@ struct Chat : JsonList
         json.number("time", uint32_t(message.time));
         json.text("call", message.callsign, strnlen(message.callsign, sizeof(message.callsign)));
         json.text("text", message.text, strnlen(message.text, message.length));
-        json.text("state", message.ack > 0 ? "waiting" : message.ack == -1 ? "received" : message.ack == -2 ? "sent" : "failed");
-        if (message.ack > 0)
+        static constexpr const char *states[] = {"waiting", "received", "sent", "failed"};
+        const auto state = fw::messages::deliveryOf(message);
+        json.text("state", states[static_cast<unsigned>(state)]);
+        if (state == fw::messages::Delivery::Waiting)
+        {
             json.number("left", message.ack);
+            json.number("retries", message.retryBudget);
+        }
         if (message.rxtx)
             json.text("number", message.number, strnlen(message.number, sizeof(message.number)));
         else
