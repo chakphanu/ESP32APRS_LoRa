@@ -29,7 +29,8 @@ env["FIRMWARE_SHIPPING"] = plan.shipping
 # Before anything clones env: the framework and the libraries read these macros too.
 env.Append(CPPDEFINES=[tuple(define.split("=", 1)) if "=" in define else define for define in plan.defines])
 
-env.Append(LINKFLAGS=["-Wl,--wrap=%s" % name for name in plan.wraps])
+# As two words of the linker: a build with custom_sdkconfig removes "-Wl,--wrap=log_printf".
+env.Append(LINKFLAGS=["-Wl,--wrap,%s" % name for name in plan.wraps])
 
 # The library finder reads these from the config after the pre scripts, and installs what
 # is missing. What an env of a user lists itself stays.

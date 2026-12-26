@@ -6,6 +6,16 @@
 
 ## ยังไม่ออกรุ่น
 
+### NAWS4: build library ของ core ใหม่สำหรับสถานีนี้
+
+- มี RAM ว่างเพิ่มราว 17 KB การ build ของ NAWS4 จะ compile library ของ Arduino core ใหม่ โดยตัดส่วนที่สถานีนี้ไม่ได้ใช้
+- NAWS4 ไม่มี IPv6 แล้ว
+- NAWS4 ต่อ Wi-Fi ได้เฉพาะแบบ WPA2 PSK หรือแบบเปิด ต่อเครือข่ายที่มีแต่ WPA3 ไม่ได้ เช่น hotspot ของมือถือบางรุ่น
+  และต่อเครือข่ายที่ต้อง login ด้วยชื่อผู้ใช้ (WPA Enterprise) ไม่ได้ เครือข่ายที่เปิดทั้ง WPA2 และ WPA3 ใช้ได้เหมือนเดิม
+- การ build ครั้งแรกต้องต่ออินเทอร์เน็ต เพราะ PlatformIO จะดาวน์โหลด ESP-IDF แล้วเขียน library ชุดใหม่ลงในโฟลเดอร์ core
+  ของ PlatformIO project อื่นที่ใช้ platform เดียวกันในโฟลเดอร์นั้นจะ build library ของตัวเองใหม่ จึงควรแยกโฟลเดอร์ด้วย
+  `PLATFORMIO_CORE_DIR`
+
 ### NAWS4: ส่ง log ไปยัง syslog server ได้
 
 - หน้า System มีการ์ด Syslog ค่าเริ่มต้นคือปิด เมื่อเปิด ทุกบรรทัดของ log ออก serial port เหมือนเดิม และส่งทาง UDP

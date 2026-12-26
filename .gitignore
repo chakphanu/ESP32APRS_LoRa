@@ -8,6 +8,13 @@
 # Local board and isolated iGate test credentials
 /.env.dev
 
+# Written by a build that compiles the core libraries again (custom_sdkconfig)
+/sdkconfig.*
+/CMakeLists.txt
+/dependencies.lock
+/managed_components/
+/.dummy/
+
 # Left over by tools
 *.pyc
 *.orig

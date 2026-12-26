@@ -114,6 +114,9 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 ### Changed
 
+- NAWS4 builds the libraries of the core again and has about 17 KB more free RAM. It has no IPv6, and joins Wi-Fi only
+  with WPA2 PSK or open, not with WPA3 only or WPA Enterprise.
+- The web server uses `ESP32Async/AsyncTCP` 3.6.1.
 - **Units:** each type of sensor has one unit. Current is in A and power in W (an INA219 gave mA and mW), and counters
   give pulses per second. Existing rows are converted, and the sensor page marks those to check.
 - **Old readings** are left out of weather, telemetry, MQTT and logs. So is a GNSS fix older than 10 seconds.

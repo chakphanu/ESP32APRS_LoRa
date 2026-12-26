@@ -108,6 +108,10 @@ ESP32APRS_LoRa is a Internet Gateway(IGate)/Dital Repeater(DiGi)/Tracker/Weather
 
 For a board that is not in the table see [Building for another board](#building-for-another-board).
 
+`NAWS4-ESP32S3` compiles the libraries of the Arduino core again (`custom_sdkconfig` in `platformio.ini`). Its first
+build downloads ESP-IDF, takes longer and writes into the PlatformIO core folder; give it a folder of its own with
+`PLATFORMIO_CORE_DIR` if other projects use the same platform.
+
 ### 2a. Build on the command line
 
 Run the commands in the folder of the project. Replace `t_beam_s3_1w` with your environment.

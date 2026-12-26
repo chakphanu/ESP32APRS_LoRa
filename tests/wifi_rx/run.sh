@@ -27,6 +27,12 @@ assert not overrides, f"extra_scripts replaced in {overrides}"
 class Env:
     flags = []
 
+    def __init__(self, stage="Inactive"):
+        self.stage, self.flags = stage, []
+
+    def get(self, key):
+        return self.stage if key == "ARDUINO_LIB_COMPILE_FLAG" else None
+
     def Append(self, LINKFLAGS):
         self.flags += LINKFLAGS
 
@@ -34,5 +40,9 @@ class Env:
 env = Env()
 exec((root / "tools/wifi_rx.py").read_text(), {"Import": lambda name: None, "env": env})
 assert env.flags == ["-Wl,--wrap=esp_pbuf_allocate"]
+# The pass that builds the core libraries has no wrapper to link to.
+env = Env("Build")
+exec((root / "tools/wifi_rx.py").read_text(), {"Import": lambda name: None, "env": env})
+assert env.flags == []
 PY
 echo "wifi rx: passed"

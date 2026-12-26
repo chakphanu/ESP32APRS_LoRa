@@ -4,4 +4,6 @@ PlatformIO runs this as an extra script of every environment.
 """
 Import("env")
 
-env.Append(LINKFLAGS=["-Wl,--wrap=xTaskCreatePinnedToCore"])
+# While the core libraries are built again, the program of the build has no code of ours.
+if env.get("ARDUINO_LIB_COMPILE_FLAG") != "Build":
+    env.Append(LINKFLAGS=["-Wl,--wrap=xTaskCreatePinnedToCore"])

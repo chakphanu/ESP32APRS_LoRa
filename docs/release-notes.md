@@ -6,6 +6,18 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### NAWS4: the core libraries are built for this station
+
+- About 17 KB more RAM is free. The build of NAWS4 compiles the libraries of the Arduino core again, without what this
+  station does not use.
+- NAWS4 has no IPv6 any more.
+- NAWS4 joins a Wi-Fi network only with WPA2 PSK or an open network. It does not join a network that offers only WPA3,
+  for example some hotspots of a phone, and no network with a login of a user (WPA Enterprise). A network that offers
+  WPA2 and WPA3 works as before.
+- To build it, the computer needs the Internet at the first run: PlatformIO downloads ESP-IDF. The new libraries are
+  written into the PlatformIO core folder. Another project there with the same platform builds its libraries again, so
+  give each a folder of its own with `PLATFORMIO_CORE_DIR`.
+
 ### NAWS4: the log goes to a syslog server
 
 - The page System has a card Syslog. It is off by default. With it on, every line of the log goes to the serial port as
