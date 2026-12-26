@@ -6,6 +6,41 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### DashBoard: a row for each radio and one for the Internet
+
+- This changes how LAST HEARD counts. A row is now a call sign, object, packet type and radio. A station heard on RF1,
+  on RF2 and from APRS-IS (also from a TNC or by KISS) has a row for each, with its own packet count.
+- Before, there was one row. A copy from APRS-IS replaced the signal values of the radio, and a packet of the radio did
+  not replace a row from APRS-IS.
+- The table has 20 rows, 30 with PSRAM, so it fills sooner. A new row for the Internet takes a free row, else the
+  oldest row from the Internet, and only without one the oldest row of a radio. So much APRS-IS traffic cannot push the
+  stations of the radios out. The display of the device can show a call sign twice.
+
+### DashBoard: how a packet was received
+
+- LAST HEARD has two new columns for the latest packet: SNR (dB) and Airtime (ms). A phone shows SNR only; the airtime
+  is in the window of the station. `--` means the radio did not tell the value, such as the SNR outside LoRa. `-` means
+  that the packet did not come by radio.
+- Airtime is worked out, not measured: from the length on air, SF, BW, our preamble length and the coding rate in the
+  header of the packet. The preamble of the sender is taken to be ours. Only LoRa has it. The coding rate comes from an
+  SX127x or SX126x chip; an SX128x shows `--`. The coding rate of an SX126x is not tried on hardware yet.
+- The window of a station also has the airtime and the coding rate of the latest packet. For a station heard by radio
+  it has the number of direct and digipeated frames, the minimum, average and maximum of RSSI and SNR, the total
+  airtime, and graphs of RSSI and SNR over the last 16 frames.
+- A digipeated packet (with a `*` in the path) has the signal of the digipeater. It is counted and drawn as a hollow
+  point, and left out of the minimum, average and maximum. A third-party packet heard by radio counts for the gateway
+  that sent it.
+- The statistics are for each sending station and radio, not for each packet type. They are kept for 20 stations, 30
+  with PSRAM; the one heard longest ago makes room for a new one. They are in RAM only (about 3.5 KB, 5 KB with PSRAM)
+  and empty after a restart. There is no setting.
+- Radio Info has `RX airtime (60 min)`: the airtime of the frames received in the last 55 to 60 minutes, in seconds and
+  as a part of an hour. What the device sends itself is not in it. FSK and AIS frames have no airtime: after one it
+  shows `--`. If only some frames tell their airtime, the number is too low.
+- Radio Info also has `CRC error`, a new count for each radio since the start. Only LoRa frames are counted.
+- For programs: `/api/v1/stations` has `snr`, `airtime` (ms) and `coding_rate` (5 to 8 for 4/5 to 4/8), each `null`
+  when unknown. `/api/v1/station` has them too, and `signal` for a station heard by radio. `/api/v1/statistics` has
+  `radios` with `rx_airtime` (ms) and `crc_errors`.
+
 ### NAWS4: the core libraries are built for this station
 
 - About 17 KB more RAM is free. The build of NAWS4 compiles the libraries of the Arduino core again, without what this

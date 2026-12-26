@@ -32,6 +32,7 @@ These parts are not backward compatible with `main`.
 | Filter DX | had no effect | hides popups of stations farther away | Check the value, 0 shows all |
 | Open WiFi networks | joined by itself | only the networks of the settings | Add the network with an empty password |
 | APRS-IS messages to RF | all that pass the filter | only to stations heard on RF in the last 30 minutes | Nothing, or see the release notes |
+| LAST HEARD | one row for a station and packet type | a row for each radio and one for the Internet, each with its own count | Nothing |
 | Intervals below the limit of the web pages | used | raised to the limit | Check a beacon faster than 10 seconds |
 | Radio in the power modes A and B | off on some boards | stays on and takes more current | Disable the radio, or use Mode C |
 | T-Beam BPF, power of the radio chip | up to 20 dBm | 12 dBm at most | Nothing |
@@ -91,6 +92,10 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 - NAWS4 can send its log to a syslog server by UDP, set on the page System; off by default. The log also tells whether
   the VPN server answers.
 - The lights of the dashboard open a card with details, by mouse, tap or keyboard. PPPoS shows what the page About does.
+- LAST HEARD shows the SNR and the airtime of a packet. The window of a station has the coding rate, the number of
+  direct and digipeated frames, the range of RSSI and SNR and a graph of both. Radio Info has the airtime received in
+  the last hour and a count of CRC errors, which is new for each radio. All in RAM only. `/api/v1/stations`,
+  `/api/v1/station` and `/api/v1/statistics` carry the same values.
 - NAWS4 has a new tab Logging that shows the debug log of the device as it is written, also with syslog off.
 - New web pages with the old tabs and names, a dark theme, a layout for phones, and explanations in English or Thai.
   They use a JSON API under `/api/v1`. [web-ui-map.md](docs/web-ui-map.md) says where each old field is now.
@@ -202,6 +207,7 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 - **Tested on hardware:** the T-Beam S3 1W, with two boards for one hour as IGate and station. The last changes to the
   Bluetooth PIN are tested only on a computer. The other environments build, but were not tried on their boards.
 - Bluetooth does not work on the classic ESP32 (`ttgo-lora32-v1_8MB`, `esp32-sh1106_8MB`).
+- The coding rate of an SX126x, and with it the airtime of its frames, is not tried on hardware.
 - A phone that connects over Bluetooth and never pairs keeps other phones out while it is connected.
 - A stronger open WiFi network with the name of yours can make the first connection fail.
 - The firmware takes about 21 to 24 KB more static RAM and about 5 % less flash (T-Beam S3 1W and T-Beam V1.2,

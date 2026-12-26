@@ -25,7 +25,9 @@ label กับ `web/text.js`
 | MOD, WiFi | บรรทัดใต้ Enable บอกว่าอะไรใช้ port, bus หรือเครือข่ายอยู่ แม้จะปิดไว้ | GNSS, modem, จอ และการเปิดตั้งแต่จ่ายไฟ ไม่สนใจสวิตช์นี้ |
 | MOD, System | บรรทัดใต้ขาบอกว่าอะไรอื่นใช้ขานี้ หรือบอร์ดต่อขานี้ไว้แล้ว | สองส่วนบนขาเดียวกันใช้งานไม่ได้ และไม่มีอะไรบอก |
 | DashBoard | มี card เปิดขึ้นที่ไฟแต่ละดวงของ Modes Enabled และ Network Status เปิดได้ด้วยเมาส์ การแตะ หรือคีย์บอร์ด | เดิมรายละเอียดอยู่หน้าอื่น เช่น PPPoS Status ในหน้า About |
-| DashBoard | บนโทรศัพท์ LAST HEARD มีห้า column ส่วนที่เหลือเปิดได้ด้วย callsign | ใส่มากกว่านี้ไม่พอ |
+| DashBoard | บนโทรศัพท์ LAST HEARD มีหก column ส่วนที่เหลือเปิดได้ด้วย callsign | ใส่มากกว่านี้ไม่พอ |
+| DashBoard | LAST HEARD มีแถวแยกตามวิทยุแต่ละตัว และอีกแถวสำหรับ Internet สถานีเดียวจึงขึ้นสองครั้งได้ | UHF กับ VHF เป็นคนละ link และสำเนาจาก Internet เคยบังค่าที่วิทยุรับได้ |
+| DashBoard | LAST HEARD มี SNR และ Airtime ส่วน Radio Info มี airtime ที่รับได้และจำนวน CRC error และหน้าของสถานีมีสถิติสัญญาณกับกราฟ | ของใหม่: แสดงว่า packet รับมาได้อย่างไร |
 | DashBoard | LAST HEARD แสดงวันที่เฉพาะเมื่อไม่ใช่วันนี้ และหน่วยอยู่ในหัวตาราง | หนึ่งบรรทัดต่อหนึ่งสถานี |
 | DashBoard | วิทยุทั้งสองตัวใช้ label เดียวกัน: Modem และ BW ไม่ใช่ Modem Mode และ Band Width | หนึ่งคำต่อหนึ่งสิ่ง |
 | Radio | แสดงเฉพาะช่องของ modem ที่เลือก | ช่องอื่นไม่ได้ใช้ |
@@ -830,6 +832,8 @@ label กับ `web/text.js`
 | TX Power | TX Power (internal PA) | - |
 | RX Gain |  | - |
 | Fan |  | - |
+| - | RX airtime (60 min) | - |
+| - | CRC error | - |
 
 ### APRS-IS SERVER
 
@@ -865,8 +869,10 @@ label กับ `web/text.js`
 | DX |  | - |
 | PACKET |  | - |
 | RSSI | RSSI (dBm) | - |
+| - | SNR (dB) | - |
 | FreqErr | FreqErr (Hz) | - |
-| Page of a station (opened by Callsign) | หน้าต่างบนหน้าเดียวกัน บนโทรศัพท์มี path, packet และ frequency error ด้วย | - |
+| - | Airtime (ms) | - |
+| Page of a station (opened by Callsign) | หน้าต่างบนหน้าเดียวกัน สถานีที่รับได้ทางวิทยุจะมี airtime, coding rate, สถิติสัญญาณ และกราฟ RSSI กับ SNR ด้วย บนโทรศัพท์มี path, packet, frequency error และ airtime ซึ่งตารางไม่ได้แสดง | - |
 
 ## MSG
 
