@@ -39,6 +39,12 @@ What changes for users, and what to check after an update. Newest first.
   when unknown. `/api/v1/station` has them too, and `signal` for a station heard by radio. `/api/v1/statistics` has
   `radios` with `rx_airtime` (ms) and `crc_errors`.
 
+### Digipeater: a full path is dropped
+
+Where the digipeater adds its call to a path (destination SSID trace, TRACEn-N) and the path has 8 hops already, the
+packet is dropped and counted as dropped. Before, it wrote past the end of the path, which could garble the packet or
+crash the device. A path of 7 hops takes the call as intended.
+
 ### NAWS4: the core libraries are built for this station
 
 - About 17 KB more RAM is free. The build of NAWS4 compiles the libraries of the Arduino core again, without what this

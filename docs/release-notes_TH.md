@@ -37,6 +37,12 @@
   เมื่อไม่ทราบ `/api/v1/station` มีค่าเหล่านี้ด้วย และมี `signal` สำหรับสถานีที่รับได้ทางวิทยุ
   `/api/v1/statistics` มี `radios` ซึ่งมี `rx_airtime` (ms) และ `crc_errors`
 
+### Digipeater: path ที่เต็มแล้วถูกทิ้ง
+
+เมื่อ digipeater ต้องเพิ่ม call ของตัวเองลงใน path (destination SSID trace และ TRACEn-N) และ path มี 8 hop อยู่แล้ว
+packet จะถูกทิ้งและนับเป็น drop เดิมโค้ดเขียนเกินท้าย path ซึ่งทำให้ packet เพี้ยนหรือเครื่อง crash ได้ ส่วน path
+ที่มี 7 hop จะเพิ่ม call ได้ตามปกติ
+
 ### NAWS4: build library ของ core ใหม่สำหรับสถานีนี้
 
 - มี RAM ว่างเพิ่มราว 17 KB การ build ของ NAWS4 จะ compile library ของ Arduino core ใหม่ โดยตัดส่วนที่สถานีนี้ไม่ได้ใช้

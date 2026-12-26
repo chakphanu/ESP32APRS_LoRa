@@ -64,11 +64,19 @@ int digiProcess(AX25Msg &Packet)
                     }
                     if (Packet.rpt_flags & (1 << idx))
                         continue;
+                    // No room for one more: drop it, which also ends a loop of digipeaters.
+                    if (Packet.rpt_count >= AX25_MAX_RPT)
+                    {
+                        digiLog.DropRx++;
+                        return 0;
+                    }
                     for (j = idx; j < Packet.rpt_count; j++)
                     {
                         if (Packet.rpt_flags & (1 << j))
                             break;
                     }
+                    if (j == Packet.rpt_count)
+                        j--; // The last hop, not the free place behind it.
                     // Move current part to next part
                     for (; j >= idx; j--)
                     {
@@ -190,11 +198,19 @@ int digiProcess(AX25Msg &Packet)
             }
             else
             {
+                // No room for one more: drop it, which also ends a loop of digipeaters.
+                if (Packet.rpt_count >= AX25_MAX_RPT)
+                {
+                    digiLog.DropRx++;
+                    return 0;
+                }
                 for (j = idx; j < Packet.rpt_count; j++)
                 {
                     if (Packet.rpt_flags & (1 << j))
                         break;
                 }
+                if (j == Packet.rpt_count)
+                    j--; // The last hop, not the free place behind it.
                 // Move current part to next part
                 for (; j >= idx; j--)
                 {
