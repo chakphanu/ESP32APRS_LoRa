@@ -13,7 +13,7 @@
 
 unsigned masked;
 static AX25Ctx AX25;
-static rfRxInfoType pollRx{1, -85.5f, 5.5f, -120};
+static rfRxInfoType pollRx{1, -85.5f, 5.5f, -120, 3809, 8};
 const rfRxInfoType &APRS_frameRxInfo() { return pollRx; }
 statusType status;
 static std::deque<rxPkgType> records;
@@ -121,7 +121,9 @@ static void check(const std::string &original, const std::string &expected,
     assert(receiveRxPacket(entry));
     assert(entry.rf.rfch == channel);
     if (!channel)
-        assert(!entry.rf.rssi && !entry.rf.snr && !entry.rf.freqErr);
+        assert(!entry.rf.rssi && !entry.rf.snr && !entry.rf.freqErr && !entry.rf.airtimeMs && !entry.rf.codingRate);
+    else
+        assert(entry.rf.airtimeMs == (channel == 2 ? 41u : 3809u) && entry.rf.codingRate == (channel == 2 ? 5 : 8));
 
     const Bytes raw = body(original, fullPath);
     const Bytes framed = wire(raw, false);
@@ -212,8 +214,12 @@ int main()
     receive(">Signal ?RSSI ?SNR ?FREQ");
     pollRx.rfch = 2;
     pollRx.rssi = -61.0f;
+    pollRx.airtimeMs = 41;
+    pollRx.codingRate = 5;
     receive(">New ?RSSI");
     pollRx.rfch = 1;
+    pollRx.airtimeMs = 3809;
+    pollRx.codingRate = 8;
     stageRadio(body("?RSSI"));
     feed(uart, wire(body(">Ignore ?RSSI")));
     ax25_decode(&AX25);

@@ -27,6 +27,8 @@
 #define RADIOLIB_SX128X_CMD_CLEAR_IRQ_STATUS 0x97
 #define RADIOLIB_SX127X_REG_OCP 0x0B
 #define RADIOLIB_SX126X_REG_TX_CLAMP_CONFIG 0x08D8
+// Coding rate of the last LoRa header of an SX126x. The driver has no name for it.
+inline uint8_t headerRegister;
 #define RADIOLIB_SX128X_REG_SYNC_WORD_3_BYTE_4 0x09D8
 #define RADIOLIB_SX127X_STANDBY 0x01
 #define RADIOLIB_SX127X_LORA 0x80
@@ -64,7 +66,11 @@ struct Module {
     template<class... A> int SPIsetRegValue(A...) { return 0; }
     template<class... A> int SPIgetRegValue(A...) { return 0; }
     // As every begin leaves the PA clamping, and the mark of an SX128x.
-    int SPIreadRegister(int address) { return address == RADIOLIB_SX128X_REG_SYNC_WORD_3_BYTE_4 ? 0x5A : 0xDE; }
+    int SPIreadRegister(int address) {
+        if (address == 0x0749)
+            return headerRegister;
+        return address == RADIOLIB_SX128X_REG_SYNC_WORD_3_BYTE_4 ? 0x5A : 0xDE;
+    }
     template<class... A> void SPIwriteRegister(A...) {}
     static inline int streamChecks = 0;
 };

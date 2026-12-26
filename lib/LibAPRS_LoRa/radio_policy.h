@@ -140,6 +140,22 @@ constexpr float loraOnAirMs(uint32_t bytes, uint8_t spreadingFactor, float bandw
     return (preamble + (spreadingFactor < 7 ? 14.25f : 12.25f) + blocks * codingRate) * symbolMs;
 }
 
+// The coding rate field of a received LoRa header is 1 to 4 for 4/5 to 4/8. Returns
+// 5 to 8, or 0 when the field holds none of these.
+constexpr uint8_t headerCodingRate(uint8_t field)
+{
+    return field >= 1 && field <= 4 ? field + 4 : 0;
+}
+
+// Time on air of a received LoRa frame, with the preamble that we are set to: its own
+// is not known. 0 = unknown, also without the coding rate of its header.
+constexpr uint32_t rxAirtimeMs(int bytes, uint8_t spreadingFactor, float bandwidthKhz, uint8_t codingRate, uint8_t preamble)
+{
+    if (bytes <= 0 || !spreadingFactor || !(bandwidthKhz > 0) || !codingRate)
+        return 0;
+    return static_cast<uint32_t>(loraOnAirMs(bytes, spreadingFactor, bandwidthKhz, codingRate, preamble) + 0.5f);
+}
+
 // With 16 bytes for sync word, length and CRC. Manchester sends each bit twice.
 constexpr float fskOnAirMs(uint32_t bytes, float kbps, uint8_t preambleBits, bool manchester)
 {

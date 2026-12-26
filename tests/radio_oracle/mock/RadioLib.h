@@ -33,6 +33,7 @@ struct FakeRadio {
         return once?once:refusal;
     }
     float rssi=-100,snr=3.25,freqError=124.5;
+    int codingRate=0; // Of the header of the next frame, 5 to 8. Its read ends it.
     bool irqOnCad=false,irqOnStart=false,irqOnTx=false;
     size_t fifoOffset=0;
     size_t fifoChunk=19;
@@ -107,7 +108,7 @@ struct Chip : std::conditional_t<Model/10==127,SX127x,OtherChip> {
     int sleep(){++f().sleeps;printf("RF%d sleep\n",channel());return 0;}
     size_t getPacketLength(bool update){size_t n=f().rx.size();printf("RF%d length %d %zu\n",channel(),update,n);if(!f().rxNext.empty())f().rx=f().rxNext;return n;}
     // RadioLib copies the smaller of the requested and the current length.
-    int readData(uint8_t *p,size_t n){if(f().rxNext.empty())assert(n==f().rx.size());f().rxNext.clear();n=std::min(n,f().rx.size());std::copy_n(f().rx.begin(),n,p);emitBytes(channel(),"read",p,n);printf("RF%d read result %d\n",channel(),f().readResult);return f().readResult;}
+    int readData(uint8_t *p,size_t n){f().codingRate=0;if(f().rxNext.empty())assert(n==f().rx.size());f().rxNext.clear();n=std::min(n,f().rx.size());std::copy_n(f().rx.begin(),n,p);emitBytes(channel(),"read",p,n);printf("RF%d read result %d\n",channel(),f().readResult);return f().readResult;}
     int setDataShaping(uint8_t n){printf("RF%d shaping %u\n",channel(),n);return f().setting("shaping");}
     int setSyncWord(uint8_t *p,uint8_t n){emitBytes(channel(),"sync",p,n);return f().setting("sync");}
     int setFrequency(float n){printf("RF%d frequency %.6f\n",channel(),n);return 0;}

@@ -41,6 +41,9 @@ public:
   virtual fw::radio::Reception reception() = 0;
   // Clears the flags behind reception(). An SX127x has none: its status is live.
   virtual void clearReception() = 0;
+  // LoRa only, before readData() takes the frame: the coding rate that its header
+  // names, 5 to 8 for 4/5 to 4/8. 0 when the chip does not tell.
+  virtual uint8_t rxCodingRate() = 0;
   virtual int16_t sleep() = 0;
   virtual size_t getPacketLength(bool update = true) = 0;
   virtual int16_t readData(uint8_t* data, size_t len) = 0;
@@ -103,6 +106,7 @@ public:
   int16_t checkReceiver();
   fw::radio::Reception reception();
   void clearReception();
+  uint8_t rxCodingRate();
 
   bool fifoAdd(uint8_t* data, int totalLen, int* remLen);
   bool fifoGet(volatile uint8_t* data, int totalLen, volatile int* rcvLen);

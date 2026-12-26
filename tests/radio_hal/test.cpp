@@ -111,6 +111,30 @@ static void checkModemStatus(SPIClass &spi)
     modemStatus = 0;
 }
 
+// The coding rate of the header of the frame at hand: bits 7:5 of the modem
+// status of an SX127x, bits 6:4 of a register of an SX126x. 5 to 8, 0 unknown.
+template<typename Chip>
+static void checkCodingRate(SPIClass &spi, bool sx127x, bool sx126x)
+{
+    RadioHal<Chip> hal(spi, 1, 2, 3, 4);
+    for (int field = 0; field < 8; ++field)
+    {
+        const uint8_t expected = field >= 1 && field <= 4 ? field + 4 : 0;
+        // The other bits of both must not matter.
+        modemStatus = field << 5 | 0x1F;
+        headerRegister = 0x8F | field << 4;
+        irqStatus = 0x02 | 0x40; // Done, with a CRC error.
+        assert(hal.rxCodingRate() == (sx127x || sx126x ? expected : 0));
+    }
+    // After a header error the register of an SX126x is of an earlier frame.
+    headerRegister = 0x10;
+    modemStatus = 0x20;
+    irqStatus = 0x20;
+    assert(hal.rxCodingRate() == (sx127x ? 5 : 0));
+    modemStatus = headerRegister = 0;
+    irqStatus = 0;
+}
+
 // The scan ends with the interrupt, or with an error when the chip died and
 // gives none. RadioLib would wait for ever.
 template<typename Chip>
@@ -195,6 +219,16 @@ int main()
     checkModemStatus<SX1276>(spi);
     checkModemStatus<SX1278>(spi);
     checkModemStatus<SX1279>(spi);
+    checkCodingRate<SX1272>(spi, true, false);
+    checkCodingRate<SX1273>(spi, true, false);
+    checkCodingRate<SX1276>(spi, true, false);
+    checkCodingRate<SX1278>(spi, true, false);
+    checkCodingRate<SX1279>(spi, true, false);
+    checkCodingRate<SX1262>(spi, false, true);
+    checkCodingRate<SX1268>(spi, false, true);
+    checkCodingRate<SX1280>(spi, false, false);
+    checkCodingRate<SX1281>(spi, false, false);
+    checkCodingRate<SX1282>(spi, false, false);
     checkReception<SX1262>(spi, 0x04, 0x10, 0x02);
     checkReception<SX1268>(spi, 0x04, 0x10, 0x02);
     checkReception<SX1280>(spi, 0x8000, 0x10, 0x97);

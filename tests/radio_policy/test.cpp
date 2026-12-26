@@ -139,8 +139,23 @@ static void checkFskPreamble()
     }
 }
 
+static void checkRxAirtime()
+{
+    // The header field of 1 to 4 is 4/5 to 4/8, anything else is not known.
+    static_assert(headerCodingRate(0) == 0 && headerCodingRate(1) == 5 && headerCodingRate(4) == 8);
+    static_assert(headerCodingRate(5) == 0 && headerCodingRate(7) == 0 && headerCodingRate(255) == 0);
+    // As the Semtech calculator: 41.216 ms and 3809.28 ms.
+    assert(rxAirtimeMs(10, 7, 125, 5, 8) == 41);
+    assert(rxAirtimeMs(60, 12, 125, 8, 8) == 3809);
+    // Nothing is guessed.
+    assert(rxAirtimeMs(60, 12, 125, 0, 8) == 0);
+    assert(rxAirtimeMs(0, 12, 125, 8, 8) == 0 && rxAirtimeMs(-1, 12, 125, 8, 8) == 0);
+    assert(rxAirtimeMs(60, 0, 125, 8, 8) == 0 && rxAirtimeMs(60, 12, 0, 8, 8) == 0);
+}
+
 int main()
 {
+    checkRxAirtime();
     checkTxLimit();
     checkFskPreamble();
     checkScanLimit();

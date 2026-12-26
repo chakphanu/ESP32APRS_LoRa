@@ -1684,6 +1684,22 @@ void RadioHal<T>::clearReception()
     }
 }
 
+template <typename T>
+uint8_t RadioHal<T>::rxCodingRate()
+{
+    uint8_t field = 0;
+    if constexpr (sx127x)
+        field = radio->getModemStatus() >> 5;
+    else if constexpr (!isSX128x<T>)
+    {
+        // Register 0x0749, bits 6:4, as SX126x::getLoRaRxHeaderInfo() of later
+        // RadioLib releases reads it. After a header error it is of an earlier frame.
+        if (!(radio->getIrqStatus() & RADIOLIB_SX126X_IRQ_HEADER_ERR))
+            field = (module.SPIreadRegister(0x0749) >> 4) & 0x07;
+    }
+    return fw::radio::headerCodingRate(field);
+}
+
 // The bodies above are only in this file.
 template class RadioHal<SX1272>;
 template class RadioHal<SX1273>;

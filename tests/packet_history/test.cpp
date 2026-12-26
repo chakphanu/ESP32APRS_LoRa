@@ -320,7 +320,7 @@ static void testRFAndOverlay()
 static void testRowsPerRadio()
 {
     resetTables();
-    const rfRxInfoType first{1, -90, 5, 30}, second{2, -55, 6, 11}, tnc{};
+    const rfRxInfoType first{1, -90, 5, 30, 3809, 8}, second{2, -55, 6, 11}, tnc{};
     const auto update = [](const char *line, bool channel, const rfRxInfoType *rf) {
         const std::string call(line, strchr(line, '>') - line);
         return pkgListUpdate(workspace, call.c_str(), line, FILTER_STATUS, channel, rf);
@@ -333,8 +333,12 @@ static void testRowsPerRadio()
     assert(records[internet].channel && !records[internet].rfch && records[internet].rssi == -140);
     assert(!strcmp(records[internet].raw, net) && records[internet].pkg == 1);
     assert(!records[rf1].channel && records[rf1].rfch == 1 && records[rf1].rssi == -90);
+    assert(records[rf1].airtimeMs == 3809 && records[rf1].codingRate == 8);
+    assert(!records[internet].airtimeMs && !records[internet].codingRate);
     const int rf2 = update("W1AW>APRS:>Heard on RF2", false, &second);
     assert(rf2 != rf1 && rf2 != internet && records[rf2].rfch == 2 && records[rf2].rssi == -55);
+    // A radio that does not tell the coding rate gives no airtime.
+    assert(!records[rf2].airtimeMs && !records[rf2].codingRate);
 
     // The Internet copy of a packet leaves the RF values alone.
     records[rf1].time = 50;

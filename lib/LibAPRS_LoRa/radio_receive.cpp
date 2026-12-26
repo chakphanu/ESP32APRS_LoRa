@@ -129,8 +129,12 @@ static bool receiveFrame(const RadioPort &port)
     {
         LED_Status(0, 200, 0);
         const int numBytes = port.hal->getPacketLength();
+        const uint8_t codingRate = port.hal->rxCodingRate(); // readData clears the flags.
         const int state = readPacket(*port.hal, numBytes);
         pollRx = port.status();
+        pollRx.codingRate = codingRate;
+        pollRx.airtimeMs = fw::radio::rxAirtimeMs(numBytes, port.settings.sf, port.settings.bandwidthKhz,
+                                                  codingRate, port.settings.preamble);
         port.rearm();
         if (state == RADIOLIB_ERR_NONE)
         {

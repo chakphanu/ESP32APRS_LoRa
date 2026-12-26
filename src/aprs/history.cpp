@@ -459,6 +459,8 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
                 entry.snr = !channel && rf ? rf->snr : 0;
                 entry.freqErr = !channel && rf ? rf->freqErr : 0;
                 entry.rfch = rfch;
+                entry.airtimeMs = !channel && rf ? rf->airtimeMs : 0;
+                entry.codingRate = !channel && rf ? rf->codingRate : 0;
                 entry.tlm = parsed ? updateTelemetryLocked(*parsed, owner, tlmStamp,
                                                            found ? entry.tlm : -1) : -1;
                 ++historyVersion;

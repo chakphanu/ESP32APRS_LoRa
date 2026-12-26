@@ -188,11 +188,50 @@ static void lostState()
     }
 }
 
+// What the poll keeps with a frame: the coding rate of its header and the time
+// that it was on air.
+static void airtime()
+{
+    // The tests above rearm by hand, which the machines refuse. Report that now.
+    const auto setUpFresh = [](int mode) {
+        configure(mode, RF_SX1276, false, false);
+        init();
+        APRS_poll();
+        tick(fw::radio::reportIntervalMs);
+        errorLogs = 0;
+    };
+    setUpFresh(RF_MODE_LoRa);
+    // 60 bytes on air at SF12, 125 kHz, 4/8 and a preamble of 8.
+    const Bytes frame = prefixPacket("N0CALL>APRS:>" + std::string(44, 'x'));
+    assert(frame.size() == 60);
+    const auto deliver = [&](int rate, int result = 0) {
+        radios[0].codingRate = rate;
+        pollRx = {};
+        inject(1, frame, false, result);
+        poll("airtime");
+    };
+    deliver(8);
+    assert(pollRx.rfch == 1 && pollRx.codingRate == 8 && pollRx.airtimeMs == 3809);
+    // A frame with a CRC error was on the air as well.
+    deliver(8, RADIOLIB_ERR_CRC_MISMATCH);
+    assert(pollRx.codingRate == 8 && pollRx.airtimeMs == 3809);
+    // Unknown, never guessed.
+    deliver(0);
+    assert(pollRx.rfch == 1 && !pollRx.codingRate && !pollRx.airtimeMs);
+    setUpFresh(RF_MODE_GFSK);
+    radios[0].codingRate = 8;
+    pollRx = {};
+    inject(1, Bytes(40, 0x55), false);
+    poll("airtime without LoRa");
+    assert(pollRx.rfch == 1 && !pollRx.codingRate && !pollRx.airtimeMs);
+}
+
 static void runTests()
 {
     packetEvents();
     fifoEvents();
     modeChanges();
+    airtime();
     lostState();
     puts("Radio RX passed: dual IRQ, FIFO overlap, rearm, RF metadata, gain and mode changes");
 }

@@ -33,6 +33,8 @@ typedef struct
 	float snr;
 	float freqErr;
 	uint8_t rfch;
+	uint8_t codingRate; // As in rfRxInfoType, like the airtime.
+	uint32_t airtimeMs;
 	int8_t tlm; // Telemetry[] index holding this packet's telemetry, -1 = none
 	char *raw;
 	size_t length;     // With the NUL.
