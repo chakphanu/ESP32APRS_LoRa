@@ -4,6 +4,7 @@
 #include "aprs/history.h"
 #include "board/battery_state.h"
 #include "board/tsens.h"
+#include "rx_load.h"
 #include "config.h"
 #include "config_files.h"
 #include "network/wifi.h"
@@ -40,6 +41,8 @@ bool fw::web::storageFormats() { return formats; }
 unsigned long FilesMock::usedBytes() const { return assert(!formats), 65536; }
 unsigned long FilesMock::totalBytes() const { return assert(!formats), 131072; }
 void fw::web::registerStationApi(AsyncWebServer &) {} // tests/web_stations has it
+static fw::radio::RxLoadReading loads[2]{{0, true, 0}, {0, true, 0}};
+fw::radio::RxLoadReading APRS_rxLoad(uint8_t channel) { return loads[channel - 1]; }
 
 static bool has(const std::string &text, const char *part) { return text.find(part) != std::string::npos; }
 
@@ -125,7 +128,20 @@ void testDashboard(std::string (*get)(const std::string &path))
     status.dropCount = 7;
     status.errorCount = 4294967295;
     assert(get("/api/v1/statistics") == "{\"radio_rx\":1,\"packet_rx\":2,\"packet_tx\":3,\"rf2inet\":4,\"inet2rf\":5,\"inet2rf_own\":9,\"inet2rf_not_heard\":8,\"inet2rf_repeated\":10,\"digi\":6,\"drop\":7,\"error\":4294967295,"
-                                        "\"wifi_rssi\":null,\"heard\":77}");
+                                        "\"wifi_rssi\":null,\"heard\":77,"
+                                        "\"radios\":[{\"rx_airtime\":0,\"crc_errors\":0}"
+#ifdef RF2
+                                        ",{\"rx_airtime\":0,\"crc_errors\":0}"
+#endif
+                                        "]}");
+    // The airtime of a radio that cannot tell it is null, never 0.
+    loads[0] = {90500, true, 3};
+    loads[1] = {0, false, 1};
+    assert(has(get("/api/v1/statistics"), "\"radios\":[{\"rx_airtime\":90500,\"crc_errors\":3}"));
+#ifdef RF2
+    assert(has(get("/api/v1/statistics"), ",{\"rx_airtime\":null,\"crc_errors\":1}]}"));
+#endif
+    loads[0] = loads[1] = {UINT32_MAX, true, UINT32_MAX};
     WiFi.up = true;
     assert(has(get("/api/v1/statistics"), "\"wifi_rssi\":-61,"));
 

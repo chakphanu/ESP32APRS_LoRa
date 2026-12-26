@@ -16,6 +16,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_timer.h>
+#include <rx_load.h>
 #include <cstring>
 
 namespace fw::web {
@@ -241,6 +242,17 @@ bool describeStatistics(JsonObject &json)
     json.real("wifi_rssi", WiFi.isConnected(), WiFi.RSSI(), 0);
     // It changes with the list of the heard stations.
     json.number("heard", packetHistoryVersion());
+    // Of each radio: the airtime received in the last hour, in ms, and the CRC errors.
+    json.beginList("radios");
+    for (unsigned number = 1; number <= radios; ++number)
+    {
+        const auto load = APRS_rxLoad(number);
+        json.beginItem();
+        json.real("rx_airtime", load.airtimeKnown, load.airtimeMs, 0);
+        json.number("crc_errors", load.crcErrors);
+        json.endItem();
+    }
+    json.endList();
     return true;
 }
 

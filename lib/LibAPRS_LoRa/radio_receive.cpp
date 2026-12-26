@@ -1,6 +1,7 @@
 #include "radio_internal.h"
 #include "modem_bits.h"
 #include "ais.h"
+#include "rx_load.h"
 
 // Reads and decodes the frames of either radio.
 
@@ -9,6 +10,26 @@
 // delivered. The AIS buffers do not fit on the poll task stack.
 fw::radio::PollWorkspace pollWork;
 static AisWorkspace aisWork;
+
+// The web reads these counters. They have a lock of their own, as radioMutex is
+// held for a whole frame.
+static StaticSemaphore_t loadLockStorage;
+static const SemaphoreHandle_t loadMutex = xSemaphoreCreateRecursiveMutexStatic(&loadLockStorage);
+static fw::radio::RxLoad loads[radioCount];
+
+static void countLoad(uint8_t channel, uint32_t airtimeMs, bool crcError)
+{
+    RadioLock guard(loadMutex);
+    loads[channel - 1].add(millis(), airtimeMs, crcError);
+}
+
+fw::radio::RxLoadReading APRS_rxLoad(uint8_t channel)
+{
+    if (channel < 1 || channel > radioCount)
+        return {0, true, 0};
+    RadioLock guard(loadMutex);
+    return loads[channel - 1].read(millis()); // Time under the lock: never before the last frame.
+}
 
 // The chip reports the length and the data in separate transfers and returns
 // the shorter packet when a new one lands in between. Clear the workspace so
@@ -113,16 +134,19 @@ static bool receiveFrame(const RadioPort &port)
     if (port.settings.mode == RF_MODE_G3RUH)
     {
         const size_t length = readFskFrame(port);
+        countLoad(port.channel, 0, false);
         deliverPayload(fw::radio::decodeG3ruh(pollWork, length));
     }
     else if (port.settings.mode == RF_MODE_AIS)
     {
         receiveAis(port);
+        countLoad(port.channel, 0, false);
         port.rearm();
     }
     else if (port.settings.mode == RF_MODE_GFSK)
     {
         const size_t length = readFskFrame(port);
+        countLoad(port.channel, 0, false);
         deliverPayload(fw::radio::decodeGfsk(pollWork, length, port.settings.ax25));
     }
     else if (port.settings.mode == RF_MODE_LoRa)
@@ -136,6 +160,8 @@ static bool receiveFrame(const RadioPort &port)
         pollRx.airtimeMs = fw::radio::rxAirtimeMs(numBytes, port.settings.sf, port.settings.bandwidthKhz,
                                                   codingRate, port.settings.preamble);
         port.rearm();
+        if (state == RADIOLIB_ERR_NONE || state == RADIOLIB_ERR_CRC_MISMATCH)
+            countLoad(port.channel, pollRx.airtimeMs, state == RADIOLIB_ERR_CRC_MISMATCH);
         if (state == RADIOLIB_ERR_NONE)
         {
             log_d("[LoRa%u] Received packet! %d Byte", port.channel, numBytes);

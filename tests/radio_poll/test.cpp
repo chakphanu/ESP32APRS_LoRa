@@ -6,6 +6,7 @@
 #include <map>
 #include "radio_internal.h"
 #include "radio_policy.h"
+#include "rx_load.h"
 #include "radio/rest_claim.h"
 #if CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND
 #include <driver/gpio.h>
@@ -231,6 +232,54 @@ static void initDropsRefillRequest()
     const unsigned before = lockTakes;
     runWorker(1);
     assert(lockTakes == before && radios[0].fifoAdds == 0);
+}
+
+// The channel load and the CRC errors of each radio, as the web reads them.
+static void rxLoadCounted()
+{
+    configure(RF_MODE_LoRa, RF_SX1262, false, false);
+    init();
+    const Bytes frame = prefixPacket("N0CALL>APRS:>" + std::string(44, 'x'));
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        const auto deliver = [&](int result) {
+            radios[channel - 1].codingRate = 8;
+            inject(channel, frame, false, result);
+            poll("load");
+        };
+        // 60 bytes at 4/8: SF12 and 125 kHz on RF1, SF10 and 62.5 kHz with a
+        // preamble of 12 on RF2.
+        const uint32_t onAir = channel == 1 ? 3809 : 2494;
+        auto seen = APRS_rxLoad(channel);
+        assert(!seen.airtimeMs && seen.airtimeKnown && !seen.crcErrors);
+        deliver(RADIOLIB_ERR_NONE);
+        deliver(RADIOLIB_ERR_CRC_MISMATCH);
+        // Another failure of the read tells nothing about the channel.
+        deliver(RADIOLIB_ERR_SPI_CMD_FAILED);
+        seen = APRS_rxLoad(channel);
+        assert(seen.airtimeMs == 2 * onAir && seen.airtimeKnown && seen.crcErrors == 1);
+    }
+    assert(!APRS_rxLoad(0).crcErrors && !APRS_rxLoad(3).crcErrors);
+    tick(60 * 60 * 1000);
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        const auto seen = APRS_rxLoad(channel);
+        assert(!seen.airtimeMs && seen.airtimeKnown && seen.crcErrors == 1);
+    }
+}
+
+// Without LoRa the airtime of a frame is not known.
+static void rxLoadUnknown()
+{
+    configure(RF_MODE_GFSK, RF_SX1278, false, false);
+    init();
+    for (int channel = 1; channel <= radioCount; channel++)
+    {
+        inject(channel, gfskText(secondPacket), false);
+        poll("load without LoRa");
+        const auto seen = APRS_rxLoad(channel);
+        assert(!seen.airtimeMs && !seen.airtimeKnown && !seen.crcErrors);
+    }
 }
 
 // A frame sent with CAD off ends the wait of a busy channel. The next frame
@@ -2798,6 +2847,8 @@ static const std::map<std::string, void (*)()> cases{
     {"in-use", inUse},
     {"rest-loses-chip", restLosesChip},
     {"listens-during-cad-wait", listensDuringCadWait},
+    {"rx-load", rxLoadCounted},
+    {"rx-load-unknown", rxLoadUnknown},
 #ifdef RF2
     {"rf2-missed-dequeue", rf2MissedDequeue},
     {"rf2-receive-after-tx", rf2ReceiveAfterTx},
