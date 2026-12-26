@@ -5,6 +5,10 @@
 
 namespace fw::messages {
 uint16_t nextId();
+// The first attempt can receive an ACK before the queue call returns.
+// Until then the row is neither visible as sent nor eligible for retries.
+constexpr int8_t awaitingQueue = -3;
+void finishEnqueue(int index, uint16_t id, int8_t ack);
 // Add a received message, or renew it if this is a repeat of it.
 int storeReceived(const char *call, const Incoming &message, std::string_view text);
 int acknowledge(const char *call, uint16_t id);

@@ -18,6 +18,8 @@ for variant in single dual one_watt; do
     # shellcheck disable=SC2086
     "${CXX:-g++}" -std=gnu++17 -O2 -funsigned-char -w ${ORACLE_CXXFLAGS:-} $flags -I "$here/mock" -I "$lib" -I "$tree/include" -I "$tree/src" \
         "$here/oracle.cpp" "$tree/src/radio/chip_settings.cpp" "$here/library.cpp" "$here/fake_hal.cpp" "${sources[@]}" "$lib/CRC-CCIT.c" -o "$out/$variant"
+    timeout 60 "$out/$variant" gfsk-crc >/dev/null
+    if [ "$variant" = dual ]; then timeout 60 "$out/$variant" fsk-roundtrip >/dev/null; fi
     extra=
     if [ "$variant" = dual ]; then extra="async fixed-fail fifo-takeover mixed"; fi
     # The largest trace has less than 100 KB.

@@ -120,7 +120,7 @@ LED 0 0 0
 POLL result 0 txState 0 rxCb 4 txCb 0 counts 0 0 rf2Busy 0
 SEND RF1 47
 SEND RF2 47
-queued busy 0
+queued busy 1
 POLL tx start at 1000
 LED 200 0 0
 RF1 fixed 47
@@ -134,10 +134,19 @@ RF1 fixed 0
 LED 0 0 0
 RF1 callback tx 1
 RF1 receive 0 0
-POLL result 1 txState 0 rxCb 4 txCb 1 counts 1 1 rf2Busy 0
+RF2 fixed 47
+RF2 startTransmit 47 720cc2823232b48c7c820aa2cc4c3234ea9222a28cb48c5c848ccc0c0c740c0c72f48c0c0c0c0c740c0ca27c8646c6
+RF2 tx result 0 addr 0
+POLL result 1 txState 0 rxCb 4 txCb 1 counts 2 0 rf2Busy 1
+RF2 IRQ packet
+POLL tx done at 1100
+RF2 finishTransmit
+RF2 fixed 0
+RF2 receive 0 0
+POLL result 1 txState 0 rxCb 4 txCb 1 counts 2 0 rf2Busy 0
 SEND RF1 27
 SEND RF2 27
-queued busy 0
+queued busy 1
 POLL tx start at 1100
 LED 200 0 0
 RF1 fixed 27
@@ -152,7 +161,13 @@ RF1 fixed 0
 LED 0 0 0
 RF1 callback tx 0
 RF1 receive 0 0
-POLL result 1 txState 0 rxCb 4 txCb 2 counts 2 2 rf2Busy 0
+RF2 fixed 27
+RF2 startTransmit 27 728c2aa2ca2a7c820a4aca5c7c8604ce16f64e2e044ea60ef64e2e
+RF2 tx result -7 addr 0
+RF2 finishTransmit
+RF2 fixed 0
+RF2 receive 0 0
+POLL result 1 txState 0 rxCb 4 txCb 2 counts 4 0 rf2Busy 0
 SEND RF1 137
 SEND RF2 137
 queued busy 0
@@ -173,7 +188,7 @@ RF1 fixed 0
 LED 0 0 0
 RF1 callback tx 1
 RF1 receive 0 0
-POLL result 1 txState 0 rxCb 4 txCb 3 counts 3 3 rf2Busy 0
+POLL result 1 txState 0 rxCb 4 txCb 3 counts 5 1 rf2Busy 0
 RF1 inject 137 720cc2823232b48c7c820aa2cc4c3234ea9222a28cb48c5c848ccc0c0c740c0c72f48c0c0c0c0c740c0ca27c8646c61a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a
 RF1 IRQ fifo
 RF1 rssi 0 1 -127.00
@@ -237,10 +252,10 @@ RF2 receive 0 0
 RF2 callback body 136 82a08a666498609c608682989862ae92888a62406303f021313330302e30304e2f31303030302e3030453e616263585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858585858
 RF2 callback rpt 1 signal -74.000 0.000 0.000
 LED 0 0 0
-POLL result 0 txState 0 rxCb 6 txCb 3 counts 3 3 rf2Busy 0
+POLL result 0 txState 0 rxCb 6 txCb 3 counts 5 1 rf2Busy 0
 SEND RF1 27
 SEND RF2 27
-queued busy 0
+queued busy 1
 POLL tx start at 1310
 LED 200 0 0
 RF1 fixed 27
@@ -254,9 +269,18 @@ RF1 fixed 0
 LED 0 0 0
 RF1 callback tx 1
 RF1 receive 0 0
-POLL result 1 txState 0 rxCb 6 txCb 4 counts 4 4 rf2Busy 0
+RF2 fixed 27
+RF2 startTransmit 27 728c2aa2ca2a7c820a4aca5c7c8604ce16f64e2e044ea60ef64e2e
+RF2 tx result 0 addr 0
+POLL result 1 txState 0 rxCb 6 txCb 4 counts 7 1 rf2Busy 1
+RF2 IRQ packet
+POLL tx done at 1410
+RF2 finishTransmit
+RF2 fixed 0
+RF2 receive 0 0
+POLL result 1 txState 0 rxCb 6 txCb 4 counts 7 1 rf2Busy 0
 POLL idle at 1410
-POLL result 0 txState 0 rxCb 6 txCb 4 counts 4 4 rf2Busy 0
+POLL result 0 txState 0 rxCb 6 txCb 4 counts 7 1 rf2Busy 0
 RF1 release 1
 RF1 sleep
 detach 1
@@ -267,7 +291,7 @@ detach 22
 detach 24
 RF2 destroy
 POLL sleep no rx at 1410
-POLL result 0 txState 0 rxCb 6 txCb 4 counts 4 4 rf2Busy 0
+POLL result 0 txState 0 rxCb 6 txCb 4 counts 7 1 rf2Busy 0
 task delete RF1
 RF1 init 1
 task delete RF2

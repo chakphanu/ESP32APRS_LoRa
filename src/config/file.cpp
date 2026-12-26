@@ -171,12 +171,16 @@ static bool copyConfigFile(const char *src, const char *dst, size_t expectedSize
 }
 
 // Takes over from the old file, or from its copy, what this build does not have, so that a
-// firmware that has it again finds it. False without the memory for that.
+// firmware that has it again finds it. Do not replace either copy if neither can be read.
 static bool keepAbsentKeys(const char *filename, JsonDocument &doc)
 {
     JsonDocument filter;
     if (!fw::settings::markAbsentKeys(filter))
-        return true;
+        return !filter.overflowed();
+    for (const char *key : fw::settings::settingsFileKeys)
+        filter[key] = true;
+    if (filter.overflowed())
+        return false;
     for (const char *name : {filename, fw::config_paths::backupFile})
     {
         if (!LITTLEFS.exists(name))
@@ -189,13 +193,16 @@ static bool keepAbsentKeys(const char *filename, JsonDocument &doc)
         file.close();
         if (error == DeserializationError::NoMemory)
             return false;
-        if (error)
+        if (error || !fw::settings::isSettingsFile(kept))
             continue;
+        // These fields identify the file but belong to the live settings.
+        for (const char *key : fw::settings::settingsFileKeys)
+            kept.remove(key);
         for (const JsonPairConst pair : kept.as<JsonObjectConst>())
             doc[pair.key()] = pair.value();
-        break;
+        return true;
     }
-    return true;
+    return false;
 }
 
 // Saves the configuration to a file
@@ -214,7 +221,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         // A partial document can still serialize as valid, shorter JSON.
         if (!complete || doc.overflowed())
         {
-            log_d("Not enough memory to save configuration");
+            log_d("Could not assemble the complete configuration");
             xSemaphoreGive(cfg_mutex);
             return false;
         }

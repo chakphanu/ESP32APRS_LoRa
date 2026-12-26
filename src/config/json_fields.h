@@ -19,6 +19,7 @@ bool fromJson(const JsonDocument &doc, Config_Struct &config, uint8_t *loweredDr
 bool markAbsentKeys(JsonDocument &filter);
 
 // Whether this is a settings file at all, and not some other JSON.
+inline constexpr const char *settingsFileKeys[] = {"WiFiMode", "rfMode", "igateMycall"};
 bool isSettingsFile(const JsonDocument &doc);
 
 // Which commands of messages the file allows.

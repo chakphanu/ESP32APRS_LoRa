@@ -76,26 +76,28 @@ void sendChat(AsyncWebServerRequest *request)
     sendList(request, chat);
 }
 
-// Why a message cannot be sent. Nothing after it was handed over.
-Problem transmit(const char *addressee, const char *message)
+void transmit(AsyncWebServerRequest *request, const char *addressee, const char *message)
 {
     constexpr Problem tooLong{"message_too_long", "Not sent: the message is too long."};
     if (!*addressee || !*message)
-        return {"message_empty", "Not sent: enter a call sign and a message."};
+        return sendProblem(request, 422, {"message_empty", "Not sent: enter a call sign and a message."});
     if (std::strlen(addressee) > longestCall)
-        return {"message_call", "Not sent: the call sign has more than 9 characters."};
+        return sendProblem(request, 422, {"message_call", "Not sent: the call sign has more than 9 characters."});
     if (std::strlen(message) > messageTextMax)
-        return tooLong;
+        return sendProblem(request, 422, tooLong);
     const bool encrypt = config.msg_encrypt;
     fw::messages::MessageKey key;
     // Try all the same: the chat lists a message that failed.
-    if (sendAPRSMessage(addressee, message, encrypt))
-        return {};
+    const auto result = fw::messages::queueMessage(addressee, message, encrypt);
+    if (result == fw::messages::SendResult::Queued)
+        return sendJson(request, 200, "{}");
+    if (result == fw::messages::SendResult::Unavailable)
+        return sendBusy(request);
     if (!encrypt && strpbrk(message, "{|~"))
-        return {"message_signs", "Not sent: a message cannot contain {, | or ~ without encryption."};
+        return sendProblem(request, 422, {"message_signs", "Not sent: a message cannot contain {, | or ~ without encryption."});
     if (encrypt && !fw::messages::parseKey(config.msg_key, key))
-        return {"message_key", "Not sent: the encryption key needs 32 characters."};
-    return tooLong;
+        return sendProblem(request, 422, {"message_key", "Not sent: the encryption key needs 32 characters."});
+    sendProblem(request, 422, tooLong);
 }
 
 void handleMessages(AsyncWebServerRequest *request)
@@ -112,9 +114,7 @@ void handleMessages(AsyncWebServerRequest *request)
     if (deserializeJson(document, body.get(), DeserializationOption::NestingLimit(1)) || !document["to"].is<const char *>() ||
         !document["text"].is<const char *>())
         return sendProblem(request, 400, problems::notJson);
-    if (const Problem problem = transmit(document["to"], document["text"]))
-        return sendProblem(request, 422, problem);
-    sendJson(request, 200, "{}");
+    transmit(request, document["to"], document["text"]);
 }
 
 } // namespace

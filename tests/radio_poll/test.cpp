@@ -1349,8 +1349,8 @@ static void refusedSetter()
                 for (const Setter &setter : setters)
                 {
                     auto &radio = radios[channel - 1];
-                    // GFSK leaves the CRC as begin() set it until a frame is sent.
-                    const bool setUp = mode == RF_MODE_G3RUH || strcmp(setter.name, "crc") != 0;
+                    // Only SX127x GFSK already has the required CRC after begin().
+                    const bool setUp = mode == RF_MODE_G3RUH || type == RF_SX1262 || strcmp(setter.name, "crc") != 0;
                     configure(mode, type, false, true);
                     init();
                     quietLog("reports of the case before");

@@ -219,6 +219,13 @@ static int16_t startRf2Tx(uint8_t *packet, size_t len)
         if (state != RADIOLIB_ERR_NONE)
             return state;
     }
+    if (rf2Settings.mode == RF_MODE_G3RUH)
+    {
+        G3ruhTxSync sync;
+        const int16_t state = radioHal1->setSyncWord(sync.bytes, sizeof(sync.bytes));
+        if (state != RADIOLIB_ERR_NONE)
+            return state;
+    }
     return radioHal1->startTransmit(packet, len);
 }
 

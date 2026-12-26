@@ -60,6 +60,7 @@ constexpr int RF_CHANNEL = 1, INET_CHANNEL = 2, RF2_CHANNEL = 4;
 static std::string sent;
 static unsigned sends;
 static bool ackOnSend, ackOnFormat;
+static bool queueFull, noChannels;
 static const char *path = "WIDE1-1";
 static void receiveAck()
 {
@@ -74,6 +75,8 @@ fw::aprs::Route fw::aprs::messageRoute()
 }
 uint8_t fw::aprs::messageChannels()
 {
+    if (noChannels)
+        return 0;
 #ifdef RF2
     return RF_CHANNEL | INET_CHANNEL | RF2_CHANNEL;
 #else
@@ -85,6 +88,8 @@ static struct { unsigned dropCount; } status;
 static bool pkgTxPush(const char *packet, size_t length, int delay, uint8_t channel)
 {
     assert(!locked && !delay);
+    if (!channel || queueFull)
+        return false;
 #ifdef RF2
     assert(channel == 7);
 #else
@@ -177,6 +182,56 @@ static void checkSnapshots()
     assert(!strcmp(snapshot.rows[1].text, "hello"));
     assert(acknowledge("HS5TQA", 7) == -1 && acknowledge("TQA-1", 7) == -1);
     assert(acknowledge("hs5tqa-1", 7) == 0 && slots[0].ack == -2 && slots[1].ack == -1);
+    clearHistory();
+}
+
+static void checkQueueFailure()
+{
+    const unsigned before = sends;
+    const uint8_t saved = config.msg_retry;
+    for (const uint8_t retries : {0, 2})
+    {
+        config.msg_retry = retries;
+        for (const bool full : {true, false})
+        {
+            queueFull = full;
+            noChannels = !full;
+            const unsigned dropped = status.dropCount;
+            assert(!sendAPRSMessage("HS5TQA-1", "hello", false));
+            assert(status.dropCount == dropped + 1 && sends == before);
+            MessageHistorySnapshot copy;
+            assert(snapshotMessages(copy) && copy.count == 1 && copy.rows[0].ack == 0);
+            queueFull = noChannels = false;
+            slots[0].time = 100;
+            sendAPRSMessageRetry();
+            assert(sends == before);
+            clearHistory();
+        }
+    }
+    failAfter = 0;
+    assert(queueMessage("HS5TQA-1", "hello", false) == SendResult::Unavailable);
+    assert(!slots[0].text && sends == before);
+    config.msg_retry = 0;
+    assert(sendAPRSMessage("HS5TQA-1", "hello", false));
+    assert(sends == before + 1 && slots[0].ack == -2);
+    clearHistory();
+    config.msg_retry = saved;
+
+    // While the producer is outside the lock there must be no visible success
+    // or retry. Completion cannot overwrite a rejection or another message.
+    assert(pkgMsgUpdate("HS5TQA-1", "first", 1, awaitingQueue) == 0);
+    MessageHistorySnapshot copy;
+    assert(snapshotMessages(copy) && !copy.count);
+    assert(reject("HS5TQA-1", 1) == 0);
+    finishEnqueue(0, 1, 2);
+    assert(!slots[0].ack);
+    clearHistory();
+    assert(pkgMsgUpdate("HS5TQA-1", "second", 2, awaitingQueue) == 0);
+    finishEnqueue(0, 1, 0);
+    assert(slots[0].ack == awaitingQueue);
+    assert(acknowledge("HS5TQA-1", 2) == 0);
+    finishEnqueue(0, 2, 0);
+    assert(slots[0].ack == -2);
     clearHistory();
 }
 
@@ -592,6 +647,7 @@ int main()
 {
     checkSignedParts();
     checkSnapshots();
+    checkQueueFailure();
     checkRetries();
     checkRepeatForm();
     checkAckSender();

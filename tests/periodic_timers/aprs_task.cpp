@@ -13,6 +13,7 @@
 #include <vector>
 #include "config.h"
 #include "aprs/intervals.h"
+#include "aprs/uplink.h"
 
 #define log_d(...) ((void)0)
 #define log_w(...) ((void)0)
@@ -32,8 +33,6 @@
 #define LOG_TRACKER 1
 #define LOG_IGATE 2
 #define LOG_DIGI 4
-#define FILTER_ENABLE_ALL 1
-#define FILTER_MESSAGE 2
 
 enum Kind
 {

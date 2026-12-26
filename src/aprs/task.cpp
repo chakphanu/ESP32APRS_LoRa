@@ -3,6 +3,7 @@
 #include "aprs/beacon.h"
 #include "aprs/station.h"
 #include "aprs/telemetry.h"
+#include "aprs/uplink.h"
 #include "board/power_state.h"
 #include "board/profile.h"
 #include "app/power_activity.h"
@@ -604,7 +605,7 @@ void taskAPRS(void *pvParameters)
                 if (config.rf2inet)
                 {
                     // IGate Filter RF->INET
-                    const bool wanted = (config.rf2inetFilter & FILTER_ENABLE_ALL) || (rxType & config.rf2inetFilter);
+                    const bool wanted = fw::aprs::uplinkWanted(config.rf2inetFilter, rxType);
                     if (!wanted || !igateProcess(incomingPacket))
                         status.dropCount++;
                 }

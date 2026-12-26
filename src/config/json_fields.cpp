@@ -808,7 +808,7 @@ bool fromJson(const JsonDocument &doc, Configuration &config, uint8_t *loweredDr
 // Every version since the first one with such a file has written these keys.
 bool isSettingsFile(const JsonDocument &doc)
 {
-    for (const char *key : {"WiFiMode", "rfMode", "igateMycall"})
+    for (const char *key : settingsFileKeys)
         if (doc[key].isNull())
             return false;
     return true;

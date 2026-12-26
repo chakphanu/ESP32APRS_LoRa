@@ -103,9 +103,45 @@ static void check(const char *in, const char *out)
     assert(one == other);
 }
 #else
+static void failedReads(const std::string &initial)
+{
+    using fw::config_paths::backupFile;
+    const auto config = loaded(initial);
+    config->timeZone = 5.5f;
+    const auto refused = [&] {
+        const auto files = LITTLEFS.files;
+        assert(!saveConfiguration(primaryFile, *config));
+        assert(LITTLEFS.files == files && LITTLEFS.writeSizes.empty());
+    };
+
+    LITTLEFS.readable[primaryFile] = 8;
+    refused();
+    LITTLEFS.files[backupFile] = initial;
+    LITTLEFS.failReadOpen = backupFile;
+    refused();
+    LITTLEFS.failReadOpen.clear();
+    LITTLEFS.files[backupFile] = "{}";
+    refused();
+    LITTLEFS.readable.clear();
+    LITTLEFS.files.clear();
+    refused();
+
+    // Reject unrelated JSON and recover from the backup. The identifying fields
+    // must still come from the current settings, not from the backup.
+    LITTLEFS.files[primaryFile] = "{}";
+    LITTLEFS.files[backupFile] = initial;
+    config->wifi_mode = 2;
+    assert(saveConfiguration(primaryFile, *config));
+    JsonDocument saved;
+    assert(!deserializeJson(saved, LITTLEFS.files.at(primaryFile)));
+    assert(saved["WiFiMode"] == 2 && saved["rf1Freq"].as<float>() == 433.775f);
+}
+
 static void resave(const char *in, const char *out)
 {
-    const auto config = loaded(readHost(in));
+    const std::string initial = readHost(in);
+    failedReads(initial);
+    const auto config = loaded(initial);
     // Kept in the file, not taken into use.
     assert(!config->en_syslog && !config->syslog_server[0]);
     assert(!config->en_mqtt && !config->mqtt_host[0] && !config->ppp_enable && !config->bt_slave && !config->rf1.en);

@@ -19,9 +19,11 @@
 
 #define MAX_RFBUFF 255
 
-// RF1 prepends these flags in APRS_poll before NRZI and scrambling.
-// RF2 passes the complete packet directly to startTransmit.
-static constexpr size_t G3RUH_TX_FLAGS = 7;
+// Encoded G3RUH flags. RadioLib takes a mutable sync word.
+struct G3ruhTxSync
+{
+    uint8_t bytes[8] = {0xf5, 0xd4, 0xd9, 0x59, 0x07, 0xc2, 0x01, 0x3f};
+};
 
 // The state and callbacks of one radio. Setup and the receive path are shared
 // and reach either radio only through this.

@@ -45,12 +45,12 @@ size_t formatMessage(std::string_view addressee, std::string_view text, bool enc
     return line.length();
 }
 
-void queueLine(const char *line, size_t length)
+bool queueLine(const char *line, size_t length)
 {
-    if (length)
-        pkgTxPush(line, length, 0, fw::aprs::messageChannels());
-    else
-        ++status.dropCount;
+    if (length && pkgTxPush(line, length, 0, fw::aprs::messageChannels()))
+        return true;
+    ++status.dropCount;
+    return false;
 }
 
 void sendAck(std::string_view addressee, std::string_view number)
@@ -59,17 +59,17 @@ void sendAck(std::string_view addressee, std::string_view number)
     LineWriter ack(line, sizeof(line));
     fw::messages::appendAddressee(ack, fw::aprs::messageRoute(), addressee);
     ack.append("ack").append(number);
-    queueLine(line, ack.length());
-    log_d("Send APRS ACK TNC2: %s", line);
+    if (queueLine(line, ack.length()))
+        log_d("Send APRS ACK TNC2: %s", line);
 }
 
 } // namespace
 
-bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
+fw::messages::SendResult fw::messages::queueMessage(const char *toCall, const char *message, bool encrypt)
 {
-    const uint16_t id = fw::messages::nextId();
+    const uint16_t id = nextId();
     if (!*toCall || !*message)
-        return false;
+        return SendResult::Invalid;
     char line[sizeof(txQueueType::Info)];
     const size_t length = formatMessage(toCall, message, encrypt, id, line, sizeof(line));
     // In the clear '{' would start the number, so the ACK would not match. The
@@ -81,14 +81,22 @@ bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
         pkgMsgUpdate(toCall, message, id, 0);
         ++status.dropCount;
         log_w("Message to %s does not fit a line, has a reserved character or cannot be encrypted", toCall);
-        return false;
+        return SendResult::Invalid;
     }
     // Publish history before enqueueing so an immediate ACK can find it.
-    const int8_t retries = config.msg_retry == 0 ? -2 : config.msg_retry;
-    pkgMsgUpdate(toCall, message, id, retries, encrypt);
-    queueLine(line, length);
+    const int8_t retries = config.msg_retry;
+    const int index = pkgMsgUpdate(toCall, message, id, awaitingQueue, encrypt);
+    if (index < 0)
+    {
+        ++status.dropCount;
+        return SendResult::Unavailable;
+    }
+    const bool queued = queueLine(line, length);
+    finishEnqueue(index, id, queued ? (retries ? retries : -2) : 0);
+    if (!queued)
+        return SendResult::Unavailable;
     log_d("Send APRS Message to %s msgID %d TNC2: %s", toCall, id, line);
-    return true;
+    return SendResult::Queued;
 }
 
 void sendAPRSMessageOnce(const char *toCall, const char *message)
@@ -113,7 +121,8 @@ void sendAPRSMessageRetry()
         const size_t length = formatMessage(retry.callsign, retry.text, retry.encrypted, retry.id, line, sizeof(line));
         if (!fw::messages::claimRetry(i, timeStamp, interval, retry, length != 0))
             continue;
-        queueLine(line, length);
+        if (!queueLine(line, length))
+            continue;
         log_d("Retry APRS Message msgQueue[%i] to %s msgID %d ack left %i TNC2: %s",
               i, retry.callsign, retry.id, retry.remaining - 1, line);
     }

@@ -153,7 +153,7 @@ static void testSystemStacks()
     assert(systemStackSize("async_tcp") == 8192 && systemStackSize("web_job") == webJobStackBytes);
     assert(systemStackSize("wifi") == 0 && systemStackSize("") == 0);
 
-    mockTasks = {{"loopTask", 100}, {"IDLE0", 700}, {"wifi", 70000}, {"taskAPRS", 10}, {"a name that is long", 5}};
+    mockTasks = {{"loopTask", 100}, {"IDLE0", 700}, {"wifi", 70000}, {"taskAPRS", 10}, {"unknown", 5, UINT32_MAX}};
     SystemStack out[systemStackRows];
     assert(!systemStacksWanted());
     assert(copySystemStacks(out) == 0);                  // Before the first measurement.
@@ -167,11 +167,25 @@ static void testSystemStacks()
     assert(copySystemStacks(out) == 3);
     assert(!std::strcmp(out[0].name, "IDLE0") && out[0].free == 700);
     assert(!std::strcmp(out[1].name, "wifi") && out[1].free == 65535);
-    assert(!std::strcmp(out[2].name, "a name that is ") && out[2].free == 5);
+    assert(!std::strcmp(out[2].name, "Task 4294967295") && out[2].free == 5);
     noMemory = true; // The last measurement stays.
     measureSystemStacks(ours, 3);
     assert(copySystemStacks(out) == 3);
     noMemory = false;
+
+    // A job ends and its handle is immediately reused under another name.
+    mockTasks = {{"web_job", 91, 42}};
+    for (unsigned pass = 0; pass < 4; ++pass)
+    {
+        mockTasks[0] = {"web_job", 91, 42 + pass};
+        measureSystemStacks(nullptr, 0);
+        assert(copySystemStacks(out) == 1 && !std::strcmp(out[0].name, "web_job"));
+        afterSnapshot = [] { mockTasks[0] = {"wifi", 800, 99}; };
+        measureSystemStacks(nullptr, 0);
+        afterSnapshot = nullptr;
+        assert(copySystemStacks(out) == 1 && out[0].free == 91);
+        assert(out[0].name == "Task " + std::to_string(42 + pass));
+    }
 
     mockTasks.assign(systemStackRows + 5, {"tiT", 1});
     measureSystemStacks(nullptr, 0);

@@ -15,12 +15,13 @@ msgType *msgQueue = rows;
 static AsyncWebServer &server = *new AsyncWebServer(80);
 static std::string calls;
 static const std::string login = "Authorization: Basic good\r\n";
-static bool sends = true;
+using fw::messages::SendResult;
+static SendResult sendResult = SendResult::Queued;
 
-bool sendAPRSMessage(const char *addressee, const char *message, bool encrypt)
+SendResult fw::messages::queueMessage(const char *addressee, const char *message, bool encrypt)
 {
     calls += std::string(addressee) + "|" + message + "|" + (encrypt ? "1" : "0") + "\n";
-    return sends;
+    return sendResult;
 }
 bool fw::messages::parseKey(const char *text, MessageKey &) { return std::strlen(text) == 32; }
 void fw::power::noteStandbyActivity() {}
@@ -142,7 +143,10 @@ static void testSend()
         escaped += "\\u0041";
     assert(post(message(escaped)) == "200 {}" && calls == "N0CALL|" + std::string(255, 'A') + "|0\n");
 
-    sends = false;
+    sendResult = SendResult::Unavailable;
+    const auto unavailable = post(good);
+    assert(unavailable.substr(0, 3) == "503" && has(unavailable, "\"code\":\"busy\""));
+    sendResult = SendResult::Invalid;
     assert(post(good) == refused("the message is too long.", "too_long"));
     // APRS keeps these characters for itself. Encrypted text does not show them.
     for (const char *text : {"a{b", "a|b", "a~b"})

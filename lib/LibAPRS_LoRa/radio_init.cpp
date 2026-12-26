@@ -202,6 +202,9 @@ static bool initRadio(const RadioPort &port)
         {
             uint8_t syncWordRX[] = {0x84, 0xB5, 0x12, 0xAD};
             set(true, [&] { return hal->setSyncWord(syncWordRX, 4); });
+            // Match transmitGfsk from the first receive, before this radio has sent.
+            if (RadioSlot::isSX126x(settings.type))
+                set(true, [&] { return hal->setCRC(1); });
         }
         set(true, [&] { return hal->setDataShaping(settings.shaping); });
         set(true, [&] { return hal->setEncoding(settings.encoding); });

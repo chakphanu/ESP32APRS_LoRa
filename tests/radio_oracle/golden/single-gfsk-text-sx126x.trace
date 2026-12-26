@@ -12,6 +12,7 @@ RF1 probe c0
 RF1 probe 00
 RF1 beginFSK 433.776184 9.60 2.40 125.00 10 32 0 1.60 0
 RF1 sync 4 84b512ad
+RF1 crc 1 1d0f 1021 1
 RF1 shaping 1
 RF1 encoding 0
 RF1 fixed 255

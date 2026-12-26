@@ -42,7 +42,9 @@ Settings empty()
 
 std::string stored(const Configuration &settings)
 {
-    LITTLEFS = {};
+    // A converted configuration needs its source file to preserve other products' keys.
+    if (!settings.keep_absent_keys)
+        LITTLEFS = {};
     assert(saveConfiguration(primary, settings));
     return LITTLEFS.files.at(primary);
 }

@@ -158,8 +158,9 @@ LED 0 0 0
 RF1 callback tx 1
 RF1 sync 1 d9
 RF1 receive 0 0
-RF2 fixed 51
-RF2 startTransmit 51 7e82a08a666498609c608682989862ae92888a62406303f041626660605c60609c5e62606060605c60608a7c84898d41b0f9f9
+RF2 fixed 58
+RF2 sync 8 f5d4d95907c2013f
+RF2 startTransmit 58 010e916f5f435a952f4b57fe455fd9d6df6db22940ae59960160381a4c7cbe5c9409a43017b7de22f41095afbe82b1c4ea67addd40b10214e004
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 4 txCb 1 counts 2 0 rf2Busy 1
 RF2 IRQ packet
@@ -188,8 +189,9 @@ LED 0 0 0
 RF1 callback tx 0
 RF1 sync 1 d9
 RF1 receive 0 0
-RF2 fixed 36
-RF2 startTransmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF2 fixed 43
+RF2 sync 8 f5d4d95907c2013f
+RF2 startTransmit 43 010e916f5f435a952f4b0ff9d137556a2d5b080e48b27a219dde45e42448c618abe9dc39d5110b4ed10a38
 RF2 tx result -7 addr 0
 RF2 finishTransmit
 RF2 fixed 0
@@ -303,8 +305,9 @@ LED 0 0 0
 RF1 callback tx 1
 RF1 sync 1 d9
 RF1 receive 0 0
-RF2 fixed 36
-RF2 startTransmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF2 fixed 43
+RF2 sync 8 f5d4d95907c2013f
+RF2 startTransmit 43 010e916f5f435a952f4b0ff9d137556a2d5b080e48b27a219dde45e42448c618abe9dc39d5110b4ed10a38
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 6 txCb 4 counts 7 1 rf2Busy 1
 RF2 IRQ packet

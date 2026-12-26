@@ -448,7 +448,7 @@ static void modeCase(const std::string &mode){
     }else{
         rxBoth(fixtureAis(),false,true);rxBoth(Bytes(21,0),false,false);
     }
-    txBoth(sx127x&&!fifo?secondPacket:shortPacket,true,false,ax25 || rfmode==RF_MODE_LoRa);
+    txBoth(sx127x&&!fifo?secondPacket:shortPacket,true,false,ax25 || rfmode==RF_MODE_LoRa || rfmode==RF_MODE_GFSK);
     txBoth(secondPacket,false,false);
     if(fifo)txBoth(longPacket,true,true,false);
     // Check that a long RX/TX does not contaminate the next shorter turn.
@@ -456,7 +456,7 @@ static void modeCase(const std::string &mode){
         if(rfmode==RF_MODE_LoRa)rxBoth(prefixPacket(longPacket),false,true);
         else if(rfmode==RF_MODE_G3RUH)rxBoth(fixtureG3ruh(longPacket),fifo,true);
         else if(rfmode==RF_MODE_GFSK)rxBoth(transform(ax25?ax25Packet(longPacket):bytes(longPacket),false,false),fifo,true);
-        if(rfmode!=RF_MODE_AIS)txBoth(secondPacket,true,false,ax25||rfmode==RF_MODE_LoRa);
+        if(rfmode!=RF_MODE_AIS)txBoth(secondPacket,true,false,ax25 || rfmode==RF_MODE_LoRa || rfmode==RF_MODE_GFSK);
     }
     // Oversize AX.25 or LoRa-text enqueue has a bounded capacity.
     if(ax25||rfmode==RF_MODE_LoRa){
@@ -480,12 +480,47 @@ static void modeCase(const std::string &mode){
 #endif
     init();
 }
+#ifdef RF2
+static void fskRoundTrip(){
+    for(int mode : {RF_MODE_LoRa, RF_MODE_GFSK, RF_MODE_G3RUH}){
+        for(bool ax25 : {true, false}){
+            if(!ax25 && mode!=RF_MODE_GFSK)continue;
+            configure(mode,RF_SX1278,false,ax25);
+            init();
+            radios[0].tx.clear();radios[1].tx.clear();
+            txBoth(secondPacket,true,false);
+            assert(!radios[0].tx.empty() && radios[1].tx==radios[0].tx);
+            const int before=rxCallbacks;
+            inject(1,radios[0].tx,false);poll("loop RF1");
+            assert(rxCallbacks==before+1);
+            const Bytes expected=lastBody;
+            inject(1,radios[1].tx,false);poll("loop RF2");
+            assert(rxCallbacks==before+2 && lastBody==expected);
+        }
+    }
+}
+#endif
+static void gfskCrcCase(){
+    configure(RF_MODE_GFSK,RF_SX1262,false,false);
+    init();
+    const Bytes wire=transform(bytes(secondPacket),false,false);
+    const int before=rxCallbacks;
+    const unsigned armed=radios[0].receives;
+    inject(1,wire,false,RADIOLIB_ERR_CRC_MISMATCH);poll("bad GFSK text CRC");
+    assert(rxCallbacks==before && radios[0].receives>armed);
+    inject(1,wire,false,RADIOLIB_ERR_SPI_CMD_TIMEOUT);poll("failed read");
+    assert(rxCallbacks==before);
+    inject(1,wire,false);poll("good GFSK text CRC");
+    assert(rxCallbacks==before+1);
+}
 int main(int argc,char **argv){
     setvbuf(stdout,nullptr,_IONBF,0);
     assert(argc==2);std::string name=argv[1];printf("CASE %s\n",argv[1]);
     if(name=="cadence")cadenceCase();
+    else if(name=="gfsk-crc")gfskCrcCase();
     else if(name=="init-fail")initFailCase();
 #ifdef RF2
+    else if(name=="fsk-roundtrip")fskRoundTrip();
     else if(name=="async")asyncCase();
     else if(name=="fixed-fail")fixedFailCase();
     else if(name=="fifo-takeover")fifoTakeoverCase();

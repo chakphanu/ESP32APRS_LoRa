@@ -12,6 +12,7 @@ RF1 probe c0
 RF1 probe 00
 RF1 beginFSK 433.776184 9.60 2.40 125.00 10 32 0 1.60 0
 RF1 sync 4 84b512ad
+RF1 crc 1 1d0f 1021 1
 RF1 shaping 1
 RF1 encoding 0
 RF1 fixed 255
@@ -34,6 +35,7 @@ RF2 probe c0
 RF2 probe 00
 RF2 beginFSK 434.124786 4.80 1.20 62.50 5 32 0 1.60 0
 RF2 sync 4 84b512ad
+RF2 crc 1 1d0f 1021 1
 RF2 shaping 2
 RF2 encoding 1
 RF2 fixed 255
@@ -128,7 +130,7 @@ RF1 attach packet
 LED 0 0 0
 RF1 callback tx 1
 RF1 receive 0 0
-RF2 startTransmit 51 7e82a08a666498609c608682989862ae92888a62406303f041626660605c60609c5e62606060605c60608a7c84898d41b0f9f9
+RF2 startTransmit 51 7e4105516626190639066141191946754911514602c6c00f82466606063a0606397a46060606063a0606513e2191b1820d9f9f
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 4 txCb 1 counts 2 0 rf2Busy 1
 RF2 IRQ packet
@@ -154,7 +156,7 @@ RF1 attach packet
 LED 0 0 0
 RF1 callback tx 0
 RF1 receive 0 0
-RF2 startTransmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF2 startTransmit 36 7e4105256502020639461551651586c00f7c4302670b7b2717022753077b2717426f9f9f
 RF2 tx result -7 addr 0
 RF2 finishTransmit
 RF2 receive 0 0
@@ -200,7 +202,7 @@ RF1 attach packet
 LED 0 0 0
 RF1 callback tx 1
 RF1 receive 0 0
-RF2 startTransmit 36 7e82a0a4a64040609c62a88aa6a86103f03ec240e6d0dee4e840e4cae0dee4e842f6f9f9
+RF2 startTransmit 36 7e4105256502020639461551651586c00f7c4302670b7b2717022753077b2717426f9f9f
 RF2 tx result 0 addr 0
 POLL result 1 txState 0 rxCb 6 txCb 3 counts 6 0 rf2Busy 1
 RF2 IRQ packet

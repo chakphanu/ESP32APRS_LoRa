@@ -26,6 +26,7 @@ for counts in 2:2 3:3 3:2; do
                 -DARDUINO_USB_MODE="$mode" -DARDUINO_USB_CDC_ON_BOOT="$cdc" \
                 -Imock -I"$tmp" -I../../include -I../../src/aprs -I../../lib/LibAPRS_LoRa \
                 test.cpp "$serial_source" ../../src/app/power_status.cpp ../../src/aprs/packet_type.cpp ../../src/aprs/telemetry_owner.cpp ../../lib/LibAPRS_LoRa/KISS.cpp \
+                ../../src/aprs/igate_uplink.cpp ../../src/aprs/line.cpp \
                 "$tmp/WString.cpp" "$tmp/Stream.cpp" "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
             "$tmp/test"
         done

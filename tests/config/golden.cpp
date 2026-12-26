@@ -72,7 +72,10 @@ int main()
                 loaded = load(line, converted);
         }
         LITTLEFS = {};
-        if (!loaded || !saveConfiguration(primary, config))
+        // Compare only this product's fields, without carrying over keys from another file.
+        Configuration output = config;
+        output.keep_absent_keys = false;
+        if (!loaded || !saveConfiguration(primary, output))
             return 1;
         std::cout << LITTLEFS.files.at(primary) << '\t' << converted << '\t' << hashOfMembers() << '\n';
     }

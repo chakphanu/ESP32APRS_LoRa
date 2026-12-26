@@ -66,6 +66,7 @@ struct Step
     fw::power::Snapshot snapshot = initialSnapshot;
     void (*before)() = nullptr;
     void (*onByte)() = nullptr;
+    uint16_t filter = FILTER_ENABLE_ALL;
 };
 
 struct StopTask {};
@@ -111,7 +112,7 @@ MockSerial *portFor(int channel)
 void run(int mode, int channel, const std::vector<Step> &input,
          const std::vector<std::string> &expected, unsigned sent,
          bool at = false, int atChannel = -1, bool extEnabled = true,
-         void (*beforeStart)() = nullptr)
+         void (*beforeStart)() = nullptr, unsigned filtered = 0)
 {
     config.ext_tnc_enable = (!at || atChannel >= 0) && extEnabled;
     config.ext_tnc_mode = mode;
@@ -176,8 +177,8 @@ void run(int mode, int channel, const std::vector<Step> &input,
         assert(events == expected);
     }
     assert(status.rf2inet == 7 + sent);
-    // A line that a working link did not take is counted, one without a link is not.
-    assert(status.dropCount == 3 + (uplinkActive ? refusedLines : 0));
+    // Filtered lines and failed writes count as drops on a working link.
+    assert(status.dropCount == 3 + (uplinkActive ? refusedLines + filtered : 0));
 }
 }
 
@@ -198,6 +199,7 @@ void vTaskDelay(unsigned long ticks)
         throw StopTask{};
     const auto &step = (*steps)[iteration++];
     config.rf2inet = step.rf2inet;
+    config.rf2inetFilter = step.filter;
     settingsAvailable = step.settingsAvailable;
     currentSnapshot = step.snapshot;
     if (step.before)
@@ -362,6 +364,42 @@ static std::string historyEvent(const char *call, uint16_t type, const std::stri
     return "history:" + std::string(call) + ":" + std::to_string(type) + ":" + raw;
 }
 
+static void runTnc(int mode, int channel, const std::vector<Step> &input,
+                   const std::vector<std::string> &expected, unsigned sent, unsigned filtered)
+{
+    run(mode, channel, input, expected, sent, false, -1, true, nullptr, filtered);
+}
+
+static void uplinkRules(int mode, int channel)
+{
+    const auto check = [=](const std::string &path, const std::string &info, uint16_t type,
+                           uint16_t filter, bool forward) {
+        const std::string header = "N0CALL>APRS" + path;
+        const std::string raw = header + ":" + info;
+        Step step{header + (mode == 3 ? " [rx]>:" : ":") + info + "\r"};
+        step.filter = filter;
+        std::vector<std::string> expected{historyEvent("N0CALL", type, raw)};
+        if (forward)
+            expected.push_back("write:" + raw);
+        runTnc(mode, channel, {step}, expected, forward, !forward);
+    };
+    check("", ">Ready", FILTER_STATUS, FILTER_MESSAGE, false);
+    check("", ">Ready", FILTER_STATUS, 0, false);
+    check("", ">Ready", FILTER_STATUS, FILTER_STATUS, true);
+    check("", ">NOGATE,RFONLY,TCPIP", FILTER_STATUS, FILTER_ENABLE_ALL, true);
+    check("", ":K1ABC    :?APRSP", FILTER_MESSAGE, FILTER_MESSAGE, true);
+    check(",RS0ISS-1", ">Ready", FILTER_STATUS, FILTER_ENABLE_ALL, false);
+    check(",RS0ISS-1*", ">Ready", FILTER_STATUS, FILTER_ENABLE_ALL, true);
+    for (const std::string marker : {"NOGATE", "RFONLY", "TcpIp", "TCPXX", "qAR", "qAO", "I"})
+    {
+        check(",WIDE1-1," + marker + "*", ">Ready", FILTER_STATUS, FILTER_ENABLE_ALL, false);
+        check("", "}RELAY>APRS:}ORIGIN>APRS," + marker + ":>Ready",
+              FILTER_THIRDPARTY | FILTER_STATUS, FILTER_ENABLE_ALL, false);
+    }
+    check("", "}ORIGIN>APRS:?APRSP", FILTER_THIRDPARTY | FILTER_QUERY, FILTER_ENABLE_ALL, false);
+    check("", "}ORIGIN>APRS:>Ready", FILTER_THIRDPARTY | FILTER_STATUS, FILTER_STATUS, true);
+}
+
 static void tnc2(int channel)
 {
     const std::string addr = "N0CALL-10>APRS,WIDE1-1:";
@@ -373,7 +411,7 @@ static void tnc2(int channel)
     const std::string shortLine = "N0A>B:c";
     const std::string nulLine = ordinary + std::string("\0ignored", 8);
 
-    run(2, channel,
+    runTnc(2, channel,
         {{ordinary + "\r"}, {telemetry + "\r", false},
          {ordinary + "\r", true, -1}, {ordinary + "\r", true, 0, false},
          {maxLine + "\r"}, {shortLine + "\r"}, {tooLong + "\r"},
@@ -386,9 +424,9 @@ static void tnc2(int channel)
          historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
          "history:N0CALL-10:0:" + maxLine, "write:" + maxLine,
          "history:N0A:0:" + shortLine, "write:" + shortLine,
-         historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
-         historyEvent("N0CALL-10", FILTER_QUERY, query), "write:" + query},
-        6);
+         historyEvent("N0CALL-10", FILTER_STATUS, ordinary),
+         historyEvent("N0CALL-10", FILTER_QUERY, query)},
+        4, 2);
     assert(logs.front() == "Serial task Init");
     assert(logs[1] == "Ext TNC2RAW RX:" + ordinary);
 }
@@ -404,7 +442,7 @@ static void yaesu(int channel)
     const std::string shortInfo = "x";
     const std::string tooLong = maxInfo + "x";
 
-    run(3, channel,
+    runTnc(3, channel,
         {{header + ">Ready\r"}, {header + "T#001,1,2,3,4,5,00000000\r", false},
          {header + ">Ready\r", true, -1}, {header + ">Ready\r", true, 0, false},
          {header + maxInfo + "\r"}, {header + shortInfo + "\r"},
@@ -419,10 +457,10 @@ static void yaesu(int channel)
          historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
          "history:N0CALL-10:0:" + addr + maxInfo, "write:" + addr + maxInfo,
          "history:N0CALL-10:0:" + addr + shortInfo, "write:" + addr + shortInfo,
-         historyEvent("N0CALL-10", FILTER_STATUS, ordinary), "write:" + ordinary,
-         historyEvent("N0CALL-10", FILTER_QUERY, "N0CALL-10>APRS:?APRSP"), "write:N0CALL-10>APRS:?APRSP",
+         historyEvent("N0CALL-10", FILTER_STATUS, ordinary),
+         historyEvent("N0CALL-10", FILTER_QUERY, "N0CALL-10>APRS:?APRSP"),
          historyEvent("ABCDEF-15", FILTER_STATUS, "ABCDEF-15>APRS:>Ready"), "write:ABCDEF-15>APRS:>Ready"},
-        7);
+        5, 2);
     assert(logs.front() == "Serial task Init");
     assert(logs[1] == "Yaesu Packet: CallSign:N0CALL-10 RAW:" + ordinary);
 }
@@ -461,6 +499,7 @@ static void informationTypes(int mode, int channel)
         const std::string inputHeader = header + (mode == 3 ? " [rx] >:" : ":");
         std::vector<Step> input;
         std::vector<std::string> expected;
+        unsigned sent = 0, filtered = 0;
         for (const auto &test : cases)
         {
             const std::string raw = header + ":" + test.info.c_str();
@@ -469,9 +508,15 @@ static void informationTypes(int mode, int channel)
             if (!test.info.c_str()[0])
                 continue;
             expected.push_back(historyEvent(call, test.type, raw));
+            if (test.type == FILTER_QUERY || test.info.find('\0') != std::string::npos)
+            {
+                ++filtered;
+                continue;
+            }
             expected.push_back("write:" + raw);
+            ++sent;
         }
-        run(mode, channel, input, expected, expected.size() / 2);
+        runTnc(mode, channel, input, expected, sent, filtered);
     }
 }
 
@@ -1085,6 +1130,8 @@ int main()
         }
         tnc2(channel);
         yaesu(channel);
+        uplinkRules(2, channel);
+        uplinkRules(3, channel);
         informationTypes(2, channel);
         informationTypes(3, channel);
         invalidHeaders(channel);

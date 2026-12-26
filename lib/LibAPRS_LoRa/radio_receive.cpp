@@ -70,8 +70,15 @@ static size_t readFskFrame(const RadioPort &port)
     if (!RadioSlot::usesFifo(port.settings.type, port.settings.mode, port.settings.dio1))
     {
         pollRx = port.status();
-        numBytes = port.hal->getPacketLength();
-        port.hal->readData(port.fifoBuff, numBytes);
+        const size_t length = port.hal->getPacketLength();
+        const int16_t state = length && length <= MAX_RFBUFF
+                                  ? port.hal->readData(port.fifoBuff, length)
+                                  : RADIOLIB_ERR_PACKET_TOO_LONG;
+        // A fixed-size chip packet can extend beyond the HDLC frame. Only
+        // those decoders verify their own FCS. Plain text needs a good CRC.
+        const bool hdlc = port.settings.mode == RF_MODE_G3RUH || port.settings.ax25;
+        numBytes = state == RADIOLIB_ERR_NONE || (hdlc && state == RADIOLIB_ERR_CRC_MISMATCH)
+                       ? static_cast<int>(length) : 0;
     }
     else
     {

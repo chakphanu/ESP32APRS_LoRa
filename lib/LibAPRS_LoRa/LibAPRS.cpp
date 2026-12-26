@@ -269,7 +269,7 @@ uint32_t txLimitMs(const fw::radio::RadioSettings &s, size_t length)
     return txLimitMs(fskOnAirMs(length, s.br, fskPreambleBits(s.preamble, RadioSlot::isSX128x(s.type)), manchester));
 }
 
-static size_t ax25TxCapacity(uint8_t type, uint8_t mode, bool canRefill, size_t prefix)
+static size_t radioTxCapacity(uint8_t type, uint8_t mode, bool canRefill, size_t prefix)
 {
     const bool sx127x = type >= RF_SX1272 && type <= RF_SX1279;
     const bool fsk = mode == RF_MODE_G3RUH || mode == RF_MODE_GFSK;
@@ -283,12 +283,32 @@ static size_t ax25TxCapacity(uint8_t type, uint8_t mode, bool canRefill, size_t 
 static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
                                fw::radio::FrameFormat format, bool secondary)
 {
-    if (format.ax25)
+    if (format.ax25 || (secondary && format.mode == RF_MODE_GFSK))
     {
         const bool canRefill = !secondary && format.fifoRefill && fifoTaskHandle != nullptr;
-        const size_t prefix = !secondary && format.mode == RF_MODE_G3RUH ? G3RUH_TX_FLAGS : 0;
-        const size_t capacity = ax25TxCapacity(format.type, format.mode, canRefill, prefix);
-        return ax25_encode_tnc2(out, capacity, (const char *)raw, length);
+        const size_t prefix = format.mode == RF_MODE_G3RUH ? fw::radio::g3ruhPrefix : 0;
+        const size_t capacity = radioTxCapacity(format.type, format.mode, canRefill, prefix);
+        // RF1 adds the flags and applies the modem transform when draining its FIFO.
+        // RF2 keeps the wire bytes so an asynchronous retry cannot encode them twice.
+        if (!secondary)
+            return ax25_encode_tnc2(out, capacity, (const char *)raw, length);
+        if (format.ax25)
+            length = ax25_encode_tnc2(out + prefix, capacity, (const char *)raw, length);
+        else if (length <= capacity)
+            memcpy(out, raw, length);
+        else
+            return 0;
+        if (!length)
+            return 0;
+        if (format.mode == RF_MODE_G3RUH)
+        {
+            memset(out, 0x7e, prefix);
+            length += prefix;
+            fw::radio::encodeG3ruh(out, length);
+        }
+        else if (format.mode == RF_MODE_GFSK)
+            fw::radio::encodeGfsk(out, length);
+        return length;
     }
     if (format.mode != RF_MODE_LoRa || length > MAX_RFBUFF - 3)
         return 0;

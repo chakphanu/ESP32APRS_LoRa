@@ -6,6 +6,7 @@
 #include "app/power_status.h"
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
+#include "aprs/uplink.h"
 #include "aprs/telemetry_owner.h"
 #include "board/bus_pins.h"
 #include "bus/serial_target.h"
@@ -58,9 +59,13 @@ static void acceptExternalTncPacket(const String &raw, bool yaesu)
     // Only taskSerial calls this function.
     static fw::aprs::HistoryWorkspace history;
     pkgListUpdate(history, call, line, type, 1);
-    // A full send buffer refuses the line, and nothing here keeps it for later.
-    if (config.rf2inet && aprsUplinkActive())
-        ++(aprsWriteLine(line) ? status.rf2inet : status.dropCount);
+    if (!config.rf2inet || !aprsUplinkActive())
+        return;
+    // Keep the original line in history, but never forward a prefix cut at a NUL.
+    const bool allowed = payload.end == line + raw.length() &&
+                         fw::aprs::uplinkWanted(config.rf2inetFilter, type) &&
+                         fw::aprs::acceptTncUplink(payload);
+    ++(allowed && aprsWriteLine(line) ? status.rf2inet : status.dropCount);
 }
 
 enum class PowerQueryRoute { Drop, LegacyAt, Local };

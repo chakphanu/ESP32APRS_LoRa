@@ -200,7 +200,7 @@ static size_t loadTxFrame(uint8_t mode)
     uint8_t *frame = pollWork.frame;
     size_t length = 0;
     if (mode == RF_MODE_G3RUH)
-        while (length < G3RUH_TX_FLAGS)
+        while (length < fw::radio::g3ruhPrefix)
             frame[length++] = 0x7E;
     while (length < sizeof(pollWork.frame))
     {
@@ -301,13 +301,13 @@ static int16_t transmitG3ruh(size_t length, int16_t &ended)
     if (code == RADIOLIB_ERR_NONE)
         code = setForTx([&] { return radioHal->fixedPacketLengthMode(length); });
     // The 0x7E flags after NRZI, scrambling and bit reversal.
-    uint8_t syncWordTX[] = {0xf5, 0xd4, 0xd9, 0x59, 0x7, 0xc2, 0x1, 0x3f};
+    G3ruhTxSync sync;
     if (code == RADIOLIB_ERR_NONE)
-        code = transmitFixed(length, syncWordTX, 8, ended);
+        code = transmitFixed(length, sync.bytes, sizeof(sync.bytes), ended);
     if (ended != RADIOLIB_ERR_NONE)
         return code;
-    syncWordTX[0] = 0xd9;
-    radioHal->setSyncWord(syncWordTX, 1);
+    uint8_t receiveSync[] = {0xd9};
+    radioHal->setSyncWord(receiveSync, 1);
     ended = confirmed(restoreFskRx);
     return code;
 }

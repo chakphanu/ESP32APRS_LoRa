@@ -38,8 +38,16 @@ constexpr size_t messageTextMax = 255;
 
 // Add or renew a message of ours.
 int pkgMsgUpdate(const char *call, std::string_view text, uint16_t msg_id, int8_t ack, bool encrypted = false);
-// False when nothing was sent: empty, too long for one line, or no usable key.
-bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt);
+namespace fw::messages {
+enum class SendResult { Queued, Invalid, Unavailable };
+SendResult queueMessage(const char *toCall, const char *message, bool encrypt);
+} // namespace fw::messages
+
+// Success means the TX queue has taken its own copy.
+inline bool sendAPRSMessage(const char *toCall, const char *message, bool encrypt)
+{
+    return fw::messages::queueMessage(toCall, message, encrypt) == fw::messages::SendResult::Queued;
+}
 inline bool sendAPRSMessage(const String &toCall, const String &message, bool encrypt)
 {
     return sendAPRSMessage(toCall.c_str(), message.c_str(), encrypt);

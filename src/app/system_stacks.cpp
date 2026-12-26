@@ -3,8 +3,10 @@
 #include "app/task_stacks.h"
 #include "board/ipc_stack.h"
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <esp_task.h>
+#include <iterator>
 #include <memory>
 #include <new>
 
@@ -16,7 +18,7 @@ constexpr uint32_t ipcBytes = CONFIG_ESP_IPC_TASK_STACK_SIZE;
 constexpr uint32_t ipcBytes = CONFIG_ESP_IPC_TASK_STACK_SIZE < ipcStackBytes ? ipcStackBytes : CONFIG_ESP_IPC_TASK_STACK_SIZE;
 #endif
 
-// Only where a constant of the build or the source of the maker of the task tells the size.
+// A size of zero means neither the build nor the task creator tells us the size.
 struct Known
 {
     const char *name;
@@ -35,7 +37,23 @@ constexpr Known known[] = {
     {"arduino_events", 4096}, // The default of NetworkEvents.cpp of the framework.
     {"async_tcp", CONFIG_ASYNC_TCP_STACK_SIZE},
     {"web_job", webJobStackBytes},
+    {"wifi", 0},
 };
+
+// pcTaskName belongs to a task that may already have ended. Compare handles
+// only, and use a literal if both lookups around the snapshot agree.
+void labelTask(SystemStack &row, const TaskStatus_t &task, const TaskHandle_t *before)
+{
+    for (size_t i = 0; i < std::size(known); ++i)
+    {
+        if (before[i] && before[i] == task.xHandle && xTaskGetHandle(known[i].name) == before[i])
+        {
+            std::strncpy(row.name, known[i].name, sizeof(row.name) - 1);
+            return;
+        }
+    }
+    std::snprintf(row.name, sizeof(row.name), "Task %u", static_cast<unsigned>(task.xTaskNumber));
+}
 
 SystemStack stacks[systemStackRows];
 unsigned stackCount;
@@ -61,6 +79,10 @@ void measureSystemStacks(const TaskHandle_t *ours, unsigned count)
     const std::unique_ptr<TaskStatus_t[]> tasks(new (std::nothrow) TaskStatus_t[room]);
     if (!tasks)
         return;
+    TaskHandle_t before[std::size(known)]{};
+    for (size_t i = 0; i < std::size(known); ++i)
+        if (std::strlen(known[i].name) < configMAX_TASK_NAME_LEN)
+            before[i] = xTaskGetHandle(known[i].name);
     const UBaseType_t found = uxTaskGetSystemState(tasks.get(), room, nullptr);
     SystemStack next[systemStackRows]{};
     unsigned rows = 0;
@@ -71,7 +93,7 @@ void measureSystemStacks(const TaskHandle_t *ours, unsigned count)
             own = own || tasks[i].xHandle == ours[j];
         if (own)
             continue;
-        std::strncpy(next[rows].name, tasks[i].pcTaskName, sizeof(next[rows].name) - 1);
+        labelTask(next[rows], tasks[i], before);
         const uint32_t free = tasks[i].usStackHighWaterMark; // In byte, as ESP-IDF counts stacks.
         next[rows++].free = free < UINT16_MAX ? free : UINT16_MAX;
     }
