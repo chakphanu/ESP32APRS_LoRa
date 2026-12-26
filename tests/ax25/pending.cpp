@@ -45,7 +45,7 @@ bool runPendingTests()
         received = false;
         hdlcDecodeAX25(decoded, size, incoming, rxLen);
         CHECK(size > 0);
-        ax25_init(&ctx, onReceive);
+        ax25_reset_context(&ctx, onReceive);
         CHECK(ctx.frame_len == 0 && ctx.crc_in == CRC_CCIT_INIT_VAL);
         memcpy(ctx.buf, decoded, size);
         ctx.frame_len = size;
@@ -74,21 +74,34 @@ bool runPendingTests()
     // A producer may be filling the FIFO before publishing ax25_stateTx.
     tx_putchar('A');
     rx_putchar('R');
+    ax25_reset_context(&ctx, onReceive);
+    CHECK(ctx.hook == onReceive && rx_getchar() == 'R' && rx_getchar() == EOF);
+    rx_putchar('S');
     ax25_init(&ctx, nullptr);
     CHECK(ctx.hook == nullptr && !ax25_stateTx);
     CHECK(rx_getchar() == EOF);
     CHECK(tx_getchar() == 'A' && tx_getchar() == EOF);
-    // Start a full frame at the last physical slot and reset RX on wrap.
-    extern FIFOBuffer txFifo;
-    CHECK(txFifo.end - txFifo.begin == 349);
-    while (txFifo.tail != txFifo.end)
+    // The 350-slot ring still holds 349 bytes. Every byte, including 0xff,
+    // survives a retry both after a partial read and after reaching EOF.
+    static uint8_t full[349];
+    for (size_t i = 0; i < sizeof(full); ++i)
+        full[i] = static_cast<uint8_t>(i);
+    ax25_sendBuf(full, sizeof(full));
+    for (int i = 0; i < 32; ++i)
+        CHECK(tx_getchar() == i);
+    for (int attempt = 0; attempt < 2; ++attempt)
     {
-        tx_putchar('B');
-        CHECK(tx_getchar() == 'B');
+        tx_rewind();
+        ax25_reset_context(&ctx, onReceive);
+        CHECK(ax25_stateTx);
+        for (uint8_t byte : full)
+            CHECK(tx_getchar() == byte);
+        CHECK(tx_getchar() == EOF);
     }
+    ax25_stateTx = false;
+    // The next byte goes into the last physical slot. Reset RX on wrap.
     for (int i = 0; i < txLen; ++i)
         tx_putchar(expected[i]);
-    CHECK(txFifo.tail == txFifo.begin + txLen - 1);
     ax25_init(&ctx, onReceive);
     for (int i = 0; i < txLen; ++i)
         CHECK(tx_getchar() == expected[i]);

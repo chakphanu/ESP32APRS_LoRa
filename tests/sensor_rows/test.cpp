@@ -201,7 +201,7 @@ static void checkReset()
 {
     SensorData rows[SENSOR_NUMBER];
     for (auto &row : rows)
-        row = {true, 11, 22, 33, 44, 55, 66, 77};
+        row = {11, 22, 33, 44, 55, 66, 77, 0, true};
     invalidateRows(rows);
     for (const auto &row : rows)
     {
@@ -212,7 +212,7 @@ static void checkReset()
 
     // Identity mask includes unrelated, reset, and preserved rows.
     for (auto &row : rows)
-        row = {true, 11, 22, 33, 44, 55, 66, 77};
+        row = {11, 22, 33, 44, 55, 66, 77, 0, true};
     resetChangedRows(rows, (1U << 0) | (1U << 9), (1U << 8) | (1U << 9), 5000);
     assert(!rows[0].visable && rows[0].sample == 0 && rows[0].average == 0);
     assert(!rows[9].visable && rows[9].sample == 11 && rows[9].average == 22);
@@ -231,7 +231,7 @@ static void checkReset()
     // Full initialization preserves readings but discards the average window.
     for (auto &row : rows)
     {
-        row = {true, 11, 22, 33, 44, 55, 66, 77};
+        row = {11, 22, 33, 44, 55, 66, 77, 0, true};
         resetRow(row, true, 6000);
         assert(!row.visable && row.sample == 11 && row.average == 22);
         assert(row.sum == 0 && row.counter == 0 && row.timeSample == 0);

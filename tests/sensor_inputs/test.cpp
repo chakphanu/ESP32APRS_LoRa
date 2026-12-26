@@ -2840,7 +2840,7 @@ int main(int argc, char **argv) {
         setupRow(2, PORT_ADC, 5, 3);
         setupRow(3, PORT_ADC, 5, 4);
         initialize(true);
-        const SensorData old = {true, 15, 19, 21, 3, 9000, 8000, 11000};
+        const SensorData old = {15, 19, 21, 3, 9000, 8000, 11000, 0, true};
         sen[0] = sen[1] = sen[2] = sen[3] = old;
         fw::board::adcReadHook = [](uint16_t pin, uint32_t &) {
             delay(pin == 4 ? 7 : 11);

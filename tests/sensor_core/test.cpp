@@ -248,7 +248,7 @@ void failedRows()
     Fixture f;
     f.ready(bit(0) | bit(1) | bit(2));
     constexpr uint32_t scan = 12000;
-    const SensorData old = {true, 15, 19, 21, 3, 9000, 8000, 11000};
+    const SensorData old = {15, 19, 21, 3, 9000, 8000, 11000, 0, true};
     f.rows[0] = f.rows[1] = f.rows[2] = old;
     Ticket ticket;
     assert(f.core.issueRead(0, scan, bit(0) | bit(1) | bit(2), scan, ticket));
@@ -322,7 +322,7 @@ void invalidatedRows()
     Fixture f;
     f.ready(bit(0) | bit(1) | bit(2));
     constexpr uint32_t scan = 12000;
-    const SensorData old = {true, 15, 19, 21, 3, 9000, 8000, 11000};
+    const SensorData old = {15, 19, 21, 3, 9000, 8000, 11000, 0, true};
     f.rows[0] = f.rows[1] = f.rows[2] = f.rows[3] = old;
     Ticket ticket;
     assert(f.core.issueRead(0, scan, bit(0) | bit(1) | bit(2), scan, ticket));

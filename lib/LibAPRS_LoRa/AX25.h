@@ -117,6 +117,8 @@ void rx_putchar(char c);
 int rx_getchar(void);
 void ax25_poll(AX25Ctx *ctx);
 void ax25_sendRaw(AX25Ctx *ctx, void *_buf, size_t len);
+// Packet inputs own their bytes. Only the stream initializer flushes the RX FIFO.
+void ax25_reset_context(AX25Ctx *ctx, ax25_callback_t hook);
 void ax25_init(AX25Ctx *ctx, ax25_callback_t hook);
 char ax25_encode(ax25frame &frame, const char *raw, int size);
 bool ax25_build_frame(AX25Ctx &ctx, const ax25frame &frame);
@@ -124,6 +126,8 @@ bool ax25_build_frame(AX25Ctx &ctx, const ax25frame &frame);
 size_t ax25_encode_tnc2(uint8_t *out, size_t capacity, const char *raw, size_t length);
 void ax25_decode(AX25Ctx *ctx);
 void ax25_decode_body(const uint8_t *data, size_t length, ax25_callback_t hook);
+// Synchronous only: the decoded message owns its contents on return.
+void ax25_unpack(AX25Msg &msg, const AX25FrameView &frame);
 void ax25_unpack(AX25Msg &msg, const AX25Body &body);
 //void ax25sendFrame(AX25Ctx *ctx,ax25frame *pkg);
 int hdlcFrame(uint8_t *outbuf, size_t outbuf_len, AX25Ctx *ctx, ax25frame *pkg);

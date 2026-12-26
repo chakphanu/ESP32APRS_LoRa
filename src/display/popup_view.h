@@ -58,10 +58,10 @@ struct PopupView
     // Telemetry
     struct Cell
     {
-        char name[10];
-        bool known;
         double value; // After the equation of the station.
+        char name[10];
         char unit[10];
+        bool known;
     } cells[5];
     char owner[10]; // Only if it is not the sender.
     bool hasBits;

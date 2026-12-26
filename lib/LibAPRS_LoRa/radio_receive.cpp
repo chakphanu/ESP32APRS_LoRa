@@ -42,7 +42,7 @@ static int16_t readPacket(IRadioHal &hal, int length)
 
 static void deliverAx25(const uint8_t *frame, size_t length)
 {
-    ax25_init(&AX25, aprs_rf_callback);
+    ax25_reset_context(&AX25, aprs_rf_callback);
     AX25.frame_len = length;
     memcpy(AX25.buf, frame, length);
     ax25_decode(&AX25);
@@ -54,7 +54,7 @@ int deliverTnc2(const char *text, size_t length)
     ax25frame frame;
     if (!ax25_encode(frame, text, length))
         return 0;
-    ax25_init(&AX25, aprs_rf_callback);
+    ax25_reset_context(&AX25, aprs_rf_callback);
     if (!ax25_build_frame(AX25, frame))
         return 0;
     ax25_decode(&AX25);

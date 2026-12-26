@@ -6,7 +6,6 @@
 
 typedef struct SensorData_Struct
 {
-    bool visable;
     double sample;      //Value of sample
     double average;     //Value of average
     double sum;
@@ -15,6 +14,7 @@ typedef struct SensorData_Struct
     unsigned long int timeAvg;
     unsigned long int timeTick;
     uint16_t sampleSeconds = 0; // Period when the sample was taken.
+    bool visable;
     bool atLimit = false; // The chip can measure no more, see Measured.
     bool missing = false; // Was overdue; holds until the next good reading.
 } SensorData;

@@ -10,18 +10,27 @@
 #include "HDLC.h"
 #include "CRC-CCIT.h"
 
-// Bind both FIFOs once. Their cursors belong to the streams, not to a
-// decoder context that can be reset on every RF or KISS packet.
+// TX carries bytes. An empty ring produces EOF outside the stored byte range.
+// The producer fills the ring before publishing ax25_stateTx. The poll task
+// owns the bytes through any retry and releases them by clearing that flag.
+static uint8_t txBuf[350];
+static uint16_t txHead, txTail;
+
+static uint16_t nextTxIndex(uint16_t index)
+{
+    ++index;
+    return index == sizeof(txBuf) ? 0 : index;
+}
+
+volatile bool sending; // Set when modem is sending
+
+// Only the legacy bit stream reader uses this FIFO. Packet receivers can
+// link without it, even when the AX.25 library supports both input paths.
 template <size_t N>
 static constexpr FIFOBuffer makeFifo(uint16_t (&storage)[N])
 {
     return {storage, storage + N - 1, storage, storage};
 }
-
-uint16_t txBuf[350];
-FIFOBuffer txFifo = makeFifo(txBuf);
-
-volatile bool sending; // Set when modem is sending
 
 uint16_t rxBuf[350];
 FIFOBuffer rxFifo = makeFifo(rxBuf);
@@ -371,29 +380,23 @@ static size_t bit_stuffing(uint8_t *out, size_t capacity, const uint8_t *body, s
 
 void tx_putchar(char c)
 {
-    // while (fifo_isfull_locked(&txFifo))
-    //{
-    /* Wait */
-    // delay(10);
-    //}
-    fifo_push_locked(&txFifo, c);
+    txBuf[txTail] = static_cast<uint8_t>(c);
+    txTail = nextTxIndex(txTail);
 }
 
 int tx_getchar(void)
 {
-    if (fifo_isempty_locked(&txFifo))
-    {
+    if (txHead == txTail)
         return EOF;
-    }
-    else
-    {
-        return fifo_pop_locked(&txFifo);
-    }
+    const uint8_t byte = txBuf[txHead];
+    txHead = nextTxIndex(txHead);
+    return byte;
 }
 
 void tx_rewind(void)
 {
-    txFifo.head = txFifo.begin;
+    // ax25_sendBuf always starts the published frame at the first slot.
+    txHead = 0;
 }
 
 void rx_putchar(char c)
@@ -422,13 +425,17 @@ void rx_Fifo_flush()
     fifo_flush(&rxFifo);
 }
 
-void ax25_init(AX25Ctx *ctx, ax25_callback_t hook)
+void ax25_reset_context(AX25Ctx *ctx, ax25_callback_t hook)
 {
-    // An RX packet may arrive while CAD is deferring a queued transmission.
-    fifo_flush(&rxFifo);
     memset(ctx, 0, sizeof(*ctx));
     ctx->hook = hook;
     ctx->crc_in = ctx->crc_out = CRC_CCIT_INIT_VAL;
+}
+
+void ax25_init(AX25Ctx *ctx, ax25_callback_t hook)
+{
+    fifo_flush(&rxFifo);
+    ax25_reset_context(ctx, hook);
 }
 
 // Validate before enqueueing. Only the consumer needs a decoded AX25Msg.
@@ -463,14 +470,19 @@ void ax25_decode(AX25Ctx *ctx)
         ax25_decode_body(ctx->buf, ctx->frame_len - 2, ctx->hook);
 }
 
-// Only unpack an owned body from ax25_decode_body. The raw bytes stay intact
-// for KISS even if the application edits the decoded message afterwards.
+// A queued body keeps its original bytes for KISS, even when the decoded
+// message is edited later. A synchronous callback can unpack its view directly.
 void ax25_unpack(AX25Msg &msg, const AX25Body &body)
+{
+    ax25_unpack(msg, AX25FrameView{body.data, body.length, body.rptCount});
+}
+
+void ax25_unpack(AX25Msg &msg, const AX25FrameView &body)
 {
     const uint8_t *cursor = body.data;
     const size_t header = 7 * (2 + body.rptCount) + 2;
     memset(&msg, 0, sizeof(msg));
-    if (body.rptCount > AX25_MAX_RPT || header > body.length || body.length > sizeof(body.data))
+    if (!cursor || body.rptCount > AX25_MAX_RPT || header > body.length || body.length > AX25_MAX_FRAME_LEN)
         return;
     msg.rpt_count = body.rptCount;
     for (unsigned i = 0; i < 2u + body.rptCount; ++i)
@@ -588,15 +600,9 @@ void ax25_sendRaw(AX25Ctx *ctx, void *_buf, size_t len)
 
 void ax25_sendBuf(uint8_t *buf, size_t len)
 {
-    fifo_flush(&txFifo);
-    // tx_putchar(HDLC_FLAG);
-    for (int i = 0; i < len; i++)
+    txHead = txTail = 0;
+    for (size_t i = 0; i < len; ++i)
         tx_putchar(buf[i]);
-    // const uint8_t *buf = (const uint8_t *)_buf;
-    // while (len--)
-    //     tx_putchar(*buf++);
-
-    // tx_putchar(HDLC_FLAG);
     ax25_stateTx = true;
 }
 

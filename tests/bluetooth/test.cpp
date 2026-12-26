@@ -248,6 +248,11 @@ static void kissFrames()
     receive(2, frame(">short"));
     assert(sent == Lines{head + ">short"});
 
+    // The next frame overwrites the parser buffer during the same pass.
+    const std::string longest = ">" + std::string(AX25_MAX_INFO_LEN - 1, 'x');
+    receive(2, frame(longest) + frame(">B"));
+    assert((sent == Lines{head + longest, head + ">B"}));
+
     // Short information, as a line in the TNC2 mode.
     receive(2, frame(">QRV") + frame(">"));
     assert((sent == Lines{head + ">QRV", head + ">"}));

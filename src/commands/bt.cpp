@@ -44,10 +44,8 @@ void sendLineToAir(const char *line, size_t size)
 // What an app sends in KISS is for the air too, by the same rule as a line. Only taskAPRS.
 void sendFrameToAir(const AX25FrameView &frame)
 {
-    static AX25Body body;
     static AX25Msg packet;
-    body.assign(frame);
-    ax25_unpack(packet, body);
+    ax25_unpack(packet, frame);
     String line;
     if (packet2Raw(line, packet, 1) > 0) // A short status is a packet too.
         sendLineToAir(line.c_str(), line.length());

@@ -278,7 +278,7 @@ bool setUp(const RadioPort &port)
     RadioLock fifoGuard(fifoMutex);
     const bool ret = initRadio(port);
     if (!ax25_stateTx)
-        ax25_init(&AX25, aprs_rf_callback);
+        ax25_reset_context(&AX25, aprs_rf_callback);
     return ret;
 }
 
