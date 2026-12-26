@@ -142,12 +142,16 @@ static void testDefinitionHints()
     assert(records[idx].tlm == 0 && row.seq == 1 && row.time == 110);
     assert(!strcmp(row.PARM[0], "RX"));
 
-    // RF updates telemetry while retaining the Internet history row.
+    // RF updates telemetry in a row of its own.
     clockValue = 120;
-    assert(receive(parmB, false) == idx);
+    const int heard = receive(parmB, false);
+    assert(records[heard].rfch == 1);
+#if PKGLISTSIZE > 1
+    assert(heard != idx);
     row = snapshot(idx, parmA);
     assert(row.seq == 1 && row.VAL[0] == 42 && row.time == 110);
     assert(!strcmp(row.owner.callsign, "K1ABC-1") && !strcmp(row.PARM[0], "RX"));
+#endif
     row = snapshot(receive(valueB), valueB);
     assert(row.seq == 2 && row.VAL[0] == 81 && !strcmp(row.PARM[0], "TX"));
 
@@ -266,9 +270,8 @@ static void testRFAndOverlay()
     const int idx = receive(old);
     auto first = snapshot(idx, old);
     assert(!strcmp(first.PARM[0], "RX"));
-    // Existing channel policy retains the Internet row on this RF update.
-    assert(receive(newer, false) == idx);
-    auto latest = snapshot(idx, old);
+    assert(receive(newer) == idx);
+    auto latest = snapshot(idx, newer);
     assert(latest.seq == 2 && latest.VAL[0] == 81);
     assert(records[idx].channel && records[idx].rfch == 0);
     pbuf_t older{};
@@ -279,11 +282,11 @@ static void testRFAndOverlay()
     assert(!strcmp(popup.PARM[0], "RX"));
     assert(overlayTelemetry(latest, old, strlen(old), older));
     assert(latest.seq == 1 && latest.VAL[0] == 42 && latest.BITS == 64);
-    assert(snapshot(idx, old).seq == 2 && first.seq == 1);
+    assert(snapshot(idx, newer).seq == 2 && first.seq == 1);
 
     const char *wrappedValue = "W1AW>APRS:}K1ABC-1>APRS:T#003,099,000,000,000,000,10000000";
     assert(receive(wrappedValue, false) == -1);
-    latest = snapshot(idx, old);
+    latest = snapshot(idx, newer);
     assert(latest.seq == 3 && latest.VAL[0] == 99);
     pbuf_t wrapped{};
     parseFrame(wrappedValue, wrapped);
@@ -295,7 +298,7 @@ static void testRFAndOverlay()
     failAtCall = 1;
     assert(receive("K1ABC-1>APRS:T#004,123,000,000,000,000,00000000,longer than its row") == -1);
     failAtCall = 0;
-    assert(snapshot(idx, old).seq == 3);
+    assert(snapshot(idx, newer).seq == 3);
     // A failed parser allocation must not associate the row with some old slot.
     workspace.frame.reset();
     resizeCalls = 0;
@@ -311,6 +314,83 @@ static void testRFAndOverlay()
     assert(snapshot(idx, newer).seq == 2);
     resetTables();
 }
+
+#if PKGLISTSIZE > 1
+// A row per radio: APRS-IS must not take over or hide what a radio has heard.
+static void testRowsPerRadio()
+{
+    resetTables();
+    const rfRxInfoType first{1, -90, 5, 30}, second{2, -55, 6, 11}, tnc{};
+    const auto update = [](const char *line, bool channel, const rfRxInfoType *rf) {
+        const std::string call(line, strchr(line, '>') - line);
+        return pkgListUpdate(workspace, call.c_str(), line, FILTER_STATUS, channel, rf);
+    };
+    const char *net = "W1AW>APRS,TCPIP*:>From the Internet";
+    const char *air = "W1AW>APRS:>Heard on RF1";
+    const int internet = update(net, true, nullptr);
+    const int rf1 = update(air, false, &first);
+    assert(internet >= 0 && rf1 >= 0 && rf1 != internet);
+    assert(records[internet].channel && !records[internet].rfch && records[internet].rssi == -140);
+    assert(!strcmp(records[internet].raw, net) && records[internet].pkg == 1);
+    assert(!records[rf1].channel && records[rf1].rfch == 1 && records[rf1].rssi == -90);
+    const int rf2 = update("W1AW>APRS:>Heard on RF2", false, &second);
+    assert(rf2 != rf1 && rf2 != internet && records[rf2].rfch == 2 && records[rf2].rssi == -55);
+
+    // The Internet copy of a packet leaves the RF values alone.
+    records[rf1].time = 50;
+    assert(update(net, true, nullptr) == internet && records[internet].pkg == 2);
+    assert(records[rf1].rssi == -90 && records[rf1].snr == 5 && records[rf1].freqErr == 30);
+    assert(records[rf1].time == 50 && records[rf1].pkg == 1 && !strcmp(records[rf1].raw, air));
+
+    // KISS has no radio and shares the row of the Internet.
+    const char *kiss = "W1AW>APRS:>From a KISS client";
+    assert(update(kiss, false, &tnc) == internet);
+    assert(!records[internet].channel && !records[internet].rfch && records[internet].pkg == 3);
+    assert(!strcmp(records[internet].raw, kiss));
+
+    // A full table of RF rows loses at most one of them to the Internet.
+    resetTables();
+    const auto station = [&](int number, bool channel) {
+        char line[32];
+        snprintf(line, sizeof(line), "K%dAB>APRS:>x", number);
+        return update(line, channel, channel ? nullptr : &first);
+    };
+    for (int i = 0; i < PKGLISTSIZE; ++i)
+    {
+        assert(station(i, false) == i);
+        records[i].time = 100 + i;
+    }
+    assert(station(100, true) == 0); // The oldest row, once.
+    for (int i = 101; i < 101 + 3 * PKGLISTSIZE; ++i)
+        assert(station(i, true) == 0);
+    for (int i = 1; i < PKGLISTSIZE; ++i)
+        assert(records[i].rfch == 1 && records[i].time == 100 + i);
+
+    // A free row comes first, then the oldest Internet row, before any older RF row.
+    resetTables();
+    assert(station(1, false) == 0 && station(2, true) == 1);
+    records[0].time = 100;
+    records[1].time = 200;
+    for (int i = 2; i < PKGLISTSIZE; ++i)
+    {
+        assert(station(10 + i, false) == i);
+        records[i].time = 300 + i;
+        if (i + 1 < PKGLISTSIZE)
+            assert(!records[i + 1].raw);
+    }
+    assert(station(200, true) == 1 && !records[1].rfch);
+    assert(records[0].rfch == 1 && !strcmp(records[0].calsign, "K1AB"));
+    // A packet from a radio takes the oldest row, as before.
+    records[1].time = 200;
+    assert(station(201, false) == 0 && records[0].rfch == 1);
+    resetTables();
+    // A free row before an Internet row that could be reused.
+    assert(station(1, true) == 0);
+    records[0].time = 1;
+    assert(station(2, true) == 1);
+    resetTables();
+}
+#endif
 
 static void testEviction()
 {
@@ -948,7 +1028,7 @@ int main()
     assert(view.VAL[0] == 21 && !strcmp(view.PARM[1], "CH2"));
     assert(telemetry[0].VAL[0] == 42 && !telemetry[0].PARM[1][0]);
     const char *a = "W1AW>APRS:>A", *b = "W1AW>APRS:>Long frame";
-    const rfRxInfoType second{2, -55, 6, 11};
+    const rfRxInfoType second{1, -55, 6, 11};
     assert(pkgListUpdate(workspace, "W1AW", a, FILTER_STATUS, false, &info) == 0);
     assert(!strcmp(copy.raw, data));
     auto writer = [&](const char *line, const rfRxInfoType *rf) {
@@ -960,8 +1040,8 @@ int main()
     {
         assert(snapshotPacket(0, copy, raw, sizeof(raw), nullptr));
         assert(copy.length == strlen(raw) + 1);
-        assert(!strcmp(raw, copy.rfch == 1 ? a : b));
-        assert(copy.rssi == (copy.rfch == 1 ? info.rssi : second.rssi));
+        assert(!strcmp(raw, copy.rssi == info.rssi ? a : b));
+        assert(copy.snr == (copy.rssi == info.rssi ? info.snr : second.snr));
     }
     first.join();
     next.join();
@@ -972,6 +1052,9 @@ int main()
     testDefinitionHints();
     testMutatedDefinitionOwner();
     testRFAndOverlay();
+#if PKGLISTSIZE > 1
+    testRowsPerRadio();
+#endif
     testEviction();
     testFullTelemetryCache();
     testBase91Owners();

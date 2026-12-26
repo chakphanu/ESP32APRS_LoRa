@@ -258,16 +258,20 @@ static bool pkgRawToAprs(const char *raw, size_t len, struct pbuf_t *aprs)
 }
 
 // Match the whole call including SSID. A prefix can describe another station.
-// Keep the oldest slot as a fallback during the same scan.
+// Each radio has rows of its own, 0 is for what came without one. Without a
+// match the oldest row is taken, but the Internet reuses its own rows first, so
+// that its traffic takes at most one row of a radio. A free row has time 0 and
+// no radio.
 static int stationSlotLocked(const char *call, const char *object, uint16_t type,
-                             time_t stamp, bool &found)
+                             uint8_t rfch, time_t stamp, bool &found)
 {
-    int oldest = -1;
-    time_t minimum = stamp + 86400;
+    int oldest = -1, oldestOwn = -1;
+    time_t minimum = stamp + 86400, minimumOwn = minimum;
     for (int i = 0; i < PKGLISTSIZE; ++i)
     {
         const auto &entry = pkgList[i];
-        if (entry.type == type && !strcmp(entry.calsign, call) && !strcmp(entry.object, object))
+        if (entry.type == type && entry.rfch == rfch && !strcmp(entry.calsign, call) &&
+            !strcmp(entry.object, object))
         {
             found = true;
             return i;
@@ -277,9 +281,14 @@ static int stationSlotLocked(const char *call, const char *object, uint16_t type
             minimum = entry.time;
             oldest = i;
         }
+        if (!entry.rfch && entry.time < minimumOwn)
+        {
+            minimumOwn = entry.time;
+            oldestOwn = i;
+        }
     }
     found = false;
-    return oldest;
+    return !rfch && oldestOwn >= 0 ? oldestOwn : oldest;
 }
 
 static std::atomic<uint32_t> historyVersion{0};
@@ -406,6 +415,7 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
     }
 
     const time_t stamp = time(NULL);
+    const uint8_t rfch = !channel && rf ? rf->rfch : 0;
     // A row keeps its storage for the longest text it has held, in steps that
     // let a few more characters fit. Lengths change with most packets, so an
     // exact size would allocate for most of them.
@@ -418,17 +428,10 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
         {
             std::lock_guard<fw::TaskMutex> guard(historyMutex);
             bool found;
-            const int i = stationSlotLocked(callsign, object, type, stamp, found);
+            const int i = stationSlotLocked(callsign, object, type, rfch, stamp, found);
             if (i < 0 || i >= PKGLISTSIZE)
                 return -1;
             auto &entry = pkgList[i];
-            if (found && !channel && entry.channel != channel)
-            {
-                if (parsed)
-                    updateTelemetryLocked(*parsed, owner, tlmStamp, entry.tlm);
-                ++historyVersion;
-                return i;
-            }
             const bool fits = entry.raw && entry.capacity >= bytes;
             if (replacement || fits)
             {
@@ -442,9 +445,9 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
                 }
                 memcpy(entry.raw, raw, bytes);
                 entry.length = bytes;
+                entry.channel = channel;
                 if (!found)
                 {
-                    entry.channel = channel;
                     entry.pkg = 0;
                     memcpy(entry.object, object, sizeof(entry.object));
                     memcpy(entry.calsign, callsign, sizeof(entry.calsign));
@@ -455,7 +458,7 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
                 entry.rssi = !channel && rf ? rf->rssi : -140;
                 entry.snr = !channel && rf ? rf->snr : 0;
                 entry.freqErr = !channel && rf ? rf->freqErr : 0;
-                entry.rfch = !channel && rf ? rf->rfch : 0;
+                entry.rfch = rfch;
                 entry.tlm = parsed ? updateTelemetryLocked(*parsed, owner, tlmStamp,
                                                            found ? entry.tlm : -1) : -1;
                 ++historyVersion;
