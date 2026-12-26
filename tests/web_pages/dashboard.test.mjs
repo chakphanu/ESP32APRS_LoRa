@@ -48,7 +48,7 @@ assert.equal(all("TH")[0].textContent, "Time (-3.5)");
 assert.deepEqual(table(), [
   ["01d 21:30", "/>", "B", "INET:T2", "-", "1", "-", "-", "-", "-"],
   ["01d 21:30", "-", "<b>O(C)", "DIGI(RF1): X*,WIDE1", "~13km/90\u00b0", "1", "-90.5", "7.2", "-20", "--"],
-  ["01d 20:30", "/>", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5", "-4.5", "-", "1810"]]);
+  ["01d 20:30", "/>", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5", "-4.5", "-", "1.81"]]);
 // The picture takes the place of its characters when it has arrived.
 const [first, second] = pictures;
 assert.equal(first.src, "http://aprs.nakhonthai.net/symbols/icons/62-1.png");
@@ -102,7 +102,7 @@ await showStation(page, stations[0] || detail, String);
 const rows = Object.fromEntries(all("DIALOG")[0].children[1].children[0].children.reduce((list, n, i, nodes) => (i % 2 ? list : [...list, [n.textContent, nodes[i + 1].textContent]]), []));
 assert.equal(all("DIALOG")[0].children[0].textContent, "O(A)");
 assert.deepEqual([rows.Position, rows.Altitude, rows.Speed, rows.Temperature, rows.Telemetry, rows["A2 Volt"], rows["A3 "], rows["Received by"], rows.Airtime, rows["Coding Rate"]],
-  ["13.75000\u00b0 S, 100.50000\u00b0 E", "0 m", undefined, "25 \u00b0C", "#3  (Z)", "19.9 V (sent as 199)", "7 ", "RF1, -90.5 dBm, SNR -4, 5 Hz", "1810 ms", "4/5"]);
+  ["13.75000\u00b0 S, 100.50000\u00b0 E", "0 m", undefined, "25 \u00b0C", "#3  (Z)", "19.9 V (sent as 199)", "7 ", "RF1, -90.5 dBm, SNR -4, 5 Hz", "1.81 s", "4/5"]);
 // Without statistics of the station there is no graph, and no word about digipeaters.
 const drawn = (tag) => [...all("DIALOG")[0].all()].filter((n) => n.tagName === tag);
 const said = (words) => all("DIALOG")[0].textContent.includes(words);

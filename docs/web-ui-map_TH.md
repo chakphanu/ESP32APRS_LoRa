@@ -871,7 +871,7 @@ label กับ `web/text.js`
 | RSSI | RSSI (dBm) | - |
 | - | SNR (dB) | - |
 | FreqErr | FreqErr (Hz) | - |
-| - | Airtime (ms) | - |
+| - | Airtime (s) | - |
 | Page of a station (opened by Callsign) | หน้าต่างบนหน้าเดียวกัน สถานีที่รับได้ทางวิทยุจะมี airtime, coding rate, สถิติสัญญาณ และกราฟ RSSI กับ SNR ด้วย บนโทรศัพท์มี path, packet, frequency error และ airtime ซึ่งตารางไม่ได้แสดง | - |
 
 ## MSG

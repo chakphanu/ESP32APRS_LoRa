@@ -18,7 +18,7 @@ What changes for users, and what to check after an update. Newest first.
 
 ### DashBoard: how a packet was received
 
-- LAST HEARD has two new columns for the latest packet: SNR (dB) and Airtime (ms). A phone shows SNR only; the airtime
+- LAST HEARD has two new columns for the latest packet: SNR (dB) and Airtime (s). A phone shows SNR only; the airtime
   is in the window of the station. `--` means the radio did not tell the value, such as the SNR outside LoRa. `-` means
   that the packet did not come by radio.
 - Airtime is worked out, not measured: from the length on air, SF, BW, our preamble length and the coding rate in the

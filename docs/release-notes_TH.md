@@ -17,7 +17,7 @@
 
 ### DashBoard: packet รับมาได้อย่างไร
 
-- LAST HEARD มี column ใหม่สองช่องของ packet ล่าสุด คือ SNR (dB) และ Airtime (ms) บนโทรศัพท์แสดงเฉพาะ SNR ส่วน
+- LAST HEARD มี column ใหม่สองช่องของ packet ล่าสุด คือ SNR (dB) และ Airtime (s) บนโทรศัพท์แสดงเฉพาะ SNR ส่วน
   airtime ดูได้ในหน้าต่างของสถานี `--` หมายถึงวิทยุไม่ได้บอกค่านั้น เช่น SNR ที่ไม่ใช่โหมด LoRa ส่วน `-` หมายถึง
   packet ไม่ได้มาทางวิทยุ
 - Airtime เป็นค่าคำนวณ ไม่ได้วัด คำนวณจากความยาวที่ส่งในอากาศ, SF, BW, ความยาว preamble ของเรา และ coding rate

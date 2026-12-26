@@ -872,7 +872,7 @@ Call signs and the rest of what goes on the air are shown to everybody.
 | RSSI | RSSI (dBm) | - |
 | - | SNR (dB) | - |
 | FreqErr | FreqErr (Hz) | - |
-| - | Airtime (ms) | - |
+| - | Airtime (s) | - |
 | Page of a station (opened by Callsign) | A window on the same page. For a station heard by radio it also has the airtime, the coding rate, signal statistics and graphs of RSSI and SNR. On a phone it has the path, the packets, the frequency error and the airtime, which the table leaves out | - |
 
 ## MSG

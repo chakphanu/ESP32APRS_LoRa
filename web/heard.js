@@ -94,7 +94,7 @@ function rows(s, time) {
   }
   const by = s.radio ? ["RF" + s.radio, s.rssi + " dBm", "SNR " + (s.snr ?? text.unknown), s.freq_error != null && s.freq_error + " Hz"] : ["INET"];
   list.push([text.source, by.filter(Boolean).join(", ")]);
-  if (s.radio) list.push([text.airtime, s.airtime == null ? text.unknown : s.airtime + " ms"],
+  if (s.radio) list.push([text.airtime, s.airtime == null ? text.unknown : (s.airtime / 1000).toFixed(2) + " s"],
     [labels.cr, s.coding_rate == null ? text.unknown : "4/" + s.coding_rate]);
   list.push([text.packetLength, s.length + " " + text.bytes], [heardColumns[5], s.count]);
   return list;

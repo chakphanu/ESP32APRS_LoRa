@@ -108,7 +108,7 @@ export const text = {
 };
 
 // The columns of the heard stations. The first one gets the time zone.
-export const heardColumns = ["Time", "ICON", "Callsign", "VIA LAST PATH", "DX", "PACKET", "RSSI (dBm)", "SNR (dB)", "FreqErr (Hz)", "Airtime (ms)"];
+export const heardColumns = ["Time", "ICON", "Callsign", "VIA LAST PATH", "DX", "PACKET", "RSSI (dBm)", "SNR (dB)", "FreqErr (Hz)", "Airtime (s)"];
 // By the number of the setting.
 export const radioModes = ["NONE", "LoRa", "GFSK_G3RUH", "AIS", "(G)FSK"];
 export const wifiModes = ["OFF", "AP", "STA", "AP+STA"];
