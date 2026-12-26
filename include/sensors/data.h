@@ -10,7 +10,7 @@ typedef struct SensorData_Struct
     double sample;      //Value of sample
     double average;     //Value of average
     double sum;
-    uint16_t counter;
+    uint32_t counter; // A long window can hold more than 65535 samples.
     unsigned long int timeSample;
     unsigned long int timeAvg;
     unsigned long int timeTick;

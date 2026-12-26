@@ -4,7 +4,11 @@
 #include "uplink_policy.h"
 
 #ifdef PPPOS
-extern fw::network::ModemInfo pppStatus; // Defined by the adapter.
+// The network task publishes modem details. Only the event task updates the
+// address during a session, so a slow modem query cannot restore a lost IP.
+inline constexpr fw::network::ModemInfo idleModem{"N/A", "N/A", "N/A", "N/A", "N/A", 0, 0, 0, -127};
+void publishPppDetails(const fw::network::ModemInfo &details);
+void publishPppAddress(uint32_t ip, uint32_t gateway, uint32_t netmask);
 
 // The event callback may defer the normal disconnected retry.
 void deferPppRestart(uint32_t delayMs);

@@ -11,15 +11,21 @@ inline unsigned editAcquisitions = 0;
 class Edit
 {
 public:
-    Edit() : locked_(editAvailable)
+    Edit() : Edit(editAcquisitions) {}
+
+private:
+    friend class Read;
+    explicit Edit(unsigned &acquisitions) : locked_(editAvailable)
     {
         assert(!editLocked);
         if (locked_)
         {
             editLocked = true;
-            ++editAcquisitions;
+            ++acquisitions;
         }
     }
+
+public:
     ~Edit() { unlock(); }
     Edit(const Edit &) = delete;
     Edit &operator=(const Edit &) = delete;
@@ -38,10 +44,18 @@ private:
     bool locked_;
 };
 
+inline unsigned readAcquisitions = 0;
+
 class Read
 {
 public:
-    explicit operator bool() const { return editAvailable; }
+    enum class Mode { Try, Wait };
+    explicit Read(Mode mode) { assert(mode == Mode::Wait); }
+    explicit operator bool() const { return static_cast<bool>(lock_); }
+    void unlock() { lock_.unlock(); }
+
+private:
+    Edit lock_{readAcquisitions};
 };
 
 bool save();

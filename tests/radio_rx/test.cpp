@@ -216,13 +216,16 @@ static void airtime()
     deliver(8, RADIOLIB_ERR_CRC_MISMATCH);
     assert(pollRx.codingRate == 8 && pollRx.airtimeMs == 3809);
     // Unknown, never guessed.
+    setSignal(first, -90, 0, 0);
     deliver(0);
     assert(pollRx.rfch == 1 && !pollRx.codingRate && !pollRx.airtimeMs);
+    assert(pollRx.lora && !pollRx.snr && !pollRx.freqErr);
     setUpFresh(RF_MODE_GFSK);
     radios[0].codingRate = 8;
-    pollRx = {};
+    // Reuse the LoRa snapshot to catch stale validity after a mode change.
     inject(1, Bytes(40, 0x55), false);
     poll("airtime without LoRa");
+    assert(!pollRx.lora);
     assert(pollRx.rfch == 1 && !pollRx.codingRate && !pollRx.airtimeMs);
 }
 

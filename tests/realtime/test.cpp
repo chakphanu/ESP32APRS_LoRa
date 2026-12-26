@@ -7,7 +7,6 @@
 #include "app/memory_ledger.h"
 #include "realtime.h"
 #include "web/live.h"
-#include "config/second_radio.h"
 
 class String : public std::string
 {
@@ -43,15 +42,13 @@ static char *beginHtmlResponse(AsyncWebServerRequest *, char *owned, size_t leng
 
 static long long fakeTime() { assert(!locked); return 4294967299LL; }
 #define time(unused) fakeTime()
-#define RF_MODE_LoRa 1
-static struct { struct { uint8_t mode; } rf, rf1; } config{{RF_MODE_LoRa}, {RF_MODE_LoRa}};
 #include "handlers.inc"
 #undef time
 
 static void checkHandlers()
 {
-    const rfRxInfoType first{1, -91.9f, 5.5f, -202.8f};
-    const rfRxInfoType next{2, -64, 7, 1254};
+    const rfRxInfoType first{1, -91.9f, 5.5f, -202.8f, 0, 0, true};
+    const rfRxInfoType next{2, -64, 7, 1254, 0, 0, true};
     const std::string idle = R"({"Active":"0","rssi":"-140","snr":"0","freqErr":"0","rfch":"0","RAW":"","timeStamp":"4294967299"})";
     const std::string firstJson = R"({"Active":"1","rssi":"-91","snr":"5","freqErr":"-202","rfch":"1","RAW":"SFM1VFFBPkFQUlM6PkhlbGxv","timeStamp":"4294967299"})";
     const std::string nextJson = R"({"Active":"1","rssi":"-64","snr":"7","freqErr":"1254","rfch":"2","RAW":"VzFBVz5BUFJTOj5BAEI=","timeStamp":"4294967299"})";
@@ -92,12 +89,13 @@ static void checkHandlers()
     handle_realtime(&a);
     assert(a.pending.get() == idle);
     char small[10];
-    assert(!fw::web::formatRealtime(small, sizeof(small), "RawOne", 6, first, true, true, 123));
+    assert(!fw::web::formatRealtime(small, sizeof(small), "RawOne", 6, first, true, 123));
 
     // Nothing measures the SNR of an FSK or AIS packet: never 0. Each radio has
     // its own modem.
-    config.rf1.mode = 3;
-    handle_ws(binary, next, true);
+    rfRxInfoType fsk{2, -64, 0, 0};
+    handle_ws(binary, fsk, true);
+    fsk = next; // Reusing the source cannot change the pending HTTP event.
     assert(ws.sent == R"({"Active":"1","rssi":"-64","snr":null,"freqErr":null,"rfch":"2","RAW":"VzFBVz5BUFJTOj5BAEI=","timeStamp":"4294967299"})");
     handle_realtime(&a);
     assert(a.pending.get() == ws.sent);

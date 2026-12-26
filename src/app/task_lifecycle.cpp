@@ -58,28 +58,28 @@ bool stopSensorTask()
 
 void startBootTasks()
 {
-    // Task 1
-    xTaskCreatePinnedToCore(
-        taskAPRS,        /* Function to implement the task */
-        "taskAPRS",      /* Name of the task */
-        STACK_TASK_APRS, /* Stack size in byte (ESP-IDF) */
-        NULL,            /* Task input parameter */
-        2,               /* Priority of the task */
-        &taskAPRSHandle, /* Task handle. */
-        0);              /* Core where the task should run */
+    // Only loopTask starts these workers. On a failed create, retry the missing
+    // worker through the power coordinator, leaving every live task in place.
+    if (taskAPRSHandle && taskAPRSPollHandle)
+        return;
+    if (!taskAPRSHandle && xTaskCreatePinnedToCore(taskAPRS, "taskAPRS", STACK_TASK_APRS,
+                                                   nullptr, 2, &taskAPRSHandle, 0) != pdPASS)
+    {
+        taskAPRSHandle = nullptr;
+        log_e("Failed to create APRS task");
+        return;
+    }
 
-    // Task 2
     startNetworkTask();
     startSensorTask();
 
-    xTaskCreatePinnedToCore(
-        taskAPRSPoll,        /* Function to implement the task */
-        "taskAPRSPoll",      /* Name of the task */
-        STACK_TASK_APRSPOLL, /* Stack size in byte (ESP-IDF) */
-        NULL,                /* Task input parameter */
-        3,                   /* Priority of the task */
-        &taskAPRSPollHandle, /* Task handle. */
-        0);                  /* Core where the task should run */
+    if (!taskAPRSPollHandle && xTaskCreatePinnedToCore(taskAPRSPoll, "taskAPRSPoll", STACK_TASK_APRSPOLL,
+                                                       nullptr, 3, &taskAPRSPollHandle, 0) != pdPASS)
+    {
+        taskAPRSPollHandle = nullptr;
+        log_e("Failed to create APRS poll task");
+        return;
+    }
 
     if (config.gnss_enable)
         gnssStartTask();

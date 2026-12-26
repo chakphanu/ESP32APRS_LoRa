@@ -38,8 +38,8 @@ public:
     uint32_t scanLimitMs() const { return scanLimitMs_; }
 
 private:
-    uint32_t deferUntil_ = 0; // Zero denotes no outstanding backoff.
-    uint32_t waitSince_ = 0;  // Zero denotes no wait in progress.
+    uint32_t waitSince_ = 0; // Start of the first scan. Zero is a valid timestamp.
+    uint32_t nextScanMs_ = 0; // From waitSince_, including previous scans and backoffs.
     uint32_t scanLimitMs_ = 0;
 };
 

@@ -8,7 +8,7 @@ using namespace fw::aprs;
 
 static rfRxInfoType signal(uint8_t rfch, float rssi, float snr, uint32_t airtimeMs = 0)
 {
-    return {rfch, rssi, snr, 0, airtimeMs, 0};
+    return {rfch, rssi, snr, 0, airtimeMs, 0, true};
 }
 
 static void statistics()
@@ -34,6 +34,24 @@ static void statistics()
     // Its first direct frame starts them, not the empty values.
     noteSignal(table, 3, "K1ABC", signal(1, -110, -3), false);
     assert(digi->rssiMin10 == -1100 && digi->rssiMax10 == -1100 && digi->snrMin4 == -12 && digi->snrMax4 == -12);
+}
+
+static void mixedModes()
+{
+    HeardSignal table[1]{};
+    const HeardSignal &entry = table[0];
+    const rfRxInfoType fsk{1, -105, 0, 0};
+    noteSignal(table, 1, "A1A", fsk, false);
+    assert(entry.direct == 1 && !entry.snrCount);
+    noteSignal(table, 1, "A1A", signal(1, -90, -6), false);
+    noteSignal(table, 1, "A1A", fsk, false);
+    noteSignal(table, 1, "A1A", signal(1, -45, 12), true);
+    assert(entry.direct == 3 && entry.digipeated == 1 && entry.rssiSum10 == -3000);
+    assert(entry.snrCount == 1 && entry.snrMin4 == -24 && entry.snrMax4 == -24);
+    noteSignal(table, 1, "A1A", signal(1, -90, 0), false);
+    assert(entry.snrCount == 2 && entry.snrSum4 == -24 && !entry.snrMax4);
+    noteSignal(table, 1, "B1B", fsk, false);
+    assert(entry.direct == 1 && !entry.snrCount && !entry.snrSum4);
 }
 
 static void radiosAndCalls()
@@ -108,6 +126,7 @@ static void digipeatedRule()
 int main()
 {
     statistics();
+    mixedModes();
     radiosAndCalls();
     manyFrames();
     replacement();

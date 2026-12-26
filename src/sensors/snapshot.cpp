@@ -117,7 +117,7 @@ void flushSnapshots()
                 auto &dest = out.rows[row];
                 dest.sample = source.sample;
                 dest.average = source.average;
-                dest.sampledMs = source.timeSample;
+                dest.sampledMs = source.visable ? source.timeSample : 0;
                 dest.averagedMs = source.timeAvg;
                 dest.sampleSeconds = source.sampleSeconds;
                 dest.atLimit = source.atLimit;

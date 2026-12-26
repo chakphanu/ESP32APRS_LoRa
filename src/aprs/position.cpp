@@ -84,7 +84,7 @@ Symbol trackerSymbol()
 // A slow station reports its altitude, or its range without a good fix.
 CompressedData trackerData(const Motion &motion, int feet, bool currentFix)
 {
-    if (motion.knots <= 5 && feet > 0 && config.trk_altitude)
+    if (motion.knots <= 5 && feet > 0)
         return currentFix ? compressedAltitude(feet) : compressedRange(config.rf.power ? 30 : 10);
     return motion.known ? compressedMotion(motion.course, motion.knots, currentFix) : compressedNothing(currentFix);
 }
@@ -148,10 +148,12 @@ size_t trackerReport(const fw::position::PositionData &fix, std::string_view ext
     else
     {
         const Motion motion = trackerMotion(fix, now);
+        const bool sendAltitude = config.trk_altitude && fix.altitudeValid;
         if (trackerUsesMice())
         {
             appendMice(line, {(float)fix.latitude, (float)fix.longitude, motion.knots, motion.course,
-                              (int)fix.altitudeM(), config.trk_mice_type, symbol});
+                              sendAltitude ? std::optional<int>(fix.altitudeM()) : std::nullopt,
+                              config.trk_mice_type, symbol});
         }
         else if (config.trk_compress)
         {
@@ -161,7 +163,7 @@ size_t trackerReport(const fw::position::PositionData &fix, std::string_view ext
             appendHeader(line, trackerRoute(), trackerDestination);
             appendPrefix(line, config.trk_item, config.trk_timestamp);
             appendCompressed(line, fix.latitude, fix.longitude, symbol,
-                             trackerData(motion, fix.altitudeFeet(), currentFix));
+                             trackerData(motion, sendAltitude ? (int)fix.altitudeFeet() : 0, currentFix));
         }
         else
         {
@@ -172,7 +174,7 @@ size_t trackerReport(const fw::position::PositionData &fix, std::string_view ext
             appendHeader(line, trackerRoute(), trackerDestination);
             appendPrefix(line, config.trk_item, config.trk_timestamp);
             appendCoordinates(line, fix.latitude, fix.longitude, symbol, extension);
-            if (config.trk_altitude && fix.altitudeValid)
+            if (sendAltitude)
                 appendAltitude(line, (int)fix.altitudeFeet());
         }
     }
@@ -184,13 +186,16 @@ size_t fixedTrackerReport(std::string_view extra, char *out, size_t capacity)
 {
     LineWriter line(out, capacity);
     const Symbol symbol = symbolOf(config.trk_symbol, {'/', '['});
+    const bool sendAltitude = config.trk_altitude;
     if (trackerUsesMice())
     {
-        appendMice(line, {config.trk_lat, config.trk_lon, 0, 0, (int)config.trk_alt, config.trk_mice_type, symbol});
+        appendMice(line, {config.trk_lat, config.trk_lon, 0, 0,
+                          sendAltitude ? std::optional<int>(config.trk_alt) : std::nullopt,
+                          config.trk_mice_type, symbol});
     }
     else
     {
-        const int feet = (int)(config.trk_alt * 3.28F);
+        const int feet = sendAltitude ? (int)(config.trk_alt * 3.28F) : 0;
         appendHeader(line, trackerRoute(), trackerDestination);
         if (config.trk_compress)
         {
@@ -201,7 +206,7 @@ size_t fixedTrackerReport(std::string_view extra, char *out, size_t capacity)
         {
             appendPrefix(line, config.trk_item, config.trk_timestamp);
             appendCoordinates(line, config.trk_lat, config.trk_lon, symbol);
-            if (config.trk_alt > 0)
+            if (sendAltitude && config.trk_alt > 0)
                 appendAltitude(line, feet);
         }
     }

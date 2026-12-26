@@ -170,7 +170,8 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
         return String(strTime);
     }
 
-    if (auto reply = fw::at::radioCommand(fw::at::parse(cmd.c_str())))
+    const auto request = fw::at::parse(cmd.c_str());
+    if (auto reply = fw::at::radioCommand(request))
         return std::move(*reply);
 
     if constexpr (fw::feature::logFile)
@@ -181,20 +182,33 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
 
     if (source != AtSource::Message && cmd.indexOf('=') > 0)
         owner.emplace();
-    fw::settings::Edit edit;
-    if (!edit)
-        return "ERR";
-
-    if (auto reply = fw::at::settingCommand(fw::at::parse(cmd.c_str()), config, source))
-        return std::move(*reply);
-
     if (const char *reply = unusedSetting(cmd.c_str(), source))
         return reply;
+
+    // Setting the clock only reads the configured time zone.
+    if (request.form == fw::at::Form::Set && request.name != "TIME")
+    {
+        fw::settings::Edit edit;
+        if (!edit)
+            return "ERR";
+        if (auto reply = fw::at::settingCommand(request, config, source))
+            return std::move(*reply);
+        return "ERR";
+    }
+
+    fw::settings::Read read(fw::settings::Read::Mode::Wait);
+    if (!read)
+        return "ERR";
+    if (request.form == fw::at::Form::Query)
+    {
+        if (auto reply = fw::at::settingCommand(request, config, source))
+            return std::move(*reply);
+    }
 
     if (cmd == "AT+WIFI?")
     {
         const auto wifiMode = wifiModeEffective();
-        edit.unlock();
+        read.unlock();
         String mode = "";
         if (wifiMode == WIFI_AP_FIX)
             mode = "AP";
@@ -232,7 +246,7 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
         if (!readTime(cmd.c_str() + strlen("AT+TIME="), time))
             return "ERR";
         const time_t rtc = makeTime(time) - fw::zoneSeconds(config.timeZone);
-        edit.unlock();
+        read.unlock();
         timeval tv = {rtc, 0};
         timezone tz = {(0) + DST_MN, 0};
         settimeofday(&tv, &tz);

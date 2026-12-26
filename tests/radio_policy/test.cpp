@@ -42,6 +42,34 @@ static void checkBusyBackoffAndGiveUp()
     assert(!gate.deferred(4000) && gate.beforeScan(4000) == CadStep::Scan);
 }
 
+static void checkBackoffAtDeadline()
+{
+    constexpr uint32_t starts[] = {0, 1000, UINT32_MAX - 1000, UINT32_MAX - 2999};
+    for (const uint32_t start : starts)
+    {
+        CadGate gate;
+        for (uint32_t elapsed = 0; elapsed < cadWaitTimeoutMs; elapsed += 10)
+        {
+            const uint32_t now = start + elapsed;
+            const CadStep step = gate.beforeScan(now);
+            if (elapsed % 740 == 0)
+            {
+                assert(step == CadStep::Scan);
+                assert(!gate.afterScan(CadScan::Busy, now, 740));
+            }
+            else
+                assert(step == CadStep::Wait);
+        }
+        const uint32_t due = start + cadWaitTimeoutMs;
+        assert(gate.deferred(due - 1) && !gate.deferred(due));
+        assert(gate.beforeScan(due) == CadStep::GiveUp);
+        assert(gate.beforeScan(due) == CadStep::Scan);
+        // A busy scan that ends at the limit leaves no time for a backoff.
+        assert(gate.afterScan(CadScan::Busy, due + cadWaitTimeoutMs, 740));
+        assert(!gate.deferred(due + cadWaitTimeoutMs));
+    }
+}
+
 static void checkWrap()
 {
     CadGate gate;
@@ -49,11 +77,11 @@ static void checkWrap()
     assert(gate.beforeScan(start) == CadStep::Scan);
     assert(!gate.afterScan(CadScan::Busy, start, 300));
     assert(gate.deferred(start + 299u) && !gate.deferred(start + 300u));
-    // A deadline that lands on zero is stored as one: zero means no backoff.
+    // A deadline can land exactly on zero.
     CadGate zero;
-    assert(zero.beforeScan(5) == CadStep::Scan);
+    assert(zero.beforeScan(UINT32_MAX - 199) == CadStep::Scan);
     assert(!zero.afterScan(CadScan::Busy, UINT32_MAX - 199, 200));
-    assert(zero.deferred(UINT32_MAX) && !zero.deferred(1));
+    assert(zero.deferred(UINT32_MAX) && !zero.deferred(0));
     // The wait window also spans the wrap.
     CadGate wait;
     assert(wait.beforeScan(UINT32_MAX - 1000) == CadStep::Scan);
@@ -165,6 +193,7 @@ int main()
     checkScanLimit();
     checkFreeAndFailedScans();
     checkBusyBackoffAndGiveUp();
+    checkBackoffAtDeadline();
     checkWrap();
     checkDeadlines();
     puts("Radio policy passed");

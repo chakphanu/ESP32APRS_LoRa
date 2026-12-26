@@ -155,7 +155,6 @@ MiceText::MiceText(const MicePosition &position)
     const bool known = position.knots < 800;
     const unsigned knots = known ? position.knots : 0, course = known ? position.course : 0;
 
-    const int altitude = position.altitudeM + 10000;
     char *out = info;
     *out++ = '`'; // Current GPS data.
     *out++ = char(degrees);
@@ -166,10 +165,14 @@ MiceText::MiceText(const MicePosition &position)
     *out++ = char(course % 100 + 28);
     *out++ = position.symbol.code;
     *out++ = position.symbol.table;
-    *out++ = char(altitude / 8281 + '!');
-    *out++ = char(altitude % 8281 / 91 + '!');
-    *out++ = char(altitude % 91 + '!');
-    *out++ = '}';
+    if (position.altitudeM)
+    {
+        const int altitude = *position.altitudeM + 10000;
+        *out++ = char(altitude / 8281 + '!');
+        *out++ = char(altitude % 8281 / 91 + '!');
+        *out++ = char(altitude % 91 + '!');
+        *out++ = '}';
+    }
     *out = '\0';
 }
 

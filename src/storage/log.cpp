@@ -14,7 +14,9 @@
 #include <LITTLEFS.h>
 #include <nvs.h>
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <unistd.h>
 #include <new>
 
 namespace {
@@ -184,20 +186,71 @@ void rememberHeader(const char *name, LogKind kind, const char *header, size_t l
     nvs_close(flash);
 }
 
+// An interrupted append can leave part of a line, including after a reset.
+// Inspect at most the longest line. Never guess a boundary after a read error.
+bool recoverLogEnd(const char *name, size_t &length, bool &repaired)
+{
+    File file = LITTLEFS.open(name, "r");
+    if (!file)
+        return false;
+    const size_t size = file.size();
+    constexpr size_t limit = std::max(fw::storage::logHeaderCapacity, fw::storage::logRowCapacity);
+    const size_t lower = size > limit ? size - limit : 0;
+    uint8_t block[64];
+    length = size;
+    while (length > lower)
+    {
+        const size_t count = std::min(sizeof(block), length - lower);
+        if (!file.seek(length - count) || file.read(block, count) != count)
+            return false;
+        size_t i = count;
+        while (i && block[i - 1] != '\n')
+            --i;
+        length -= count - i;
+        if (i)
+            break;
+    }
+    if (length == size)
+        return true;
+    if (length == lower && lower)
+        return false;
+    file.close();
+
+    // Arduino File has no truncate. LittleFS provides it through its VFS mount.
+    const char *mount = LITTLEFS.mountpoint();
+    char path[64];
+    const int n = mount ? std::snprintf(path, sizeof(path), "%s%s", mount, name) : -1;
+    if (n <= 0 || size_t(n) >= sizeof(path) || ::truncate(path, length) != 0)
+        return false;
+    repaired = true;
+    return true;
+}
+
 void appendFile(const char *name, LogKind kind, const Workspace &lines, size_t headerLength, size_t rowLength)
 {
-    const bool header = !LITTLEFS.exists(name) || !underHeader(name, kind, lines.header, headerLength);
-    File f = LITTLEFS.open(name, "a");
-    if (!f)
-    {
+    size_t before = 0;
+    bool repaired = false;
+    if (LITTLEFS.exists(name) && !recoverLogEnd(name, before, repaired))
         return;
-    }
-    const bool changed =
-        header && f.write(reinterpret_cast<const uint8_t *>(lines.header), headerLength) == headerLength;
-    f.write(reinterpret_cast<const uint8_t *>(lines.row), rowLength);
+    // After recovery the previous writer might not have committed its header to NVS.
+    const bool header = !before || repaired || !underHeader(name, kind, lines.header, headerLength);
+    File f = LITTLEFS.open(name, "a");
+    if (!f || f.size() != before)
+        return;
+    const bool ready = !header || f.write(reinterpret_cast<const uint8_t *>(lines.header), headerLength) == headerLength;
+    const bool complete = ready && f.write(reinterpret_cast<const uint8_t *>(lines.row), rowLength) == rowLength;
     f.close();
-    if (changed)
-        rememberHeader(name, kind, lines.header, headerLength);
+
+    // Buffered writes can fail only at close. Remember a complete header even
+    // if the following row was short; never put a new row after a torn line.
+    if (header || !complete)
+    {
+        size_t end = 0;
+        if (!recoverLogEnd(name, end, repaired))
+            return;
+        if (header && ready && end >= before + headerLength)
+            rememberHeader(name, kind, lines.header, headerLength);
+    }
 }
 
 // Without memory for the store the row is dropped there, and the caller goes

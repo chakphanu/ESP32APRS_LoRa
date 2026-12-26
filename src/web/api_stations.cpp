@@ -1,8 +1,6 @@
 #include "api_dashboard.h"
 #include "json_list.h"
 #include "stations.h"
-#include "config.h"
-#include "config/second_radio.h"
 #include "config_persistence.h"
 #include "position/ui.h"
 #include <Arduino.h>
@@ -15,14 +13,9 @@ namespace {
 
 bool copyView(StationView &out)
 {
-    {
-        const settings::Read read;
-        if (!read)
-            return false;
-        out.lora[0] = config.rf.mode == RF_MODE_LoRa;
-        if (const auto *const second = secondRadio(config))
-            out.lora[1] = second->mode == RF_MODE_LoRa;
-    }
+    // Keep the busy response during an edit. Base position takes its own snapshot.
+    if (!settings::Read{})
+        return false;
     out.based = position::captureUiBasePosition(out.latitude, out.longitude);
     return true;
 }

@@ -1,4 +1,6 @@
 #include "main.h"
+#include "aprs/history.h"
+#include "aprs/packet_type.h"
 #include "board/i2c.h"
 #include "display/driver.h"
 #include "display/queue_internal.h"
@@ -134,8 +136,15 @@ bool gpsDisp() { display.clearDisplay(); return flushDisplay(); }
 bool radioDisp() { return gpsDisp(); }
 
 bool statisticsDisp() { return gpsDisp(); }
-bool pkgLastDisp() { return gpsDisp(); }
-bool pkgCountDisp() { return gpsDisp(); }
+int snapshotStations(StationRow (&rows)[6], bool byCount) {
+    const uint16_t heard[] = {FILTER_MESSAGE, FILTER_WX, FILTER_POSITION | FILTER_WX,
+                              FILTER_OBJECT | FILTER_WX, FILTER_MICE | FILTER_POSITION};
+    const uint16_t top[] = {FILTER_THIRDPARTY | FILTER_MESSAGE, FILTER_ITEM, FILTER_QUERY,
+                            FILTER_THIRDPARTY | FILTER_TELEMETRY, FILTER_STATUS};
+    for (int i = 0; i < 5; ++i)
+        rows[i] = {100, 42, byCount ? top[i] : heard[i], "W1AW"};
+    return 5;
+}
 bool sensorDisp() { return gpsDisp(); }
 bool wifiDisp() { return gpsDisp(); }
 
@@ -174,6 +183,19 @@ static void toDark() {
 int main(int argc, char **argv) {
     assert(argc == 2);
     std::string scenario = argv[1];
+    if (scenario == "station_badges") {
+        boot();
+        constexpr bool small = fw::display::panelKind == fw::display::PanelKind::SmallOled;
+        display.characters.clear();
+        assert(pkgLastDisp());
+        assert(display.characters == (small ? "" : "MWWO*"));
+        display.characters.clear();
+        assert(pkgCountDisp());
+        assert(display.characters == (small ? "" : "MIQTS"));
+        assert(!leased && unauthorized == 0);
+        printf("PASS station_badges\n");
+        return 0;
+    }
 #ifdef OLED
     if (scenario == "denied") {
         allowLease = false;
@@ -594,6 +616,22 @@ int main(int argc, char **argv) {
         serviceDisplay();
         assert(display.panelOn);
         toDark();
+        // A failed wake keeps the popup queued until the panel acknowledges it.
+        for (const bool sent : {false, true}) {
+            const int before = switchOrders;
+            probeResult = 2;
+            if (sent)
+                txQueued.push_back({});
+            else
+                queued.push_back({"RX1"});
+            serviceDisplay();
+            assert(switchOrders == before + 1 && !display.panelOn && !leased);
+            assert(sent ? txQueued.size() == 1 : queued.size() == 1);
+            probeResult = 0;
+            assert(untilDrawn() <= 120 && display.panelOn && !leased);
+            assert(switchOrders == before + 2 && queued.empty() && txQueued.empty());
+            toDark();
+        }
         queued.push_back({"RX1"});
         untilDrawn();
         assert(display.panelOn);

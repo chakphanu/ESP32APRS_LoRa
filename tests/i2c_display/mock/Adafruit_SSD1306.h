@@ -14,6 +14,7 @@ inline void draw() {
 }
 struct MockOled {
     bool panelOn = false;
+    std::string characters;
     uint8_t rotation = 0;
     void setRotation(int value) { rotation = value; }
     uint8_t getRotation() const { return rotation; }
@@ -27,7 +28,9 @@ struct MockOled {
     template<class... T> void drawBitmap(T...) { draw(); ++marks; }
     template<class... T> void drawRect(T...) { draw(); }
     template<class... T> void drawLine(T...) { draw(); }
+    template<class... T> void fillRoundRect(T...) { draw(); }
     template<class... T> void drawRoundRect(T...) { draw(); }
+    void print(char value) { draw(); characters += value; }
     void print(const String &text) { draw(); printed.push_back(text); }
     template<class... T> void print(T...) { draw(); }
     template<class... T> void printf(T...) { draw(); }

@@ -2,7 +2,7 @@
 
 #include <Arduino.h>
 #include "aprs/history.h"
-#include "parse_aprs.h"
+#include "packet_badge.h"
 #include "../driver.h"
 #include "../fonts.h"
 #include "../ui.h"
@@ -84,33 +84,7 @@ template <class Display> static void drawOled(Display &display)
             display.fillRoundRect(2, y, 7, 8, 2, WHITE);
             display.setCursor(3, y);
             display.setTextColor(BLACK);
-            switch (rows[i].type)
-            {
-            case PKG_OBJECT:
-                display.print("O");
-                break;
-            case PKG_ITEM:
-                display.print("I");
-                break;
-            case PKG_MESSAGE:
-                display.print("M");
-                break;
-            case PKG_WX:
-                display.print("W");
-                break;
-            case PKG_TELEMETRY:
-                display.print("T");
-                break;
-            case PKG_QUERY:
-                display.print("Q");
-                break;
-            case PKG_STATUS:
-                display.print("S");
-                break;
-            default:
-                display.print("*");
-                break;
-            }
+            display.print(fw::display::packetBadge(rows[i].type));
             display.setTextColor(WHITE);
             display.setCursor(10, y);
             display.print(rows[i].calsign);
@@ -157,33 +131,7 @@ template <class Display> static void drawColour(Display &display)
             display.fillRoundRect(2, y, 7, 8, 2, WHITE);
             display.setCursor(3, y);
             display.setTextColor(BLACK);
-            switch (rows[i].type)
-            {
-            case PKG_OBJECT:
-                display.print("O");
-                break;
-            case PKG_ITEM:
-                display.print("I");
-                break;
-            case PKG_MESSAGE:
-                display.print("M");
-                break;
-            case PKG_WX:
-                display.print("W");
-                break;
-            case PKG_TELEMETRY:
-                display.print("T");
-                break;
-            case PKG_QUERY:
-                display.print("Q");
-                break;
-            case PKG_STATUS:
-                display.print("S");
-                break;
-            default:
-                display.print("*");
-                break;
-            }
+            display.print(fw::display::packetBadge(rows[i].type));
             display.setTextColor(WHITE);
             display.setCursor(10, y);
             display.print(rows[i].calsign);

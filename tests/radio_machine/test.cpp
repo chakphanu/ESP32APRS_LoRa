@@ -206,7 +206,8 @@ static void checkReceiverChecks()
         RadioMachine waiting; // For a free channel.
         bringBusy(waiting, start);
         waiting.cadGate().afterScan(CadScan::Busy, start, 9000);
-        assert(waiting.next(queued(true), due) == Step::None);
+        // Even an oversized backoff ends before this receiver check.
+        assert(waiting.next(queued(true), due) == Step::Transmit);
     }
 }
 
@@ -245,7 +246,9 @@ static void checkCadWait()
     assert(link.next(ready(true), 1100) == Step::Receive);
     assert(link.pause(1100) && link.arm(1101, window) && link.cadGate().deferred(1199));
     assert(link.pause(3999) && link.cadGate().beforeScan(3999) == CadStep::Scan);
-    assert(!link.cadGate().afterScan(CadScan::Busy, 3999, 1) && link.arm(3999, window));
+    assert(!link.cadGate().afterScan(CadScan::Busy, 3999, 740) && link.arm(3999, window));
+    assert(link.next(queued(true), 3999) == Step::None);
+    assert(link.next(queued(true), 4000) == Step::Transmit);
     assert(link.pause(4000) && link.cadGate().beforeScan(4000) == CadStep::GiveUp);
     assert(link.startTx(4000) && link.endTx(4100) && link.arm(4100, window));
     assert(link.state() == LinkState::Listening && link.refusals().count == 0);

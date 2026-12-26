@@ -4,6 +4,7 @@
 
 #include <esp_wifi.h>
 #ifdef PPPOS
+#include <PPP.h>
 #include <lwip/dns.h>
 #include <lwip/tcpip.h>
 #endif
@@ -25,9 +26,7 @@ uint32_t millis() { return now; }
 #ifdef PPPOS
 static int pppDeferred;
 static uint32_t pppDelay;
-fw::network::ModemInfo pppStatus;
-static bool modemOnline;
-bool fw::network::modemUp() { return modemOnline; }
+static bool &modemOnline = PPP.online;
 void deferPppRestart(uint32_t delayMs)
 {
     ++pppDeferred;
@@ -208,16 +207,60 @@ static void handler()
     post(ARDUINO_EVENT_PPP_CONNECTED);
     assert(!takeRequests().renewVpn);
     WiFi.up = false;
-    post(ARDUINO_EVENT_PPP_GOT_IP);
-    post(ARDUINO_EVENT_PPP_LOST_IP);
-    post(ARDUINO_EVENT_PPP_DISCONNECTED);
+    arduino_event_info_t lease{};
+    lease.got_ip.ip_info = {{7}, {8}, {9}};
+    for (auto down : {ARDUINO_EVENT_PPP_LOST_IP, ARDUINO_EVENT_PPP_DISCONNECTED, ARDUINO_EVENT_PPP_STOP})
+    {
+        post(ARDUINO_EVENT_PPP_GOT_IP, lease);
+        auto details = fw::network::modemInfo();
+        assert(details.ip == 7 && details.gateway == 8 && details.netmask == 9);
+        post(down);
+        // A modem query started before the loss must not restore this lease.
+        details.rssi = -73;
+        publishPppDetails(details);
+        const auto after = fw::network::modemInfo();
+        assert(!after.ip && !after.gateway && !after.netmask && after.rssi == -73);
+    }
     assert(pppDeferred == 2 && pppDelay == 60000);
     // The access point shares the modem link while it has an address.
-    assert((WiFi.AP.napt == std::vector<bool>{true, false, false}));
+    assert((WiFi.AP.napt == std::vector<bool>{true, false, true, false, true, false}));
 #endif
 }
 
 #ifdef PPPOS
+// Modem replies and address events have different owners.
+static void modemSnapshots()
+{
+    resetPppStatus();
+    auto details = idleModem;
+    strcpy(details.model, "sample");
+    details.rssi = -70;
+    std::thread events([] {
+        for (uint32_t i = 1; i <= 5000; ++i)
+            publishPppAddress(i, i + 1, i + 2);
+    });
+    std::thread replies([&] {
+        for (unsigned i = 0; i < 5000; ++i)
+            publishPppDetails(i % 2 ? details : idleModem);
+    });
+    for (unsigned i = 0; i < 5000; ++i)
+    {
+        const auto sample = fw::network::modemInfo();
+        assert(sample.ip ? sample.gateway == sample.ip + 1 && sample.netmask == sample.ip + 2
+                         : !sample.gateway && !sample.netmask);
+        assert((sample.rssi == -70 && !strcmp(sample.model, "sample")) ||
+               (sample.rssi == -127 && !strcmp(sample.model, "N/A")));
+        const int rssi = fw::network::modemRssi();
+        assert(rssi == -70 || rssi == -127);
+    }
+    events.join();
+    replies.join();
+    const auto last = fw::network::modemInfo();
+    assert(last.ip == 5000 && last.rssi == -70);
+    resetPppStatus();
+    assert(!fw::network::modemInfo().ip && fw::network::modemRssi() == -127);
+}
+
 bool coreLocked = false;
 static ip_addr_t asked[3];
 const ip_addr_t *dns_getserver(uint8_t i) { assert(coreLocked && i < 3); return &asked[i]; }
@@ -261,12 +304,24 @@ static void nameServers()
     assert(uses(1, 0));
     stationDown();
     assert(uses(11, 12));
+    // A new station shares the modem's first server. Only its second is stale.
+    stationUp(11, 0);
+    assert(uses(11, 0));
+    stationDown();
+    assert(uses(11, 12));
     modem(13, 14); // Another network, while it is the only link.
     assert(uses(13, 14));
     stationUp(2, 0); // The second server of the list is still that of the modem.
     assert(uses(2, 0));
     modem(13, 14);
     assert(uses(2, 0));
+    stationUp(3, 4);
+    assert(uses(3, 4));
+    // The same rule applies to a new modem lease.
+    modem(3, 0);
+    assert(uses(3, 4));
+    stationDown();
+    assert(uses(3, 0));
     stationUp(3, 4);
     assert(uses(3, 4));
     asked[0].v4 = asked[1].v4 = false; // Only IPv6: what is known stays.
@@ -314,6 +369,9 @@ int main()
     handler();
     openNetworks();
     nameServers();
+#ifdef PPPOS
+    modemSnapshots();
+#endif
     contention();
     puts("Network events passed");
 }

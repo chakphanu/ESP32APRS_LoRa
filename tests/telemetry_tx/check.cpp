@@ -4,6 +4,7 @@
 #include <cassert>
 #include <climits>
 #include <mutex>
+#include <thread>
 #include <limits>
 #include <string>
 #include <vector>
@@ -33,7 +34,8 @@ using Lines = std::vector<std::string>;
 using fw::settings::setText;
 static uint32_t nowMs = 3000;
 Configuration config;
-statusType status, statOld;
+statusType status{};
+RetainedCounts statOld{};
 dataTLMType systemTLM;
 uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
 uint16_t tx_interval;
@@ -117,8 +119,9 @@ static void setVisible(unsigned row)
 {
     publication.value.visible |= uint16_t{1} << row;
 }
-uint8_t Sleep_Activate;
+std::atomic<uint8_t> Sleep_Activate;
 std::atomic<uint32_t> timeSleep{0};
+std::atomic<bool> radioPollStarted{true};
 float VBat, TempNTC;
 bool VBat_Flag;
 std::atomic<bool> ax25_stateTx{false};
@@ -294,7 +297,8 @@ static void reset(uint8_t mask, unsigned occupied = 0)
 
     systemTLM = {};
     telemetryNamesTimer = telemetryTimer = MillisTimer(); // Due at once.
-    status = statOld = {};
+    statOld = {};
+    status.allCount = status.rf2inet = status.inet2rf = status.digiCount = status.dropCount = 0;
     status.dropCount = statOld.dropCount = 7;
     Sleep_Activate = ACTIVATE_TELEMETRY;
     fw::power::setStandbyDeadline(0);
@@ -1150,7 +1154,7 @@ static void testSystemAdapter()
     CHECK(systemTLM.A1 == 33); // reset() starts both at 7.
     const auto sleep = [] {
         keepTelemetryCounts();
-        status = {};
+        status.allCount = status.rf2inet = status.inet2rf = status.digiCount = status.dropCount = 0;
     };
     status.dropCount += 2; // not yet reported
     sleep();
@@ -2140,8 +2144,34 @@ void testSystemFormatter();
 void testBase91Encoder();
 void testEqnsPrecision();
 
+uint8_t getState(int ch);
+
+static void testConcurrentCounts()
+{
+    // The two producers span a wrap. The reports together must count every event.
+    statOld.allCount = UINT32_MAX - 50;
+    status.allCount = statOld.allCount;
+    Sleep_Activate = ACTIVATE_WIFI | ACTIVATE_TRACKER;
+    const auto produce = [](uint8_t mask) {
+        for (unsigned i = 0; i < 100; ++i)
+            ++status.allCount;
+        Sleep_Activate.fetch_and(static_cast<uint8_t>(~mask));
+    };
+    std::thread network(produce, ACTIVATE_WIFI);
+    std::thread tracker(produce, ACTIVATE_TRACKER);
+    unsigned counted = 0;
+    for (int i = 0; i < 200 && Sleep_Activate.load(); ++i)
+        counted += getState(1);
+    network.join();
+    tracker.join();
+    counted += getState(1);
+    assert(!Sleep_Activate.load() && counted == 200 && getState(1) == 0);
+    status.allCount = statOld.allCount = 0;
+}
+
 int main()
 {
+    testConcurrentCounts();
     txQueue = slots;
     testPrecisionRoles();
     fflush(stdout);

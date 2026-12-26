@@ -58,6 +58,16 @@ submit(byId("chat-to"));
 await wait();
 assert.deepEqual([byId("chat-text").value, byId("chat-to").value, note().textContent, button("Send").disabled], ["", "N0CALL-3 ", "", false]);
 
+// The first reply may arrive after the user starts the next message.
+type("chat-text", "First message");
+submit(byId("chat-to"));
+type("chat-text", "x".repeat(68));
+await wait();
+assert.deepEqual(sent, { to: "N0CALL-3", text: "First message" });
+assert.equal(byId("chat-text").value, "x".repeat(68));
+assert.match(note().textContent, /68\/67/);
+assert.ok(!button("Send").disabled);
+
 // The table comes again only after a change.
 version = 2;
 chat.length = 0;

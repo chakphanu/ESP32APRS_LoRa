@@ -20,7 +20,7 @@ namespace {
 
 using settings::Store;
 
-enum class Is : uint8_t { Plain, Secret, Pin, WifiMode, WifiChannel, Lna, Modem, Filter, UplinkFilter, Waits, Topics, Wiring };
+enum class Is : uint8_t { Plain, Secret, Pin, WifiMode, WifiChannel, Lna, Bandwidth, Modem, Filter, UplinkFilter, Waits, Topics, Wiring };
 
 struct Setting
 {
@@ -55,7 +55,7 @@ constexpr Setting radio[] = {
     RADIO("MODE", mode),
     RADIO("FREQ", freq, 5),
     RADIO("FREQ_OFFSET", freq_offset),
-    RADIO("BW", bw, 2),
+    RADIO("BW", bw, 3, Is::Bandwidth),
     RADIO("BR", br, 2),
     RADIO("SF", sf),
     RADIO("CR", cr),
@@ -396,7 +396,14 @@ String read(const Setting &setting, const char *at)
     case Store::U16: return String(*reinterpret_cast<const uint16_t *>(at));
     case Store::I32: return String(*reinterpret_cast<const int32_t *>(at));
     case Store::U32: return String(*reinterpret_cast<const uint32_t *>(at));
-    case Store::F32: return String(*reinterpret_cast<const float *>(at), static_cast<unsigned>(setting.digits));
+    case Store::F32:
+    {
+        String text(*reinterpret_cast<const float *>(at), static_cast<unsigned>(setting.digits));
+        // Keep two decimals for existing scripts, and the third when needed for widths like 203.125 kHz.
+        if (setting.is == Is::Bandwidth && text.endsWith("0"))
+            text.remove(text.length() - 1);
+        return text;
+    }
     case Store::Chars: break;
     }
     return String(at);
@@ -464,6 +471,7 @@ bool possible(const Setting &setting, const char *at)
     switch (setting.is)
     {
     case Is::Plain:
+    case Is::Bandwidth:
     case Is::Wiring:
     case Is::Secret: return true;
     case Is::Pin:

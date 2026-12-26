@@ -6,7 +6,8 @@
 uint16_t trk_interval = 15;
 
 char EVENT_TX_POSITION = 0;
-unsigned char SB_SPEED = 0, SB_SPEED_OLD = 0;
+std::atomic<uint16_t> SB_SPEED{0};
+uint16_t SB_SPEED_OLD = 0;
 int16_t SB_HEADING = 0;
 uint16_t tx_interval = 0; // How often we transmit, in seconds
 unsigned int tx_counter;  // Incremented every second
@@ -16,13 +17,14 @@ std::atomic<bool> igateBeaconRequest{false};
 void smartbeacon(void)
 {
     // Adaptive beacon rate
-    if (SB_SPEED >= config.trk_hspeed)
+    const uint16_t speed = SB_SPEED.load();
+    if (speed >= config.trk_hspeed)
     {
         tx_interval = fw::aprs::movingInterval();
     }
     else
     {
-        if (SB_SPEED <= config.trk_lspeed)
+        if (speed <= config.trk_lspeed)
         {
             // Speed is below lower limit - use minimum rate
             tx_interval = fw::aprs::standingInterval();
@@ -30,9 +32,7 @@ void smartbeacon(void)
         else
         {
             // In between, do SmartBeaconing calculations
-            if (SB_SPEED <= 0)
-                SB_SPEED = 1;
-            tx_interval = (trk_interval * config.trk_hspeed) / SB_SPEED;
+            tx_interval = (trk_interval * config.trk_hspeed) / speed;
             if (tx_interval < 5)
                 tx_interval = 5;
             if (tx_interval > fw::aprs::movingInterval())
@@ -41,7 +41,7 @@ void smartbeacon(void)
             // Corner pegging uses the course recorded at the last beacon.
             if (headingChangeDegrees(last_heading, SB_HEADING) > config.trk_minangle)
             {
-                if ((tx_counter > fw::aprs::turnInterval()) && (SB_SPEED > 1))
+                if ((tx_counter > fw::aprs::turnInterval()) && (speed > 1))
                 {
                     EVENT_TX_POSITION = 3;
                 }

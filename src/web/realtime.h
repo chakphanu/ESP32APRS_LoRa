@@ -55,12 +55,12 @@ constexpr size_t realtimeCapacity(size_t length)
 
 // Only LoRa measures the SNR and the frequency error, so the others send null.
 inline size_t formatRealtime(char *out, size_t capacity, const char *raw, size_t length,
-                             const rfRxInfoType &rf, bool lora, bool active, long long timestamp)
+                             const rfRxInfoType &rf, bool active, long long timestamp)
 {
     if (length > aprs::tnc2Capacity)
         return 0;
     int prefix;
-    if (active && !lora)
+    if (active && !rf.lora)
         prefix = std::snprintf(out, capacity,
             "{\"Active\":\"1\",\"rssi\":\"%d\",\"snr\":null,\"freqErr\":null,\"rfch\":\"%d\",\"RAW\":\"",
             (int)rf.rssi, (int)rf.rfch);

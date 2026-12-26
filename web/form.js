@@ -227,12 +227,13 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
 
   // The answer belongs to the values that were sent with the request. What it
   // says of a value that the user has changed again meanwhile is out of date.
-  function draw(answer, sent = edits) {
+  function draw(answer, sent = edits, { preview = false } = {}) {
     if (!rows.size) {
       list.replaceChildren();
       more.replaceChildren();
     }
-    tag = answer.tag;
+    // A check can include someone else's newer tag under our draft values.
+    if (!preview) tag = answer.tag;
     for (const field of answer.fields) {
       const row = rows.get(field.key) || add(field);
       row.field = field;
@@ -248,7 +249,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   async function check() {
     const sent = new Map(edits);
     try {
-      draw(await api("POST", path + "/check", values()), sent);
+      draw(await api("POST", path + "/check", values()), sent, { preview: true });
     } catch (e) {
       bar.say(e.message, true);
     }
@@ -305,7 +306,8 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     try {
       const answer = await api("PATCH", path, values(), tag);
       // What the user changed during the save is still to be saved.
-      if (!answer.error) for (const [key, now] of sent) if (edits.get(key) === now) {
+      // A RAM-only update needs another save, even when the device accepted every field.
+      if (!answer.error && answer.saved === true) for (const [key, now] of sent) if (edits.get(key) === now) {
         edits.delete(key);
         entered.delete(key);
       }

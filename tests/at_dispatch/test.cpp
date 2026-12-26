@@ -145,8 +145,10 @@ static void setting(const char *name, const char *input, const char *output, con
     expect(String(name) + "=" + input, "OK");
     assert(fw::settings::editAcquisitions == before + 1);
     assert(field == static_cast<T>(value));
+    const unsigned reads = fw::settings::readAcquisitions;
     expect(String(name) + "?", output);
-    assert(fw::settings::editAcquisitions == before + 2);
+    assert(fw::settings::editAcquisitions == before + 1);
+    assert(fw::settings::readAcquisitions == reads + 1);
 }
 
 // Every pin command reaches its own field of the named radio.
@@ -326,12 +328,14 @@ static void testDispatch()
     expect("AT+WIFI_MODE?", "2");
     alwaysAP = false;
     const unsigned before = fw::settings::editAcquisitions;
+    const unsigned reads = fw::settings::readAcquisitions;
     expect("AT+WIFI?", "Mode:STA,SSID:Mock AP,RSSI:-51dBm");
-    assert(fw::settings::editAcquisitions == before + 1);
+    assert(fw::settings::readAcquisitions == reads + 1);
     config.igate_en = true;
     config.digi_en = true;
     expect("AT+MODE?", "MODE: IGATE,DIGI");
-    assert(fw::settings::editAcquisitions == before + 2);
+    assert(fw::settings::readAcquisitions == reads + 2);
+    assert(fw::settings::editAcquisitions == before);
 
     expect("AT+WIFI_SCAN", "Scan Complete: 1 networks found.\n"
                           "1: Mock AP, RSSI: -51dBm, BSSID: 00:11:22:33:44:55, Channel: 6, Encryption: 3\n");
@@ -583,6 +587,22 @@ static void testValues()
         refuse("RF_FREQ=434", source);
         assert(ask("RF_FREQ=2440", source) == "OK" && ask("RF_BW=812.5", source) == "OK");
 
+        // A script can restore the exact bandwidth that it read, on either radio.
+        const auto roundTrip = [&](const std::string &key, RadioConfig &radio) {
+            assert(ask((key + "=203.125").c_str(), source) == "OK");
+            const std::string saved = ask((key + "?").c_str(), source);
+            assert(saved == "203.125");
+            assert(ask((key + "=406.25").c_str(), source) == "OK");
+            assert(ask((key + "?").c_str(), source) == "406.25");
+            assert(ask((key + "=" + saved).c_str(), source) == "OK" && radio.bw == 203.125f);
+        };
+        roundTrip("RF_BW", config.rf);
+#ifdef RF2
+        config.rf1.type = RF_SX1280;
+        config.rf1.mode = RF_MODE_LoRa;
+        roundTrip("RF1_BW", config.rf1);
+#endif
+
         // Outside of the radio no command may spoil another setting.
         config.trk_gps = config.trk_smartbeacon = true;
         config.trk_interval = 0; // from an old file, and not in use
@@ -776,12 +796,14 @@ static void testSecrets()
     for (const AtSource source : {AtSource::Serial, AtSource::Bluetooth, AtSource::Mqtt, AtSource::Message})
     {
         unsigned told = 0, hidden = 0;
+        const unsigned edits = fw::settings::editAcquisitions;
         for (const char *query : queries)
         {
             const String reply = handleATCommand(query, source);
             told += leaks(reply);
             hidden += reply == "***";
         }
+        assert(fw::settings::editAcquisitions == edits);
         assert(told == (source == AtSource::Serial ? secrets : 0));
         assert(hidden == (source == AtSource::Serial ? 0 : secrets));
     }

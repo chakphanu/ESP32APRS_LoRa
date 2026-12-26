@@ -54,7 +54,7 @@ int oldestLocked()
 
 bool due(const msgType &row, time_t now, uint16_t interval)
 {
-    return row.text && !row.rxtx && row.ack > 0 && now - row.time > interval;
+    return row.text && !row.rxtx && row.ack > 0 && now - row.time >= interval;
 }
 
 bool visible(const msgType &row)
@@ -279,10 +279,10 @@ bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry, bo
         row.time != retry.timestamp || strcmp(row.callsign, retry.callsign) ||
         strcmp(row.text, retry.text))
         return false;
-    // Keep the original interval and final-attempt rules.
+    // The chat shows the attempt time. Only due() adds the wait between attempts.
     row.ack = sendable ? row.ack - 1 : 0;
-    if (row.ack > 0)
-        row.time = now + interval;
+    if (sendable)
+        row.time = now;
     ++version;
     return true;
 }

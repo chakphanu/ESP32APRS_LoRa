@@ -45,6 +45,7 @@ void APRS_sendTNC2Pkt2(uint8_t *data, size_t len, uint32_t queuedMs)
 static std::atomic<uint32_t> tick{3000};
 uint32_t millis() { return tick.load(); }
 std::atomic<uint32_t> timeSleep{0};
+std::atomic<bool> radioPollStarted{true};
 std::atomic<bool> ax25_stateTx{false};
 static bool rejectEncode;
 static std::vector<std::string> rf;
@@ -166,6 +167,10 @@ static void testQueue()
     for (int i = 0; i < PKGTXSIZE; ++i)
         assert(push(line + std::to_string(i)));
     assert(!push(line));
+    radioPollStarted = false;
+    pollAfter();
+    assert(rf.empty() && !ax25_stateTx && !push(line));
+    radioPollStarted = true;
     pollAfter();
     assert(push(line + "new"));
     finish();
@@ -519,7 +524,7 @@ static void testHeard()
     {
         tick = start;
         rf.clear();
-        status = {};
+        status.rf2inet = status.dropCount = 0;
         aprsClient = Socket{};
         // With a login each one leaves at the next pass, as many as come.
         for (int i = 0; i < PKGTXSIZE; ++i)
@@ -528,7 +533,7 @@ static void testHeard()
         pollAfter(100);
         assert(txIdle() && status.rf2inet == PKGTXSIZE && status.dropCount == 0);
 
-        status = {};
+        status.rf2inet = status.dropCount = 0;
         aprsClient = Socket{};
         aprsClient.up = false;
         for (int i = 0; i < half; ++i)
@@ -622,12 +627,12 @@ static void testLostInSleep()
     assert(txLostInSleep == 2);
     for (auto &slot : slots) // The start.
         slot = {};
-    status = {};
+    status.rf2inet = status.dropCount = 0;
     countLostInSleep();
     assert(status.dropCount == 2 && txLostInSleep == 0);
     countLostInSleep();
     assert(status.dropCount == 2);
-    status = {};
+    status.rf2inet = status.dropCount = 0;
     radioFailed[0] = false;
     aprsClient = Socket{};
 }

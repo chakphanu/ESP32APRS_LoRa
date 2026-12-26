@@ -762,20 +762,20 @@ int main(int argc, char **argv)
     else if (scenario == "begin_fail")
     {
         assert(beginCount == 1 && endCount == 2);
-        assert(strcmp(pppStatus.manufacturer, "Not found modem") == 0);
+        assert(strcmp(fw::network::modemInfo().manufacturer, "Not found modem") == 0);
     }
     else if (scenario == "no_sim" || scenario == "retry_after_no_sim")
     {
         assert(beginCount == 1 && endCount == 1 && modeCount == 0);
-        assert(strcmp(pppStatus.oper, "No SIM") == 0);
-        assert(pppStatus.rssi == -127);
+        assert(strcmp(fw::network::modemInfo().oper, "No SIM") == 0);
+        assert(fw::network::modemInfo().rssi == -127);
         if (scenario == "retry_after_no_sim")
         {
             noSim = false;
             timeMs += 31000;
             PPPOS_Start(config.ppp_serial);
             assert(endCount == 2 && beginCount == 2 && modeCount == 1);
-            assert(pppStatus.rssi == -73 && writeCount == 4);
+            assert(fw::network::modemInfo().rssi == -73 && writeCount == 4);
         }
     }
     else if (scenario == "registration_timeout" || scenario == "link_timeout")
@@ -788,7 +788,7 @@ int main(int argc, char **argv)
     else
     {
         assert(endCount == 1 && beginCount == 1 && baudCount == 1 && modeCount == 1);
-        assert(pppStatus.rssi == -73);
+        assert(fw::network::modemInfo().rssi == -73);
         // What the rest of the firmware reads of the modem.
         assert(fw::network::modemRssi() == -73 && !strcmp(fw::network::modemInfo().imei, "sample"));
         assert(fw::network::modemUp() == linkConnected);

@@ -83,12 +83,16 @@ private:
     uint16_t initialStandbySeconds_ = 0;
 };
 
-// Try to read a coherent subset of config without publishing an edit.
-// Release the guard before performing I/O or calling another settings API.
+// Read without publishing an edit. Existing readers try once. AT commands
+// wait as they did before, then release the guard before performing I/O.
 class Read
 {
 public:
+    enum class Mode { Try, Wait };
+    Read() = default;
+    explicit Read(Mode mode) : lock_(mode == Mode::Wait) {}
     explicit operator bool() const { return static_cast<bool>(lock_); }
+    void unlock() { lock_.unlock(); }
 
 private:
     Edit lock_{false};

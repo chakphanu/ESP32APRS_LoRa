@@ -137,8 +137,9 @@ void vTaskDelay(unsigned long ticks)
             fw::sensor::cancelPark();
         else
         {
+            const auto lastSample = sen[0].timeSample;
             sensorInvalidate();
-            assert(!sen[0].visable && sen[0].timeSample == 0);
+            assert(!sen[0].visable && sen[0].timeSample == lastSample);
             if (action == Action::FullReset)
             {
                 postReset();

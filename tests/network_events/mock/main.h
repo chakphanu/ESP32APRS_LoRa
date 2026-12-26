@@ -18,7 +18,7 @@ struct Station
 
 inline struct Configuration
 {
-    bool vpn = true, ppp_napt = true;
+    bool vpn = true, ppp_napt = true, ppp_enable = true;
     Station wifi_sta[5] = {};
 } config;
 

@@ -146,7 +146,9 @@ void testDashboard(std::string (*get)(const std::string &path))
     assert(has(get("/api/v1/statistics"), "\"wifi_rssi\":-61,"));
 
     // The longest answers.
-    std::memset(&status, 0xff, sizeof(status));
+    status.rxCount = status.allCount = status.txCount = status.rf2inet = status.inet2rf = UINT32_MAX;
+    status.inet2rfOwn = status.inet2rfNotHeard = status.inet2rfRepeated = UINT32_MAX;
+    status.digiCount = status.dropCount = status.errorCount = UINT32_MAX;
     assert(has(get("/api/v1/statistics"), "\"error\":4294967295,") && has(get("/api/v1/statistics"), "\"heard\":"));
     std::memset(config.igate_host, 1, sizeof(config.igate_host));
     std::memset(config.bt_name, 1, sizeof(config.bt_name));

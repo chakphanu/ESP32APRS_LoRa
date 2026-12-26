@@ -248,13 +248,24 @@ static void checkRetries()
     slots[0].time = 100;
     int index = 0;
     Retry ticket;
-    assert(!readNextRetry(index, 130, 30, ticket) && index == PKGLISTSIZE);
+    assert(!readNextRetry(index, 129, 30, ticket) && index == PKGLISTSIZE);
     index = 0;
-    assert(readNextRetry(index, 131, 30, ticket) && claimRetry(index, 131, 30, ticket));
-    assert(slots[0].ack == 1 && slots[0].time == 161);
-    assert(!claimRetry(index, 131, 30, ticket));
-    assert(readNextRetry(index, 192, 30, ticket));
-    assert(claimRetry(index, 192, 30, ticket) && slots[0].time == 161 && !slots[0].ack);
+    assert(readNextRetry(index, 130, 30, ticket) && claimRetry(index, 130, 30, ticket));
+    assert(slots[0].ack == 1 && slots[0].time == 130);
+    assert(!claimRetry(index, 130, 30, ticket));
+    assert(!readNextRetry(index, 159, 30, ticket));
+    index = 0;
+    assert(readNextRetry(index, 160, 30, ticket));
+    assert(claimRetry(index, 160, 30, ticket) && slots[0].time == 160 && !slots[0].ack);
+    assert(!readNextRetry(index, 190, 30, ticket));
+
+    // A late scan starts its next interval at the actual attempt.
+    slots[0].ack = 2;
+    index = 0;
+    assert(readNextRetry(index, 195, 30, ticket) && claimRetry(index, 195, 30, ticket));
+    assert(slots[0].time == 195 && !readNextRetry(index, 224, 30, ticket));
+    index = 0;
+    assert(readNextRetry(index, 225, 30, ticket));
 
     slots[0].ack = 2;
     const unsigned before = sends;

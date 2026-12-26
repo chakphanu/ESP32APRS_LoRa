@@ -370,7 +370,7 @@ std::vector<int> adcSensorReads() {
     return pins;
 }
 bool adcRuntime(const SensorData &row, double sample, unsigned long time,
-                unsigned long period, uint16_t counter, double sum,
+                unsigned long period, uint32_t counter, double sum,
                 double average = 0, unsigned long averageTime = 0) {
     return row.visable && row.sample == sample && row.timeSample == time &&
         row.timeTick == uint32_t(time + period * 1000) && row.counter == counter &&
@@ -3161,9 +3161,9 @@ int main(int argc, char **argv) {
             count("write", 20, 1) == cycles && count("write", 20, 0) >= cycles &&
             deReleasedOnSamePin(20) && count("write", 21, 0) == 0 &&
             sen[0].visable && sen[0].sample == 100 &&
-            sen[0].sum == cycles * 100 && sen[0].counter == cycles &&
+            sen[0].sum == cycles * 100 && sen[0].counter == uint32_t(cycles) &&
             sen[1].visable && sen[1].sample == 101 &&
-            sen[1].sum == cycles * 101 && sen[1].counter == cycles;
+            sen[1].sum == cycles * 101 && sen[1].counter == uint32_t(cycles);
     } else if (test == "mb_alternating") {
         setupModbus();
         config.sensor[1].enable = false;

@@ -111,7 +111,7 @@ static bool send(const std::string &line)
 static void testGate()
 {
     const std::string message = "K1ABC-3>APRS,TCPIP*,qAC,SERVER::HS1ABC-7 :hello";
-    status = {};
+    status.inet2rf = status.inet2rfOwn = status.inet2rfNotHeard = status.inet2rfRepeated = 0;
     assert(!send(message) && status.inet2rfNotHeard == 1);
     noteHeard(packet("HS5XYZ", 10, {}, "}HS1ABC-7>APRS,TCPIP,HS5XYZ-10*:>hello"), 1);
     noteHeard(packet("HS1ABC", 7, {"TCPIP"}), 1);
@@ -174,7 +174,7 @@ static void testOwnCalls()
     assert(judgeMessage(":HS5TQA-9 :ack1", own, heard, 1) == Downlink::OwnCall);
     assert(judgeMessage(":BLN1     :hello", own, heard, 1) == Downlink::Send);
 
-    status = {};
+    status.inet2rf = status.inet2rfOwn = status.inet2rfNotHeard = status.inet2rfRepeated = 0;
     const auto to = [](const char *call) {
         char line[64];
         snprintf(line, sizeof(line), "K1ABC-3>APRS::%-9s:hello", call);
@@ -216,7 +216,7 @@ static void testRepeats()
         kept += lines.has(1000 + i, 7);
     assert(lines.has(first, 7) && kept == SentLines::capacity - 1);
 
-    status = {};
+    status.inet2rf = status.inet2rfOwn = status.inet2rfNotHeard = status.inet2rfRepeated = 0;
     pass(100);
     noteHeard(packet("HS1ABC", 7), 1);
     assert(send("K1ABC-3>APRS,TCPIP*,qAC,ONE::HS1ABC-7 :again{4"));

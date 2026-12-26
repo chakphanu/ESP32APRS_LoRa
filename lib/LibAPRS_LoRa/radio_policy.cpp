@@ -4,15 +4,14 @@ namespace fw::radio {
 
 bool CadGate::deferred(uint32_t nowMs) const
 {
-    // Backoff is at most cadBackoffMaxMs, far below half the clock range.
-    return deferUntil_ != 0 && static_cast<int32_t>(nowMs - deferUntil_) < 0;
+    return nowMs - waitSince_ < nextScanMs_;
 }
 
 CadStep CadGate::beforeScan(uint32_t nowMs)
 {
     if (deferred(nowMs))
         return CadStep::Wait;
-    if (waitSince_ == 0)
+    if (!nextScanMs_) // No busy scan yet for this frame.
     {
         waitSince_ = nowMs;
     }
@@ -26,19 +25,21 @@ CadStep CadGate::beforeScan(uint32_t nowMs)
 
 bool CadGate::afterScan(CadScan scan, uint32_t nowMs, uint32_t backoffMs)
 {
-    if (scan != CadScan::Busy)
+    const uint32_t elapsed = nowMs - waitSince_;
+    if (scan != CadScan::Busy || elapsed >= cadWaitTimeoutMs)
     {
         reset();
         return true;
     }
-    const uint32_t deadline = nowMs + backoffMs;
-    deferUntil_ = deadline ? deadline : 1;
+    // RadioMachine also asks deferred() before calling beforeScan().
+    const uint32_t remaining = cadWaitTimeoutMs - elapsed;
+    nextScanMs_ = backoffMs < remaining ? elapsed + backoffMs : cadWaitTimeoutMs;
     return false;
 }
 
 void CadGate::reset()
 {
-    deferUntil_ = 0;
+    nextScanMs_ = 0;
     waitSince_ = 0;
 }
 

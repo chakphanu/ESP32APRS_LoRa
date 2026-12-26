@@ -1,4 +1,5 @@
 #define OLED
+#include <atomic>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -27,7 +28,7 @@ double LastLat, LastLng;
 time_t lastTimeStamp;
 uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
 int trkTlmInvCount, igateTlmInvCount, digiTlmInvCount;
-uint8_t Sleep_Activate;
+std::atomic<uint8_t> Sleep_Activate;
 static MillisTimer tickTimer, trackerStatusTimer, igateTimer, digiTimer;
 static uint32_t nowMs;
 static time_t nowSec;
@@ -349,7 +350,7 @@ struct TrackerState {
     unsigned long tick, igate, digi;
     unsigned counter;
     uint16_t interval;
-    unsigned char speed, speedOld;
+    uint16_t speed, speedOld;
     int16_t heading, lastHeading;
     char event;
     double lastLat, lastLng;
@@ -363,7 +364,7 @@ struct TrackerState {
     {
         return {deadline(tickTimer), deadline(igateTimer), deadline(digiTimer), tx_counter, tx_interval,
                 SB_SPEED, SB_SPEED_OLD, SB_HEADING, last_heading, EVENT_TX_POSITION,
-                LastLat, LastLng, lastTimeStamp, trkTlmInvCount, TLM_SEQ, Sleep_Activate,
+                LastLat, LastLng, lastTimeStamp, trkTlmInvCount, TLM_SEQ, Sleep_Activate.load(),
                 ::activities};
     }
     bool operator==(const TrackerState &o) const
@@ -553,6 +554,35 @@ static bool sameWire(const WireResult &a, const WireResult &b)
     return a.sent == b.sent && a.logRows == b.logRows && a.state == b.state;
 }
 
+static void smartBeaconSpeedRange()
+{
+    const auto check = [](int32_t centiKnots, uint16_t high, uint16_t expected) {
+        reset();
+        config.trk_smartbeacon = true;
+        config.trk_hspeed = high;
+        auto fix = publication.value;
+        fix.speedCentiKnots = centiKnots;
+        fix.courseDeg = 0;
+        publishFix(fix);
+        tickTimer.restart(nowMs, 0);
+        trackerTick();
+        assert(SB_SPEED == expected);
+        assert(tx_interval == (expected ? config.trk_maxinterval : config.trk_slowinterval));
+
+        // Loss of quality decays the full previous speed by one.
+        fix.qualityValid = false;
+        publishFix(fix);
+        nowMs += 1000;
+        trackerTick();
+        assert(SB_SPEED_OLD == expected && SB_SPEED == (expected ? expected - 1 : 0));
+    };
+    check(13800, 100, 255);
+    check(13850, 100, 256);
+    check(54000, 1000, 1000);
+    check(INT32_MAX, 1000, UINT16_MAX);
+    check(-100, 100, 0);
+}
+
 // SmartBeacon uses SAT/HDOP and speed/course only while their validity bits
 // say they are current readings. An aged-out fix is published as
 // valid = false with the receiver values kept, which APRS handles like a
@@ -647,7 +677,7 @@ static void validityBitsShapeWire()
     const auto noMotion = [](auto &fix) { fix.motionValid = false; };
     const auto noMotionNoAltitude = [](auto &fix) {
         fix.motionValid = false;
-        fix.altitudeCm = 0;
+        fix.altitudeValid = false; // The aged value is still in the snapshot.
     };
     // First point without a motion reading: nothing to derive from either.
     // Compressed: speed 0 selects the altitude form when there is one, else
@@ -658,6 +688,20 @@ static void validityBitsShapeWire()
     // speed 0 "l \x1c".
     assert(firstBeacon(true, 1, keep) == "N0TRK>13PWT1:`l_EnRw>/\"4A}Track");
     assert(firstBeacon(true, 1, noMotion) == "N0TRK>13PWT1:`l_El \x1c>/\"4A}Track");
+
+    const auto altitudeOff = [](auto &) { config.trk_altitude = false; };
+    const auto stale = [](auto &fix) { fix.altitudeValid = false; };
+    assert(firstBeacon(true, 1, altitudeOff) == "N0TRK>13PWT1:`l_EnRw>/Track");
+    assert(firstBeacon(true, 1, stale) == firstBeacon(true, 1, altitudeOff));
+    assert(firstBeacon(false, 8, stale) == "N0TRK>APE32A:!1307.41N/10007.41E>091/025Track");
+    assert(firstBeacon(false, 8, altitudeOff) == firstBeacon(false, 8, stale));
+
+    const auto fixedOff = [](auto &) { config.trk_gps = config.trk_altitude = false; };
+    assert(firstBeacon(false, 8, fixedOff) == "N0TRK>APE32A:!1315.00S/10030.00E>Track");
+    const auto fixedMice = firstBeacon(true, 1, [](auto &) { config.trk_gps = false; });
+    const auto fixedMiceOff = firstBeacon(true, 1, fixedOff);
+    assert(fixedMice.find("\"4A}Track") == fixedMice.size() - 9);
+    assert(fixedMiceOff == fixedMice.substr(0, fixedMice.size() - 9) + "Track");
 
     // Uncompressed: the CSE/SPD extension "091/025" is omitted without a
     // motion reading; the altitude extension follows the symbol directly.
@@ -715,6 +759,7 @@ static void coherentReports()
 
     busyDefers();
     emptyMatchesNoFix();
+    smartBeaconSpeedRange();
     validityBitsGateSmartBeacon();
     validityBitsShapeWire();
 

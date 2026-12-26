@@ -51,9 +51,10 @@ export default function messages(page) {
     event.preventDefault();
     if (send.disabled) return;
     send.disabled = true;
+    const message = { to: to.value.trim(), text: words.value };
     try {
-      await api("POST", "messages", { to: to.value.trim(), text: words.value });
-      words.value = "";
+      await api("POST", "messages", message);
+      if (to.value.trim() === message.to && words.value === message.text) words.value = "";
       hint();
     } catch (e) {
       note.className = "error";

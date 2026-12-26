@@ -2557,7 +2557,7 @@ static void restReportsDrop()
         failForLong(channel);
         const Outcome waiting{channel};
         sendQueuedAt(channel, clockMs);
-        const auto dropped = status.dropCount;
+        const auto dropped = status.dropCount.load();
         assert(APRS_rest(RadioRest::Hold) == RestAnswer::Resting && waiting.waits() && status.dropCount == dropped);
         assert(APRS_rest(RadioRest::Asleep) == RestAnswer::Resting);
         assert(waiting.ended(false) && status.dropCount == dropped + 1);

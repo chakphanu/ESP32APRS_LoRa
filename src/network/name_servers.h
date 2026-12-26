@@ -27,9 +27,15 @@ public:
     {
         List own;
         size_t used = 0;
-        for (const uint32_t server : now.address)
-            if (server && !has(of(link == Route::Station ? Route::Modem : Route::Station), server))
+        // Two networks can legitimately supply the same primary server.
+        // Only a secondary slot can still belong to the previous link.
+        const auto &other = of(link == Route::Station ? Route::Modem : Route::Station);
+        for (size_t i = 0; i < count; ++i)
+        {
+            const uint32_t server = now.address[i];
+            if (server && (i == 0 || !has(other, server)))
                 own.address[used++] = server;
+        }
         if (used)
             (link == Route::Station ? station_ : modem_) = own;
     }

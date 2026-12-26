@@ -14,12 +14,6 @@ uint32_t periodMs(uint16_t seconds)
     return uint32_t(seconds) * 1000;
 }
 
-void invalidateRow(SensorData &row)
-{
-    row.visable = false;
-    row.timeSample = 0;
-}
-
 } // namespace
 
 double applyEquation(const float (&coefficients)[3], double raw)
@@ -35,7 +29,7 @@ void applyReading(SensorData &row, uint16_t sampleSeconds, uint16_t averageSecon
     const double sample = mode == ReadingMode::Accumulate ? coefficients[1] * raw : applyEquation(coefficients, raw);
     // After a gap longer than the window, every sample in the sum is too old for
     // the average. Rain keeps its sum: the pulses of the gap are in this sample.
-    if (mode == ReadingMode::Replace && row.visable &&
+    if (mode == ReadingMode::Replace && row.counter != 0 &&
         nowMs - uint32_t(row.timeSample) > periodMs(averageSeconds))
     {
         row.sum = 0;
@@ -83,7 +77,7 @@ void finishRead(SensorData &row, uint16_t sampleSeconds, bool success, uint32_t 
 void invalidateRows(SensorData (&rows)[SENSOR_NUMBER])
 {
     for (auto &row : rows)
-        invalidateRow(row);
+        row.visable = false;
 }
 
 void resetRow(SensorData &row, bool preserveMeasurement, uint32_t nowMs)
@@ -92,7 +86,8 @@ void resetRow(SensorData &row, bool preserveMeasurement, uint32_t nowMs)
         row = {};
     else
     {
-        invalidateRow(row);
+        row.visable = false;
+        row.timeSample = 0;
         row.timeAvg = 0;
         row.sum = 0;
         row.counter = 0;

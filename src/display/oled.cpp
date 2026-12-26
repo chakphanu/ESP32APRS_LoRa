@@ -131,7 +131,9 @@ bool flushDisplay()
     if (lease.wire() != &Wire)
         return false;
     display.display();
-    switchedOff = switchedOff && !switchOn(Wire);
+    if (switchedOff && !switchOn(Wire))
+        return false;
+    switchedOff = false;
     return true;
 }
 

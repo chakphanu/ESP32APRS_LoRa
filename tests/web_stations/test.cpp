@@ -67,6 +67,7 @@ static rfRxInfoType heardAs(float rssi = -120.5f, float snr = -10, uint32_t airt
     info.freqErr = -12345;
     info.airtimeMs = airtimeMs;
     info.codingRate = codingRate;
+    info.lora = true;
     return info;
 }
 static std::string receive(const std::string &line, const char *call = "N0CALL-1", int radio = 1, rfRxInfoType info = heardAs())
@@ -104,14 +105,14 @@ static void testList()
     config.rf.mode = RF_MODE_AIS;
     receive("N0CALL-2>APRS,TCPIP*,qAC,T2TEST:>hello", "N0CALL-2", 0);
     list = get("/api/v1/stations", "", 200, 1024);
-    assert(has(list, "\"rssi\":-120.5,\"freq_error\":null,\"snr\":null,\"airtime\":null,\"coding_rate\":null},{\"row\":1,") &&
+    assert(has(list, "\"rssi\":-120.5,\"freq_error\":-12345,\"snr\":-10.0,\"airtime\":null,\"coding_rate\":null},{\"row\":1,") &&
            has(list, "\"path\":\"TCPIP*,qAC,T2TEST\",\"radio\":0,\"position\":false,"
                      "\"ambiguity\":0,\"distance\":null,\"bearing\":null,\"count\":1,\"rssi\":null,\"freq_error\":null,"
                      "\"snr\":null,\"airtime\":null,\"coding_rate\":null}]}"));
     config.rf.mode = RF_MODE_LoRa;
 #ifdef RF2
     config.rf1.mode = RF_MODE_AIS;
-    assert(has(detail(receive("N0CALL-3>APRS:>hello", "N0CALL-3", 2)), "\"radio\":2,\"position\":false,\"ambiguity\":0,\"distance\":null,\"bearing\":null,\"count\":1,\"rssi\":-120.5,\"freq_error\":null"));
+    assert(has(detail(receive("N0CALL-3>APRS:>hello", "N0CALL-3", 2, {2, -120.5f, 0, 0})), "\"radio\":2,\"position\":false,\"ambiguity\":0,\"distance\":null,\"bearing\":null,\"count\":1,\"rssi\":-120.5,\"freq_error\":null"));
 #endif
     // Without a position of its own the device knows no distance.
     placed = false;
@@ -197,11 +198,21 @@ static void testSignal()
     assert(has(text, "\"signal\":{\"direct\":2,\"digipeated\":1,\"airtime\":5460,"
                      "\"rssi_min\":-110.0,\"rssi_avg\":-105.2,\"rssi_max\":-100.5,\"snr_min\":-5.0,\"snr_avg\":1.1,\"snr_max\":7.2},\"length\":"));
 
-    // Only LoRa measures the SNR.
+    // A change of mode cannot hide an old measurement or create one.
     config.rf.mode = RF_MODE_GFSK;
     text = detail(row);
-    assert(has(text, "\"rssi_max\":-100.5,\"snr_min\":null,\"snr_avg\":null,\"snr_max\":null},"));
+    assert(has(text, "\"freq_error\":-12345,\"snr\":12.0,"));
+    assert(has(text, "\"snr_min\":-5.0,\"snr_avg\":1.1,\"snr_max\":7.2},"));
+    assert(receive(line, "N0CALL-1", 1, {1, -90, 0, 0}) == row);
     config.rf.mode = RF_MODE_LoRa;
+    text = detail(row);
+    assert(has(text, "\"freq_error\":null,\"snr\":null,"));
+    assert(has(text, "\"snr_min\":-5.0,\"snr_avg\":1.1,\"snr_max\":7.2},"));
+    assert(has(get("/api/v1/stations"), "\"rssi\":-90.0,\"freq_error\":null,\"snr\":null,"));
+    assert(receive(line, "N0CALL-1", 1, {1, -80, 0, 0, 0, 0, true}) == row);
+    text = detail(row);
+    assert(has(text, "\"freq_error\":0,\"snr\":0.0,"));
+    assert(has(text, "\"snr_min\":-5.0,\"snr_avg\":0.8,\"snr_max\":7.2},"));
 
     // Without a direct frame there is no minimum, and without any airtime no total.
     const std::string digipeated = receive("N0CALL-2>APRS,WIDE1-1*:>hello", "N0CALL-2");
@@ -212,7 +223,7 @@ static void testSignal()
     config.rf1.mode = RF_MODE_LoRa;
     const std::string other = receive(line, "N0CALL-1", 2, heardAs(-80, 3, 100, 6));
     assert(has(detail(other), "\"signal\":{\"direct\":1,\"digipeated\":0,\"airtime\":100,\"rssi_min\":-80.0,"));
-    assert(has(detail(row), "\"signal\":{\"direct\":2,"));
+    assert(has(detail(row), "\"signal\":{\"direct\":4,"));
 #endif
     // A packet from the Internet has no signal, also when the radio knows the station.
     text = detail(receive(line, "N0CALL-1", 0));
@@ -238,7 +249,8 @@ static void testLongest()
         {
             signal.direct = signal.digipeated = signal.airtimeMs = UINT32_MAX;
             signal.rssiSum10 = int64_t{INT16_MIN} * UINT32_MAX;
-            signal.snrSum4 = INT32_MIN;
+            signal.snrCount = UINT32_MAX;
+            signal.snrSum4 = int64_t{INT8_MIN} * UINT32_MAX;
         }
     const std::string text = detail(row);
     assert(has(text, "\"raw\":\"N0CALL-6>") && has(text, "\"signal\":{\"direct\":4294967295,"));

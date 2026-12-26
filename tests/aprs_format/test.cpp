@@ -14,7 +14,7 @@
 Configuration config;
 double LastLat, LastLng;
 time_t lastTimeStamp;
-unsigned char SB_SPEED;
+std::atomic<uint16_t> SB_SPEED{0};
 statusType status;
 extern msgType *msgQueue;
 extern uint16_t msgID;
@@ -226,7 +226,7 @@ static const char *extra()
 static void trackerState()
 {
     char state[120];
-    snprintf(state, sizeof(state), "last %.9f %.9f %lld %u\n", LastLat, LastLng, (long long)lastTimeStamp, SB_SPEED);
+    snprintf(state, sizeof(state), "last %.9f %.9f %lld %u\n", LastLat, LastLng, (long long)lastTimeStamp, unsigned(SB_SPEED.load()));
     out += state;
 }
 

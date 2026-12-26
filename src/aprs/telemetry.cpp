@@ -3,6 +3,7 @@
 #include "aprs/station.h"
 #include "aprs/tx.h"
 #include "app/statistics.h"
+#include <freertos/FreeRTOS.h>
 #include "board/battery_state.h"
 #include "board/tsens.h"
 #include "config_persistence.h"
@@ -17,7 +18,7 @@
 #include "network/modem.h"
 #include "core/features.h"
 
-extern statusType statOld;
+extern RetainedCounts statOld;
 
 namespace {
 
@@ -280,15 +281,31 @@ void sendTelemetry_digi_metadata(const fw::aprs::PositionTelemetryChannels &chan
     queuePositionMetadata(role, channels);
 }
 
+namespace {
+portMUX_TYPE countMux = portMUX_INITIALIZER_UNLOCKED;
+
+uint8_t takeCount(const std::atomic<uint32_t> &counter, uint32_t &baseline)
+{
+    portENTER_CRITICAL(&countMux);
+    const uint32_t current = counter.load(std::memory_order_relaxed);
+    const uint32_t delta = current - baseline;
+    baseline = current;
+    portEXIT_CRITICAL(&countMux);
+    return delta > 255 ? 255 : static_cast<uint8_t>(delta);
+}
+} // namespace
+
 // statOld is retained and status is not. The difference of the two wraps around zero and
 // so carries the counts that are not reported yet across any number of sleeps.
 void keepTelemetryCounts()
 {
+    portENTER_CRITICAL(&countMux);
     statOld.allCount -= status.allCount;
     statOld.rf2inet -= status.rf2inet;
     statOld.inet2rf -= status.inet2rf;
     statOld.digiCount -= status.digiCount;
     statOld.dropCount -= status.dropCount;
+    portEXIT_CRITICAL(&countMux);
 }
 
 uint8_t getState(int ch)
@@ -300,25 +317,15 @@ uint8_t getState(int ch)
         val = 0;
         break;
     case 1: // allCount
-        val = status.allCount - statOld.allCount;
-        statOld.allCount = status.allCount;
-        break;
+        return takeCount(status.allCount, statOld.allCount);
     case 2: // rf2inet
-        val = status.rf2inet - statOld.rf2inet;
-        statOld.rf2inet = status.rf2inet;
-        break;
+        return takeCount(status.rf2inet, statOld.rf2inet);
     case 3: // inet2rf
-        val = status.inet2rf - statOld.inet2rf;
-        statOld.inet2rf = status.inet2rf;
-        break;
+        return takeCount(status.inet2rf, statOld.inet2rf);
     case 4: // digi
-        val = status.digiCount - statOld.digiCount;
-        statOld.digiCount = status.digiCount;
-        break;
+        return takeCount(status.digiCount, statOld.digiCount);
     case 5: // Drop
-        val = status.dropCount - statOld.dropCount;
-        statOld.dropCount = status.dropCount;
-        break;
+        return takeCount(status.dropCount, statOld.dropCount);
     case 6: // free internal RAM, KB
         val = ESP.getFreeHeap() / 1024;
         break;

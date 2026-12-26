@@ -179,7 +179,20 @@ static void testIdleContention()
         assert(!read);
     }
     assert(writes == before);
+    const uint32_t watched = generation();
+    std::thread query([] {
+        Read read(Read::Mode::Wait);
+        assert(read && mock::ownsDataLock);
+        read.unlock();
+        assert(!mock::ownsDataLock);
+    });
+    {
+        std::unique_lock<std::mutex> lock(mock::dataMutex->mutex);
+        mock::dataMutex->changed.wait(lock, [] { return mock::dataMutex->infiniteWaiting; });
+    }
     holder.join();
+    query.join();
+    assert(generation() == watched);
 }
 
 static void testPublishedStandby()
@@ -234,8 +247,9 @@ static void testReadGeneration()
         config.tx_timeslot = 800;
     }
     readBackend = [](Configuration &candidate) {
-        const Read read;
-        assert(read && config.tx_timeslot == 800);
+        const uint32_t watched = generation();
+        const Read read(Read::Mode::Wait);
+        assert(read && config.tx_timeslot == 800 && generation() == watched);
         candidate.tx_timeslot = 801;
         candidate.pwr_stanby_delay = 8;
         return true;

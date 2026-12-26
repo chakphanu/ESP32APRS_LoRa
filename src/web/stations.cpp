@@ -55,7 +55,6 @@ bool hasObject(const pbuf_t &frame)
 
 // Only a radio measures anything, and only LoRa the SNR and the frequency error.
 bool onRadio(const pkgListType &packet) { return packet.rfch == 1 || packet.rfch == 2; }
-bool onLora(const pkgListType &packet, const StationView &view) { return onRadio(packet) && view.lora[packet.rfch - 1]; }
 
 // What the list and the detail have in common.
 void describe(JsonObject &json, const StationWork &work, const StationView &view)
@@ -82,8 +81,8 @@ void describe(JsonObject &json, const StationWork &work, const StationView &view
     json.number("count", packet.pkg);
     const bool heard = onRadio(packet);
     json.real("rssi", heard, packet.rssi, 1);
-    json.real("freq_error", onLora(packet, view), packet.freqErr, 0);
-    json.real("snr", onLora(packet, view), packet.snr, 1);
+    json.real("freq_error", heard && packet.lora, packet.freqErr, 0);
+    json.real("snr", heard && packet.lora, packet.snr, 1);
     // 0 = the frame did not tell it.
     json.real("airtime", heard && packet.airtimeMs, packet.airtimeMs, 0);
     json.real("coding_rate", heard && packet.codingRate, packet.codingRate, 0);
@@ -91,12 +90,12 @@ void describe(JsonObject &json, const StationWork &work, const StationView &view
 
 // What the radio of the row has heard of the station: the statistics, which leave out
 // the digipeated frames.
-void describeSignal(JsonObject &json, StationWork &work, const StationView &view)
+void describeSignal(JsonObject &json, StationWork &work)
 {
     aprs::HeardSignal &signal = work.signal;
     if (!onRadio(work.packet) || !snapshotSignal(work.packet.calsign, work.packet.rfch, signal))
         return;
-    const bool direct = signal.direct, snr = direct && onLora(work.packet, view);
+    const bool direct = signal.direct, snr = signal.snrCount;
     const double count = direct ? signal.direct : 1;
     json.beginObject("signal");
     json.number("direct", signal.direct);
@@ -106,7 +105,7 @@ void describeSignal(JsonObject &json, StationWork &work, const StationView &view
     json.real("rssi_avg", direct, signal.rssiSum10 / 10.0 / count, 1);
     json.real("rssi_max", direct, signal.rssiMax10 / 10.0, 1);
     json.real("snr_min", snr, signal.snrMin4 / 4.0, 1);
-    json.real("snr_avg", snr, signal.snrSum4 / 4.0 / count, 1);
+    json.real("snr_avg", snr, signal.snrSum4 / 4.0 / (snr ? signal.snrCount : 1), 1);
     json.real("snr_max", snr, signal.snrMax4 / 4.0, 1);
     json.endItem();
 }
@@ -230,7 +229,7 @@ size_t writeStationDetail(StationWork &work, int row, const StationView &view, c
         describeWeather(json, frame.wx_report);
     if (work.parsed)
         describeTelemetry(json, work);
-    describeSignal(json, work, view);
+    describeSignal(json, work);
     json.number("length", packet.length - 1);
     json.text("raw", work.raw);
     return json.finish();

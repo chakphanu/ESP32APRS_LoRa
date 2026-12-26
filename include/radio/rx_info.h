@@ -13,4 +13,5 @@ typedef struct rfRxInfoStruct
 	float freqErr;
 	uint32_t airtimeMs = 0; // On air, worked out for LoRa. 0 = unknown.
 	uint8_t codingRate = 0; // 5 to 8 for 4/5 to 4/8, of the header. 0 = unknown.
+	bool lora = false; // The modem at reception. Only LoRa supplies SNR and frequency error.
 } rfRxInfoType;

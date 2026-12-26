@@ -6,7 +6,7 @@ root=$(cd "${1:-$here/../..}" && pwd)
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 python3 "$here/stage.py" "$root" "$build"
-"${CXX:-g++}" -std=gnu++17 -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
+"${CXX:-g++}" -std=gnu++17 -O1 -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all \
     -fno-omit-frame-pointer -no-pie -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--wrap=time \
     -DLOG_FILE -I"$build" -I"$here/mock" -I"$here/../../include" \
     -I"$root/include" -I"$root/src" -I"$root/lib/LibAPRS_LoRa" \

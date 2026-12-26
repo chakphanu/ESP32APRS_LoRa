@@ -15,6 +15,7 @@
 #include "TimeLib.h"
 #include <new>
 #include <vector>
+#include <unistd.h>
 
 using fw::data::ReadStatus;
 using fw::sensor::SensorSnapshot;
@@ -57,6 +58,8 @@ std::map<std::string, uint32_t> nvs;
 bool nvsBroken = false;
 unsigned nvsWrites = 0;
 bool failOpen = false;
+bool failTruncate = false, failRead = false;
+size_t loseOnClose = 0;
 bool headerMutation = false;
 bool closed = false;
 unsigned fileCalls = 0;
@@ -103,6 +106,8 @@ void reset()
     positionSource.value.motionValid = true;
     positionSource.value.source = fw::position::Source::Gnss;
     existing = failOpen = headerMutation = closed = false;
+    failTruncate = failRead = false;
+    loseOnClose = 0;
     lines.clear();
     filename.clear();
     content.clear();
@@ -348,7 +353,9 @@ void checkHeaders(const Role &entry)
     // A header that did not get into the file is written again.
     unit("A");
     writeLimit = 0;
-    assert(headersOf(entry) == 1 && nvsWrites == 0);
+    lines.clear();
+    call(entry);
+    assert(lines.size() == 1 && lines.front().rfind(header, 0) == 0 && nvsWrites == 0);
     writeLimit = SIZE_MAX;
     assert(headersOf(entry) == 1 && nvsWrites == 1);
 
@@ -358,6 +365,50 @@ void checkHeaders(const Role &entry)
     assert(headersOf(entry) == 0);
     unit("mA");
     assert(headersOf(entry) == 1 && headersOf(entry) == 1);
+}
+
+void checkShortWrites(const Role &entry)
+{
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    writeLimit = 75; // A partial header spanning two recovery blocks.
+    call(entry);
+    assert(lines.size() == 1 && content.empty() && nvsWrites == 0);
+    const std::string expectedHeader = lines.front() + "\r\n";
+    writeLimit = expectedHeader.size() + 5;
+    lines.clear();
+    call(entry);
+    assert(lines.size() == 2 && content == expectedHeader && nvsWrites == 1);
+    writeLimit = SIZE_MAX;
+    assert(headersOf(entry) == 0);
+    const std::string row = lines.back() + "\r\n";
+    assert(content == expectedHeader + row);
+    const std::string complete = content;
+
+    // A failed repair must leave the next append blocked until cleanup succeeds.
+    failTruncate = true;
+    writeLimit = 8;
+    call(entry);
+    assert(content == complete + row.substr(0, 8));
+    lines.clear();
+    writeLimit = SIZE_MAX;
+    call(entry);
+    assert(lines.empty() && content == complete + row.substr(0, 8));
+    failTruncate = false;
+    failRead = true;
+    call(entry);
+    assert(lines.empty() && content == complete + row.substr(0, 8));
+    failRead = false;
+    assert(headersOf(entry) == 1);
+    assert(content == complete + expectedHeader + row);
+
+    // The buffered write looked complete, but part of the header was lost at close.
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    loseOnClose = row.size() + 1;
+    call(entry);
+    assert(content.empty() && nvsWrites == 0);
+    assert(headersOf(entry) == 1 && content == expectedHeader + row);
 }
 
 void checkPositionLog(const Role &entry)
@@ -759,11 +810,36 @@ File MockFS::open(const char *path, const char *mode)
 {
     ++fileCalls;
     assert(!settingsLocked && filename == path && (!std::strcmp(mode, "a") || !std::strcmp(mode, "r")));
+    if (!failOpen && !std::strcmp(mode, "a"))
+    {
+        if (!existing)
+            content.clear();
+        existing = true;
+    }
     return {!failOpen};
+}
+
+extern "C" int __wrap_truncate(const char *path, off_t length)
+{
+    assert(!settingsLocked && path == std::string("/littlefs") + filename);
+    assert(length >= 0 && size_t(length) < content.size());
+    if (failTruncate)
+        return -1;
+    content.resize(size_t(length));
+    return 0;
+}
+
+size_t File::size() const { return content.size(); }
+bool File::seek(size_t offset)
+{
+    at = offset;
+    return at <= content.size();
 }
 
 size_t File::read(uint8_t *data, size_t size)
 {
+    if (failRead)
+        return 0;
     const size_t length = content.copy(reinterpret_cast<char *>(data), size, at);
     at += length;
     return length;
@@ -803,9 +879,11 @@ size_t File::write(const uint8_t *data, size_t size)
     const std::string text(reinterpret_cast<const char *>(data), size);
     assert(text.find("\r\n") == size - 2 && text.find('\0') == std::string::npos);
     lines.push_back(text.substr(0, size - 2));
-    if (size > writeLimit)
-        return 0;
-    content += text;
+    const size_t accepted = std::min(writeLimit, size);
+    content.append(text, 0, accepted);
+    writeLimit -= accepted;
+    if (accepted != size)
+        return accepted;
     if (headerMutation)
     {
         headerMutation = false;
@@ -817,6 +895,12 @@ size_t File::write(const uint8_t *data, size_t size)
 void File::close()
 {
     assert(!settingsLocked);
+    if (loseOnClose)
+    {
+        assert(content.size() >= loseOnClose);
+        content.resize(content.size() - loseOnClose);
+        loseOnClose = 0;
+    }
     closed = true;
 }
 
@@ -827,6 +911,7 @@ int main()
     {
         checkTelemetry(entry);
         checkHeaders(entry);
+        checkShortWrites(entry);
         checkPositionLog(entry);
     }
     checkWeather();

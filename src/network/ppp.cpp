@@ -10,8 +10,6 @@
 #include <cstring>
 #include <atomic>
 
-fw::network::ModemInfo pppStatus;
-
 namespace {
 
 constexpr auto modem = fw::board::profile.modem == fw::board::Modem::Sim7000 ? PPP_MODEM_SIM7000 : PPP_MODEM_SIM800;
@@ -188,6 +186,7 @@ bool PPPOS_Start(int16_t expectedController)
     startedSinceBoot = true;
     log_d("Starting the modem. It might take a while!");
     PPP.end();
+    resetPppStatus();
     if (!fw::bus::externalUartApproved(request.controller, request.wiring, true))
         return true;
 
@@ -212,6 +211,7 @@ bool PPPOS_Start(int16_t expectedController)
         cleanupFailedStart(request);
         return true;
     }
+    auto details = idleModem;
     log_d("PPP Modem Init...");
     log_d("Using UART %d as PPP interface", request.controller);
     if (PPP.begin(modem, request.controller, 115200) &&
@@ -222,8 +222,8 @@ bool PPPOS_Start(int16_t expectedController)
     else
     {
         log_d("PPP failed to start");
-        sprintf(pppStatus.manufacturer, "Not found modem");
-        sprintf(pppStatus.model, "N/A");
+        strcpy(details.manufacturer, "Not found modem");
+        publishPppDetails(details);
         cleanupFailedStart(request);
         return true;
     }
@@ -243,11 +243,12 @@ bool PPPOS_Start(int16_t expectedController)
     PPP.setBaudrate(request.wiring.baud); // Set the baud rate for the modem
     PPP.cmd("AT+CTZU=1", 10000); // Enable automatic time zone update
     PPP.cmd("AT+QCFG=\"ledmode\",0", 10000);
-    sprintf(pppStatus.manufacturer, "%s", PPP.cmd("AT+CGMI", 10000).c_str());
-    sprintf(pppStatus.model, "%s", PPP.moduleName().c_str());
-    sprintf(pppStatus.imei, "%s", PPP.IMEI().c_str());
-    log_d("Manufacturer: %s", pppStatus.manufacturer);
-    log_d("Model: %s", pppStatus.model);
+    snprintf(details.manufacturer, sizeof(details.manufacturer), "%s", PPP.cmd("AT+CGMI", 10000).c_str());
+    snprintf(details.model, sizeof(details.model), "%s", PPP.moduleName().c_str());
+    snprintf(details.imei, sizeof(details.imei), "%s", PPP.IMEI().c_str());
+    publishPppDetails(details);
+    log_d("Manufacturer: %s", details.manufacturer);
+    log_d("Model: %s", details.model);
 
     // Verify that a usable SIM is present before bringing the PPP link up.
     // AT+CPIN? returns READY when the SIM is inserted and unlocked; right
@@ -285,9 +286,8 @@ bool PPPOS_Start(int16_t expectedController)
         else if (simState.length() > 0)
             simError = "SIM error";
         log_d("SIM not ready (%s), PPP connection skipped", simError);
-        sprintf(pppStatus.imsi, "N/A");
-        sprintf(pppStatus.oper, "%s", simError);
-        pppStatus.rssi = -127;
+        snprintf(details.oper, sizeof(details.oper), "%s", simError);
+        publishPppDetails(details);
         return true;
     }
 
@@ -311,20 +311,21 @@ bool PPPOS_Start(int16_t expectedController)
     log_d("State: %d", PPP.radioState());
     if (attached)
     {
-        sprintf(pppStatus.oper, "%s", PPP.operatorName().c_str());
-        sprintf(pppStatus.imsi, "%s", PPP.IMSI().c_str());
+        snprintf(details.oper, sizeof(details.oper), "%s", PPP.operatorName().c_str());
+        snprintf(details.imsi, sizeof(details.imsi), "%s", PPP.IMSI().c_str());
         int csq = PPP.RSSI();
         if (csq == 99 || csq < 0)
         {
-            pppStatus.rssi = -127; // unknown / not detectable
+            details.rssi = -127; // unknown / not detectable
         }
         else
         {
             // 3GPP TS 27.007: CSQ 0..31 -> -113..-51 dBm, 2 dBm per step
-            pppStatus.rssi = -113 + (2 * csq);
+            details.rssi = -113 + (2 * csq);
         }
-        log_d("Operator: %s", pppStatus.oper);
-        log_d("CSQ raw: %d, RSSI: %d dBm", csq, pppStatus.rssi);
+        publishPppDetails(details);
+        log_d("Operator: %s", details.oper);
+        log_d("CSQ raw: %d, RSSI: %d dBm", csq, details.rssi);
         PPP.started(); // Start the PPP connection
         int ber = PPP.BER();
         if (ber > 0)

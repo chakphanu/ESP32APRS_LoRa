@@ -438,7 +438,7 @@ void lifecycle()
     assert(f.core.snapshot().generation != generation);
     assert(f.core.acceptInputs(bit(0), false, false, 0, 0, now + 6) == InputsOutcome::BeginInit);
     f.resetAndBegin(now + 7);
-    assert(!f.rows[0].visable && f.rows[0].timeSample == 0);
+    assert(!f.rows[0].visable && f.rows[0].timeSample == now);
     assert(f.rows[0].sample == 5 && f.rows[0].average == 5);
     assert(f.rows[0].timeTick == now + 2001);
     f.complete(now + 8);

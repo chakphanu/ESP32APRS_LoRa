@@ -175,6 +175,9 @@ struct Worker
 };
 std::deque<Worker> workers;
 Worker failedWorker{false};
+Worker aprsWorker{false}, pollWorker{false};
+bool failAprs = false, failPoll = false;
+unsigned aprsAttempts = 0, pollAttempts = 0;
 bool failSensor = false, failNetwork = false;
 bool pauseAllowed = true, pauseHeld = false, shutdownPause = false;
 bool gateAllowed = true, gateHeld = false, gateCommitted = false;
@@ -455,6 +458,22 @@ int xTaskCreatePinnedToCore(void (*fn)(void *), const char *, int stack, void *a
                            int priority, TaskHandle_t *out, int core)
 {
     assert(!restoreGuardHeld && !gateHeld && !pmuHeld);
+    if (fn == taskAPRS || fn == taskAPRSPoll)
+    {
+        const bool poll = fn == taskAPRSPoll;
+        assert(!*out && !arg && core == 0 && priority == (poll ? 3 : 2));
+        assert(stack == (poll ? STACK_TASK_APRSPOLL : STACK_TASK_APRS));
+        if (poll)
+            assert(taskAPRSHandle == &aprsWorker);
+        ++(poll ? pollAttempts : aprsAttempts);
+        if (poll ? failPoll : failAprs)
+        {
+            *out = &failedWorker;
+            return 0;
+        }
+        *out = poll ? &pollWorker : &aprsWorker;
+        return pdPASS;
+    }
     const bool sensor = fn == taskSensor;
     assert(sensor || fn == taskNetwork);
     assert(!arg && stack == (sensor ? STACK_TASK_SENSOR : STACK_TASK_NETWORK));
@@ -889,8 +908,7 @@ void begin(int mode)
     config.pwr_mode = mode;
     fw::power::initActivity(now, config.pwr_stanby_delay);
     fw::power::setStandbyDeadline(0);
-    startNetworkTask();
-    startSensorTask();
+    startBootTasks();
     trace.clear();
 }
 
@@ -1364,6 +1382,37 @@ void wifiDisabledAtBoot()
     checkWake(MODE_B);
     check(count(Event::LightSleep) == 1 && count(Event::NetworkDelete) == 1 &&
           count(Event::NetworkCreate) == 1, "Wi-Fi disabled at boot blocked Mode B");
+}
+
+void radioBootRetry(bool poll)
+{
+    config.pwr_en = false;
+    failAprs = !poll;
+    failPoll = poll;
+    begin(MODE_A);
+    check(!taskAPRSPollHandle && !radioPollStarted, "Failed poll accepted work");
+    check(taskAPRSHandle == (poll ? &aprsWorker : nullptr), "Wrong APRS handle after failure");
+    check(live(true) == int(poll) && live(false) == int(poll), "Started producers without APRS");
+    const auto firstNetwork = taskNetworkHandle;
+    const auto firstSensor = taskSensorHandle;
+    servicePower();
+    CHECK_POWER(Starting, WorkersMissing, None, Changed, 0);
+    advance(999);
+    check(aprsAttempts == 1 && pollAttempts == unsigned(poll), "Early retry");
+    advance(1);
+    CHECK_POWER(Starting, WorkerStartResult, CreateFailed, Retry, 1);
+    failAprs = failPoll = false;
+    advance(1000);
+    CHECK_POWER(Awake, WorkerStartResult, None, Changed, 0);
+    check(awake() && taskAPRSHandle == &aprsWorker && taskAPRSPollHandle == &pollWorker,
+          "Boot worker did not recover");
+    if (poll)
+        check(firstNetwork == taskNetworkHandle && firstSensor == taskSensorHandle, "Recreated a live worker");
+    receiveRadio();
+    check(radioPollStarted, "Poll did not announce readiness");
+    startBootTasks();
+    advance(1000);
+    check(aprsAttempts == (poll ? 1u : 3u) && pollAttempts == (poll ? 3u : 1u), "Duplicate radio task");
 }
 
 void bootRetry(bool manual)
@@ -2628,6 +2677,8 @@ int main(int argc, char **argv)
         else if (test == "b_wifi_disabled") wifiDisabledAtBoot();
         else if (test == "manual_retry") bootRetry(true);
         else if (test == "boot_retry") bootRetry(false);
+        else if (test == "boot_aprs") radioBootRetry(false);
+        else if (test == "boot_poll") radioBootRetry(true);
         else if (test == "force_pending") forcedPending();
         else if (test == "wake_pending") wakePending();
         else if (test == "busy_read") busyRead();

@@ -10,6 +10,7 @@ public:
     using std::string::string;
     String(const std::string &s) : std::string(s) {}
     String(int value, int = 10) : std::string(std::to_string(value)) {}
+    String(unsigned value, int) : std::string(std::to_string(value)) {}
     String(float value, int decimals) {
         char buf[32];
         std::snprintf(buf, sizeof(buf), "%.*f", decimals, value);

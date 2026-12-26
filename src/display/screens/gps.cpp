@@ -186,7 +186,7 @@ template <class Display> static void drawOled(Display &display, const fw::positi
 
         display.setFont(&Seven_Segment24pt7b);
         display.setCursor(70, 63);
-        display.print(SB_SPEED, DEC);
+        display.print(SB_SPEED.load(), DEC);
 
         compass_label(25, 42, 19, 0.0F, WHITE);
         compass_arrow(25, 42, 16, SB_HEADING, WHITE);
@@ -293,7 +293,7 @@ template <class Display> static void drawColour(Display &display, const fw::posi
         display.setTextColor(ST77XX_RED);
         display.setFont(&Seven_Segment24pt7b);
         display.setCursor(70, 70);
-        display.print(SB_SPEED, DEC);
+        display.print(SB_SPEED.load(), DEC);
 
         compass_label(30, 47, 24, 0.0F, ST77XX_GREEN);
         compass_arrow(30, 47, 20, SB_HEADING, ST77XX_GREEN);

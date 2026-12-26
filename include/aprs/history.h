@@ -40,6 +40,7 @@ typedef struct
 	float freqErr;
 	uint8_t rfch;
 	uint8_t codingRate; // As in rfRxInfoType, like the airtime.
+	bool lora; // As received, even if the radio changes mode.
 	uint32_t airtimeMs;
 	int8_t tlm; // Telemetry[] index holding this packet's telemetry, -1 = none
 	char *raw;

@@ -212,7 +212,8 @@ static bool secondRadioBusy()
 // for a later pass. Before a restart nothing may follow the frame on air.
 static bool handToRadio(uint8_t channel, const RadioConfig &radio, txQueueType &entry)
 {
-    if (systemRebootPending || radiosHeld || APRS_radioResting())
+    // Keep packets in the bounded application queue until a poll task can take them.
+    if (!radioPollStarted || systemRebootPending || radiosHeld || APRS_radioResting())
         return false;
     const fw::radio::SameSettings same(channel);
     if (!same || !transmits(radio))

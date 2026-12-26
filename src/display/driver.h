@@ -10,8 +10,8 @@
 // declared for all of them, so that code calls it under if constexpr.
 bool initializeOled(uint8_t rotation);
 bool oledInitialized();
-// A true result means the vendor call ran under an accepted lease. These
-// void vendor transfers do not report whether the panel acknowledged it.
+// OLED needs an accepted lease and, when switched off, an acknowledged wake.
+// The vendor framebuffer transfer itself cannot report an acknowledgement.
 // Everything that is shown goes through flushDisplay(), with the mark of warning.h on top.
 bool flushDisplay();
 // Until the next flushDisplay().

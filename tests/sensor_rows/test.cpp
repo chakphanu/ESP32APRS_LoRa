@@ -84,6 +84,38 @@ static void checkRain()
     assert(row.sample == 2);
 }
 
+static void checkWarmGap()
+{
+    for (const uint32_t gap : {60000u, 60001u, 119000u})
+    {
+        SensorData rows[SENSOR_NUMBER]{};
+        auto &row = rows[0];
+        applyReading(row, 1, 60, identity, ReadingMode::Replace, 10, 70000);
+        applyReading(row, 1, 60, identity, ReadingMode::Replace, 40, 81000);
+        // The power coordinator and the waking worker both hide the rows.
+        invalidateRows(rows);
+        invalidateRows(rows);
+        assert(!row.visable && row.timeSample == 81000);
+        applyReading(row, 1, 60, identity, ReadingMode::Replace, 20, 81000 + gap);
+        assert(row.visable && row.average == (gap > 60000 ? 20 : 30));
+        assert(row.sum == 0 && row.counter == 0);
+    }
+
+    // A warm gap across millis() wrap expires a regular window but keeps rain.
+    SensorData rows[SENSOR_NUMBER]{};
+    for (auto mode : {ReadingMode::Replace, ReadingMode::Accumulate})
+    {
+        auto &row = rows[0];
+        row = {};
+        applyReading(row, 1, 60, identity, mode, 10, UINT32_MAX - 11000);
+        applyReading(row, 1, 60, identity, mode, 40, UINT32_MAX - 1000);
+        invalidateRows(rows);
+        applyReading(row, 1, 60, identity, mode, 20, 59000);
+        assert(row.average == (mode == ReadingMode::Replace ? 20 : 40));
+        assert(row.sample == (mode == ReadingMode::Replace ? 20 : 70));
+    }
+}
+
 // Samples from before a gap that is longer than the window are not in the average.
 static void checkGap()
 {
@@ -114,17 +146,23 @@ static void checkGap()
     assert(rain.sample == 9 && rain.average == 5 && rain.sum == 0);
 }
 
-static void checkCounterWrap()
+static void checkLongWindow()
 {
+    // A zero sample period can give a reading on every 100 ms worker scan.
     for (auto mode : {ReadingMode::Replace, ReadingMode::Accumulate})
     {
-        SensorData row{true, 2, 3, 10, UINT16_MAX, 1, 0, 0};
-        applyReading(row, 1, 1, identity, mode, 4, 1001);
+        SensorData row{};
+        for (uint32_t i = 1; i <= 72000; ++i)
+        {
+            const uint32_t now = i * 100;
+            assert(isDue(row, now));
+            applyReading(row, 0, 7200, identity, mode, 20, now);
+            assert(row.counter == i && row.sum == i * 20);
+        }
+        applyReading(row, 0, 7200, identity, mode, 20, 7200100);
+        assert(row.average == 20 && row.timeAvg == 7200100);
+        assert(row.sample == (mode == ReadingMode::Replace ? 20 : 72001 * 20));
         assert(row.counter == 0 && row.sum == 0);
-        if (mode == ReadingMode::Replace)
-            assert(row.sample == 4 && row.average == 14);
-        else
-            assert(row.sample == 6 && row.average == 17);
     }
 }
 
@@ -167,7 +205,7 @@ static void checkReset()
     invalidateRows(rows);
     for (const auto &row : rows)
     {
-        assert(!row.visable && row.timeSample == 0);
+        assert(!row.visable && row.timeSample == 55);
         assert(row.sample == 11 && row.average == 22 && row.sum == 33 && row.counter == 44);
         assert(row.timeAvg == 66 && row.timeTick == 77);
     }
@@ -204,16 +242,17 @@ static void checkReset()
 int main()
 {
     static_assert(SENSOR_NUMBER == 10);
-    static_assert(std::is_same_v<decltype(SensorData::counter), uint16_t>);
+    static_assert(std::is_same_v<decltype(SensorData::counter), uint32_t>);
     static_assert(std::is_same_v<decltype(SensorData::timeSample), unsigned long>);
     static_assert(std::is_same_v<decltype(SensorData::timeAvg), unsigned long>);
     static_assert(std::is_same_v<decltype(SensorData::timeTick), unsigned long>);
     static_assert(std::is_same_v<decltype(SensorData::sample), double>);
     checkEquation();
+    checkWarmGap();
     checkWindows();
     checkRain();
     checkGap();
-    checkCounterWrap();
+    checkLongWindow();
     checkTimeWrap();
     checkReset();
     puts("Sensor row equations, windows, counters, clocks and resets passed");

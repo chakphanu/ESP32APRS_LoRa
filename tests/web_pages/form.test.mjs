@@ -4,12 +4,13 @@ import { document, byId, button, type, commit, leave, pick, submit, settle } fro
 const { settingsForm } = await import(process.env.WEB + "/form.js");
 
 // A device with one group. The limits of freq follow the offset, those of sf the mode.
-let stored, version, sent, hold;
+let stored, version, sent, hold, saved;
 const device = () => {
   stored = { mode: 1, chip: 4, freq: 433.775, freq_offset: 0, preamble: 8, sync: 18, sf: 12, power: 10 };
   version = 1;
   sent = [];
   hold = null;
+  saved = true;
 };
 function describe(values) {
   const range = (key, min, max, more) => ({
@@ -38,7 +39,7 @@ globalThis.fetch = async (url, { method, headers, body }) => {
   else {
     stored = now;
     version++;
-    answer = { tag: tag(), saved: true, fields: describe(now) };
+    answer = { tag: tag(), saved, fields: describe(now) };
   }
   const words = JSON.stringify(answer);
   if (hold) await hold;
@@ -167,6 +168,26 @@ async function save(node) { submit(node); await settle(); }
   await answer();
   assert.ok(!row("power").classList.contains("refused"));
 }
+// Checking limits must not acknowledge a concurrent edit to the same field.
+{
+  await open();
+  type(at("freq"), "434.5");
+  leave(at("freq"));
+  stored.freq = 435.5;
+  version++;
+  type(at("freq_offset"), "500");
+  leave(at("freq_offset"));
+  await settle();
+  assert.equal(sent.at(-1)[1], "radio/check");
+  await save(at("freq"));
+  assert.deepEqual(sent.at(-1), ["PATCH", "radio", { freq: 434.5, freq_offset: 500 }, '"1"']);
+  assert.equal(status(), "changed elsewhere");
+  assert.equal(stored.freq, 435.5);
+  assert.equal(at("freq").value, "434.5");
+  await save(at("freq"));
+  assert.equal(sent.at(-1)[3], '"2"');
+  assert.equal(stored.freq, 434.5);
+}
 // Somebody else saved first: nothing is lost on either side.
 {
   await open();
@@ -222,6 +243,23 @@ async function save(node) { submit(node); await settle(); }
   assert.equal(at("preamble").value, "10");
   await save(at("preamble"));
   assert.equal(stored.preamble, 10);
+}
+// An update that reached RAM only can be retried with the new device tag.
+{
+  const { hasChanges } = await import(process.env.WEB + "/core.js");
+  await open();
+  type(at("freq"), "434.5");
+  leave(at("freq"));
+  saved = false;
+  await save(at("freq"));
+  assert.equal(stored.freq, 434.5);
+  assert.match(status(), /Save again/);
+  assert.ok(hasChanges() && !button("Apply Change").disabled);
+  saved = true;
+  await save(at("freq"));
+  assert.deepEqual(sent.at(-1), ["PATCH", "radio", { freq: 434.5 }, '"2"']);
+  assert.equal(status(), "Saved");
+  assert.ok(!hasChanges() && button("Apply Change").disabled);
 }
 // A device that does not answer keeps the edits.
 {

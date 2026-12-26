@@ -39,14 +39,14 @@
 
 using fw::network::aprsClient;
 
-uint8_t Sleep_Activate = 0;
+std::atomic<uint8_t> Sleep_Activate = 0;
 std::atomic<uint32_t> timeSleep{0};
 
 void updatePowerActivity()
 {
     if (!((WiFi.isConnected() == true) || (WiFi.softAPgetStationNum() > 0)))
     {
-        Sleep_Activate &= ~ACTIVATE_WIFI;
+        Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_WIFI), std::memory_order_relaxed);
     }
 
     if ((config.pwr_mode == MODE_B) && config.gnss_enable) // expand sleep delay from GPS moving
@@ -172,9 +172,14 @@ bool controlChanged(const PowerControl &a, const PowerControl &b)
     return a.gpio != b.gpio || a.active != b.active;
 }
 
+bool radioTasksMissing()
+{
+    return !taskAPRSHandle || !taskAPRSPollHandle;
+}
+
 bool tasksMissing()
 {
-    return !taskNetworkHandle || !taskSensorHandle;
+    return radioTasksMissing() || !taskNetworkHandle || !taskSensorHandle;
 }
 
 bool lowBatteryCut()
@@ -185,10 +190,15 @@ bool lowBatteryCut()
 
 void startMissingTasks()
 {
-    if (!taskNetworkHandle)
-        startNetworkTask();
-    if (!taskSensorHandle)
-        startSensorTask();
+    if (radioTasksMissing())
+        startBootTasks();
+    else
+    {
+        if (!taskNetworkHandle)
+            startNetworkTask();
+        if (!taskSensorHandle)
+            startSensorTask();
+    }
     lastRetryAttempt = millis();
     dispatchAt(Event::WorkerStartResult, lastRetryAttempt,
                tasksMissing() ? Reason::CreateFailed : Reason::None);
@@ -562,7 +572,7 @@ Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
     if (current != Reason::None)
         return current;
     const auto putOff = [&] {
-        return Sleep_Activate != ACTIVATE_OFF || timeSleep.load() != nextCheck ||
+        return Sleep_Activate.load() != ACTIVATE_OFF || timeSleep.load() != nextCheck ||
                !fw::power::standbyDue();
     };
     // Before the rest, which may cost a failed radio its frame, and once more after it.
@@ -845,7 +855,7 @@ void servicePowerLifecycle()
     }
     else if (settings.mode == MODE_C)
     {
-        if ((Sleep_Activate == ACTIVATE_OFF) && fw::power::standbyDue())
+        if ((Sleep_Activate.load() == ACTIVATE_OFF) && fw::power::standbyDue())
         {
             if (txIdle())
             {

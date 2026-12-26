@@ -17,25 +17,29 @@ ModemEvent onPppEvent(arduino_event_id_t event, const arduino_event_info_t &info
         log_d("PPP Connected");
         return ModemEvent::Connected;
     case ARDUINO_EVENT_PPP_GOT_IP:
-        pppStatus.ip = info.got_ip.ip_info.ip.addr;
-        pppStatus.gateway = info.got_ip.ip_info.gw.addr;
-        pppStatus.netmask = info.got_ip.ip_info.netmask.addr;
+    {
+        const auto &address = info.got_ip.ip_info;
+        publishPppAddress(address.ip.addr, address.gw.addr, address.netmask.addr);
         log_d("PPP Got IP");
-        log_d("PPP IP: %s", IPAddress(pppStatus.ip).toString().c_str());
-        log_d("PPP Gateway: %s", IPAddress(pppStatus.gateway).toString().c_str());
-        log_d("PPP Subnet: %s", IPAddress(pppStatus.netmask).toString().c_str());
+        log_d("PPP IP: %s", IPAddress(address.ip.addr).toString().c_str());
+        log_d("PPP Gateway: %s", IPAddress(address.gw.addr).toString().c_str());
+        log_d("PPP Subnet: %s", IPAddress(address.netmask.addr).toString().c_str());
         return ModemEvent::ShareStart;
+    }
     case ARDUINO_EVENT_PPP_LOST_IP:
         log_d("PPP Lost IP");
+        publishPppAddress(0, 0, 0);
         deferPppRestart(60 * 1000);
         return ModemEvent::ShareStop;
     case ARDUINO_EVENT_PPP_DISCONNECTED:
         log_d("PPP Disconnected");
+        publishPppAddress(0, 0, 0);
         deferPppRestart(60 * 1000);
         return ModemEvent::ShareStop;
     case ARDUINO_EVENT_PPP_STOP:
         log_d("PPP Stopped");
-        break;
+        publishPppAddress(0, 0, 0);
+        return ModemEvent::ShareStop;
     default:
         break;
     }

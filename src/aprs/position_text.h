@@ -3,6 +3,7 @@
 #include "aprs/line.h"
 #include <cstdint>
 #include <ctime>
+#include <optional>
 
 // Parts of a position report. Every input is an argument: no settings, clock
 // or state of the station.
@@ -56,7 +57,7 @@ struct MicePosition
     float longitude;
     unsigned knots;
     unsigned course;
-    int altitudeM;
+    std::optional<int> altitudeM; // Zero meters is distinct from no reading.
     uint8_t message; // Bits A, B and C, 7 is off duty.
     Symbol symbol;
 };

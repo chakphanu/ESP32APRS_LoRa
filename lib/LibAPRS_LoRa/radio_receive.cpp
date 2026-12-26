@@ -284,5 +284,5 @@ rfRxInfoType readSignal(IRadioHal *hal, uint8_t channel, uint8_t type,
     }
     level -= gainDb;
     log_d("[LoRa RF%u] RSSI:%.1f dBm SNR:%.1f dB FreqErr:%.1f Hz", channel, level, quality, error);
-    return {channel, level, quality, error};
+    return {channel, level, quality, error, 0, 0, true};
 }

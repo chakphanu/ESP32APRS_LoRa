@@ -1,6 +1,7 @@
 // One report per special case of a setting or reading, as it goes on the air.
 #include "main.h"
 #include "adapter.h"
+#include "aprs/beacon.h"
 #include <parse_aprs.h>
 #include <cassert>
 #include <string>
@@ -8,7 +9,7 @@
 Configuration config;
 double LastLat, LastLng;
 time_t lastTimeStamp;
-unsigned char SB_SPEED;
+std::atomic<uint16_t> SB_SPEED{0};
 
 extern "C" {
 time_t __wrap_time(time_t *) { return 1766400000; }
@@ -33,6 +34,7 @@ static void setup(bool compress = false, uint8_t mice = 8)
     config.trk_ssid = 9;
     config.trk_compress = compress;
     config.trk_mice_type = mice;
+    config.trk_altitude = mice < 8;
     strcpy(config.trk_symbol, "/>");
     strcpy(config.trk_comment, "Test");
     LastLat = LastLng = 0; // The first report after start.
@@ -45,7 +47,7 @@ static std::string report(double knots)
 {
     fw::position::PositionData fix{};
     fix.source = fw::position::Source::Gnss;
-    fix.valid = fix.qualityValid = true;
+    fix.valid = fix.qualityValid = fix.altitudeValid = true; // Sea level.
     fix.motionValid = knots != noReading;
     fix.latitude = 13.75;
     fix.longitude = 100.5;

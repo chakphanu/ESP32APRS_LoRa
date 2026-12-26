@@ -27,7 +27,7 @@ for version in old new; do
     for cdc in 0 1; do
         "${CXX:-c++}" -std=gnu++17 -Os -funsigned-char -DPPPOS -DSOC_UART_NUM=3 \
             -DARDUINO_USB_CDC_ON_BOOT="$cdc" $flags \
-            -Imock -I"$tmp" -I"$ppp" -I../../include \
+            -Imock -I"$tmp" -I"$ppp" -I../../include -idirafter ../network_events/mock \
             test.cpp "$source" ../../src/network/ppp_link.cpp "$tmp/WString.cpp" "$tmp/Stream.cpp" \
             "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
         for test in busy disabled invalid apn_terminator pin_terminator invalid_pin bad_profile pre_end post_end \

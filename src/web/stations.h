@@ -6,12 +6,11 @@
 
 namespace fw::web {
 
-// What the distances and the radio values of the rows refer to.
+// Reference position for distances and bearings.
 struct StationView
 {
     bool based = false; // the position of this device is known
     double latitude = 0, longitude = 0;
-    bool lora[2] = {}; // only LoRa measures the SNR and the frequency error
 };
 
 // Scratch for one row of the heard stations. The parser changes frame.data, so raw

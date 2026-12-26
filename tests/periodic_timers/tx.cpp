@@ -23,6 +23,7 @@ fw::radio::SameSettings::SameSettings(uint8_t) : same_(true) {}
 static uint32_t tick;
 uint32_t millis() { return tick; }
 std::atomic<uint32_t> timeSleep{0};
+std::atomic<bool> radioPollStarted{true};
 std::atomic<bool> ax25_stateTx{false};
 volatile bool systemRebootPending = false;
 std::atomic<bool> radiosHeld{false};

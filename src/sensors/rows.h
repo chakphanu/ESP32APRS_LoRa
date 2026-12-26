@@ -19,7 +19,7 @@ bool isDue(const SensorData &row, uint32_t scanMs);
 // Only the row that triggered the transaction receives the completion deadline.
 void finishRead(SensorData &row, uint16_t sampleSeconds, bool success, uint32_t nowMs);
 
-// Warm initialization invalidates visibility while retaining the current window.
+// Hide the rows on warm wake. Keep the last sample time to age the pending sum.
 void invalidateRows(SensorData (&rows)[SENSOR_NUMBER]);
 
 // Full initialization preserves measurements. An identity change clears them

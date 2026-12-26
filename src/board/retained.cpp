@@ -36,4 +36,4 @@ RTC_NOINIT_ATTR RestartNote restartNote;
 
 RTC_DATA_ATTR uint8_t curTab;
 
-RTC_DATA_ATTR statusType statOld;
+RTC_DATA_ATTR RetainedCounts statOld;

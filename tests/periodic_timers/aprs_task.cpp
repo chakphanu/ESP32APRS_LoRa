@@ -98,9 +98,10 @@ static struct
 {
     unsigned dropCount, digiCount;
 } status;
-static uint8_t Sleep_Activate;
+static std::atomic<uint8_t> Sleep_Activate;
 static char EVENT_TX_POSITION;
-static unsigned char SB_SPEED, SB_SPEED_OLD;
+static std::atomic<uint16_t> SB_SPEED{0};
+static uint16_t SB_SPEED_OLD;
 static int16_t SB_HEADING, last_heading;
 static uint16_t tx_interval, TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
 static unsigned int tx_counter;

@@ -13,7 +13,7 @@
 
 unsigned masked;
 static AX25Ctx AX25;
-static rfRxInfoType pollRx{1, -85.5f, 5.5f, -120, 3809, 8};
+static rfRxInfoType pollRx{1, -85.5f, 5.5f, -120, 3809, 8, true};
 const rfRxInfoType &APRS_frameRxInfo() { return pollRx; }
 statusType status;
 static std::deque<rxPkgType> records;
@@ -119,7 +119,7 @@ static void check(const std::string &original, const std::string &expected,
     assert(!records.empty());
     rxPkgType entry;
     assert(receiveRxPacket(entry));
-    assert(entry.rf.rfch == channel);
+    assert(entry.rf.rfch == channel && entry.rf.lora == (channel != 0));
     if (!channel)
         assert(!entry.rf.rssi && !entry.rf.snr && !entry.rf.freqErr && !entry.rf.airtimeMs && !entry.rf.codingRate);
     else

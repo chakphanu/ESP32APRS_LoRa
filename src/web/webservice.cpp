@@ -32,7 +32,6 @@
 #include "request_guard.h"
 #include <LibAPRSesp.h>
 #include "core/features.h"
-#include "config/second_radio.h"
 
 // Send an HTML page that was built in a heap buffer without asking
 // AsyncWebServer to make yet another copy of it. AsyncWebServerResponse keeps
@@ -69,14 +68,6 @@ void notFound(AsyncWebServerRequest *request)
 
 static fw::web::RealtimeMailbox realtimeInbox;
 
-// The modem of the radio that has received the packet.
-static bool isLora(const rfRxInfoType &rf)
-{
-	if (const auto *const second = secondRadio(config); second && rf.rfch == 2)
-		return second->mode == RF_MODE_LoRa;
-	return config.rf.mode == RF_MODE_LoRa;
-}
-
 void handle_realtime(AsyncWebServerRequest *request)
 {
 	fw::web::RealtimeFrame frame;
@@ -89,7 +80,7 @@ void handle_realtime(AsyncWebServerRequest *request)
 		return;
 	}
 	const size_t length = fw::web::formatRealtime(json.get(), capacity, frame.raw, frame.length,
-	                                             frame.rf, isLora(frame.rf), active, time(nullptr));
+	                                             frame.rf, active, time(nullptr));
 	if (!length)
 	{
 		request->send(500, "text/plain", "Unable to format packet");
@@ -127,7 +118,7 @@ void handle_ws(const String &tnc2, const rfRxInfoType &rf, bool active)
 		return;
 
 	const size_t length = fw::web::formatRealtime(json.get(), capacity, tnc2.c_str(), tnc2.length(),
-	                                             rf, isLora(rf), active, time(nullptr));
+	                                             rf, active, time(nullptr));
 	if (length)
 		fw::web::showLive(fw::web::Live::Packet, json.get(), length);
 }

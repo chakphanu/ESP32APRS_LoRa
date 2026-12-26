@@ -129,7 +129,7 @@ void weatherCycle(char *sts)
     if (attempt.length)
     {
         weatherTimer.restart(millis(), plan.interval * 1000);
-        Sleep_Activate &= ~ACTIVATE_WX;
+        Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_WX), std::memory_order_relaxed);
         fw::power::noteStandbyActivity(5000);
         log_d("WX_REPORT: %s", frame->text);
         pkgTxPush(frame->text, attempt.length, 0, plan.channels);
@@ -169,7 +169,7 @@ __attribute__((noinline)) void queueStationReport(size_t (*format)(const Station
 [[maybe_unused]] void showTrackerReport(bool gps, char *sts)
 {
     if (gps)
-        sprintf(sts, "POSITION GPS\nSPD %dkPh/%d\nINTERVAL %ds", SB_SPEED, SB_HEADING, tx_interval);
+        sprintf(sts, "POSITION GPS\nSPD %dkPh/%d\nINTERVAL %ds", SB_SPEED.load(), SB_HEADING, tx_interval);
     else
         sprintf(sts, "POSITION FIX\nINTERVAL %ds", tx_interval);
     char name[sizeof(txDisp::name)];
@@ -340,7 +340,7 @@ void taskAPRS(void *pvParameters)
                 if (trackerGps)
                 {
                     const auto &fix = *position.get();
-                    SB_SPEED_OLD = SB_SPEED;
+                    SB_SPEED_OLD = SB_SPEED.load();
                     if (!fix.motionValid)
                     {
                         // No current speed/course reading (no RMC with a fix,
@@ -350,14 +350,19 @@ void taskAPRS(void *pvParameters)
                     }
                     else if (fix.qualityValid && fix.quality.satellites > 3 && fix.quality.hdop() < 10)
                     {
-                        SB_SPEED = (unsigned char)fix.speedKmh();
-                        if (fix.speedKmh() > config.trk_lspeed)
+                        // High Speed can be 1000 km/h. Bound the receiver value before conversion.
+                        const double speed = fix.speedKmh();
+                        if (!(speed > 0))
+                            SB_SPEED = 0;
+                        else
+                            SB_SPEED = speed >= UINT16_MAX ? UINT16_MAX : static_cast<uint16_t>(speed);
+                        if (speed > config.trk_lspeed)
                             SB_HEADING = (int16_t)fix.courseDeg;
                     }
                     else
                     {
-                        if (SB_SPEED > 0)
-                            SB_SPEED--;
+                        if (SB_SPEED_OLD > 0)
+                            SB_SPEED = SB_SPEED_OLD - 1;
                     }
                     if (config.trk_smartbeacon && !fix.motionValid)
                     {
@@ -401,7 +406,7 @@ void taskAPRS(void *pvParameters)
                 const auto &fix = *position.get();
                 char extraText[fw::aprs::telemetryBase91Capacity + sizeof(" ?RSSI ?SNR ?FREQ")];
                 fw::aprs::LineWriter extra(extraText, sizeof(extraText));
-                Sleep_Activate &= ~ACTIVATE_TRACKER;
+                Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_TRACKER), std::memory_order_relaxed);
                 fw::power::noteStandbyActivity(5000);
                 if (config.trk_tlm_interval > 0)
                 {
@@ -562,7 +567,7 @@ void taskAPRS(void *pvParameters)
                         char telemetryText[fw::aprs::telemetryBase91Capacity];
                         fw::aprs::LineWriter telemetry(telemetryText, sizeof(telemetryText));
                         igateTimer.restart(millis(), fw::aprs::igateInterval() * 1000);
-                        Sleep_Activate &= ~ACTIVATE_IGATE;
+                        Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_IGATE), std::memory_order_relaxed);
                         fw::power::noteStandbyActivity(5000);
                         if (config.igate_tlm_interval > 0)
                         {
@@ -659,7 +664,7 @@ void taskAPRS(void *pvParameters)
                     {
                         char telemetryText[fw::aprs::telemetryBase91Capacity];
                         fw::aprs::LineWriter telemetry(telemetryText, sizeof(telemetryText));
-                        Sleep_Activate &= ~ACTIVATE_DIGI;
+                        Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_DIGI), std::memory_order_relaxed);
                         fw::power::noteStandbyActivity(5000);
                         if (config.digi_tlm_interval > 0)
                         {
@@ -700,7 +705,7 @@ void taskAPRS(void *pvParameters)
             if (newDigiPkg)
             {
                 newDigiPkg = false;
-                Sleep_Activate &= ~ACTIVATE_DIGI;
+                Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_DIGI), std::memory_order_relaxed);
                 fw::power::noteStandbyActivity();
                 // Digi repeater filter
                 if ((rxType & config.digiFilter))
@@ -782,7 +787,7 @@ void taskAPRS(void *pvParameters)
             if (telemetryTimer.due(millis()))
             {
                 telemetryTimer.restart(millis(), fw::aprs::telemetryInterval() * 1000);
-                Sleep_Activate &= ~ACTIVATE_TELEMETRY;
+                Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_TELEMETRY), std::memory_order_relaxed);
                 fw::power::noteStandbyActivity(5000);
                 if (systemTLM.Sequence >= 999)
                     systemTLM.Sequence = 0;

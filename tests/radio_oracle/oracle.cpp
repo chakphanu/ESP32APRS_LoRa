@@ -192,7 +192,7 @@ static void poll(const char *label){
     printf("POLL %s at %u\n",label,clockMs);
     bool value=APRS_poll();
     checkLinks();
-    printf("POLL result %d txState %d rxCb %d txCb %d counts %u %u",value,ax25_stateTx.load(),rxCallbacks,txCallbacks,status.txCount,status.dropCount);
+    printf("POLL result %d txState %d rxCb %d txCb %d counts %u %u",value,ax25_stateTx.load(),rxCallbacks,txCallbacks,status.txCount.load(),status.dropCount.load());
 #ifdef RF2
     printf(" rf2Busy %d",APRS_rf2TxBusy());
 #endif
@@ -461,7 +461,7 @@ static void modeCase(const std::string &mode){
     // Oversize AX.25 or LoRa-text enqueue has a bounded capacity.
     if(ax25||rfmode==RF_MODE_LoRa){
         std::string tooLong=shortPacket+std::string(290,'Q');
-        auto dropped=status.dropCount;
+        auto dropped=status.dropCount.load();
         send(1,tooLong);
 #ifdef RF2
         send(2,tooLong);assert(status.dropCount==dropped+2 && !APRS_rf2TxBusy());
