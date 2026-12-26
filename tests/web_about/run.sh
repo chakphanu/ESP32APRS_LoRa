@@ -15,6 +15,7 @@ for source in WebServer WebRequest WebResponses WebHandlers; do
     "${CXX:-c++}" $flags -w -c "$library/$source.cpp" -o "$tmp/$source.o" &
 done
 wait
+"${CXX:-c++}" $flags -DCONFIG_IDF_TARGET_ESP32S3 -Wall -Wextra -Werror -c ../../src/board/chip_psram.cpp -o "$tmp/chip_psram.o"
 "${CXX:-c++}" $flags -Wall -Wextra -Werror -Wno-overloaded-virtual -Wno-unused-parameter -Wno-maybe-uninitialized \
     test.cpp ../../src/web/api_about.cpp ../../src/web/firmware_online.cpp ../../src/web/http_get.cpp ../../src/web/job.cpp ../../src/web/json_body.cpp ../../src/web/request_guard.cpp ../../src/web/login.cpp \
     ../../src/app/firmware_update.cpp ../memory_ledger/stub.cpp "$tmp"/*.o -o "$tmp/test"

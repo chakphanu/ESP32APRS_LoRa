@@ -947,6 +947,7 @@ label กับ `web/text.js`
 | Revision |  | - |
 | Chip ID |  | - |
 | Flash |  | - |
+| - | PSRAM in Chip (eFuse). PSRAM ที่อยู่ใน package ของชิป แม้ firmware ไม่ได้ใช้ | - |
 | PSRAM | ใช้ไป ว่าง และทั้งหมด เดิม: ว่างกับทั้งหมด | - |
 | FILE SYSTEM | ใช้ไป ว่าง และทั้งหมด เดิม: ใช้ไปกับทั้งหมด | - |
 | - | Last Restart. สาเหตุที่เครื่องเริ่มทำงาน | - |

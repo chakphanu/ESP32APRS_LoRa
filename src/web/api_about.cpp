@@ -6,6 +6,7 @@
 #include "storage_room.h"
 #include "app/power_activity.h"
 #include "app/restart.h"
+#include "board/chip_psram.h"
 #include "board/profile.h"
 #include "main.h"
 #include "network/modem.h"
@@ -35,6 +36,8 @@ void describeChip(JsonObject &json)
     json.number("flash", ESP.getFlashChipSize());
     json.number("psram_free", ESP.getFreePsram());
     json.number("psram", ESP.getPsramSize());
+    const int32_t inChip = board::chipPsramBytes();
+    json.real("psram_chip", inChip >= 0, inChip, 0);
     describeStorage(json, "files_used", "files");
 }
 

@@ -12,6 +12,7 @@
 #include "network/modem.h"
 #include "request_guard.h"
 #include <ESPAsyncWebServer.h>
+#include <esp_efuse.h>
 #include <LITTLEFS.h>
 #include <Update.h>
 #include <WiFi.h>
@@ -132,6 +133,24 @@ static void testAbout()
     for (int i = 0; i < 20; ++i)
         longest += "\\u0001";
     assert(all.substr(0, 3) == "200" && has(all, "\"operator\":\"" + longest + "\"") && has(all, "\"rf\":\"NONE\""));
+}
+
+// The bits of the capacity are in two places of block 1, as esptool reads them.
+static void testChipPsram()
+{
+    const auto about = [](unsigned code) {
+        efuseBlock1[4] = (code & 3) << 3;
+        efuseBlock1[5] = (code >> 2) << 19;
+        return talk("GET /api/v1/device/about");
+    };
+    const long megabytes[] = {0, 8, 2, 16, 4};
+    for (unsigned code = 0; code < 5; ++code)
+        assert(has(about(code), "\"psram_chip\":" + std::to_string(megabytes[code] * 1048576) + ","));
+    // A code that no chip has today, and eFuses that do not read: not known, never none.
+    assert(has(about(5), "\"psram_chip\":null,"));
+    efuseResult = -1;
+    assert(has(about(1), "\"psram_chip\":null,"));
+    efuseResult = ESP_OK;
 }
 
 static void testRelease()
@@ -292,6 +311,7 @@ int main()
     server.begin();
     testLogin();
     testAbout();
+    testChipPsram();
     testRelease();
     testContent();
     testUpdate();

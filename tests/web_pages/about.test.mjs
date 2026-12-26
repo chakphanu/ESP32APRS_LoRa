@@ -8,7 +8,7 @@ const waits = [], realTimeout = globalThis.setTimeout;
 globalThis.setTimeout = (run, ms, ...rest) => (ms === 3000 || ms === 2000 ? (waits.push(run), 0) : realTimeout(run, ms, ...rest));
 const pass = async () => { waits.shift()(); await settle(); };
 const about = { board: "LilyGo T-Beam-1W", file: "TBEAM_S3_1W", version: "0.9", build: "e", rf: "SX1262", chip: "ESP32-S3", revision: 0, chip_id: "ABCD", flash: 16777216,
-  psram_free: 8000000, psram: 8388608, files_used: 1024, files: 2048, start_cause: "user request (web)", wifi: 3, standard: "bgn", mac: "00:00:5E:00:53:01", channel: 6, tx_power: 19.5, ssid: "<b>net", ip: "192.0.2.7", gateway: "192.0.2.1", dns: "192.0.2.1" };
+  psram_free: 8000000, psram: 8388608, psram_chip: 8388608, files_used: 1024, files: 2048, start_cause: "user request (web)", wifi: 3, standard: "bgn", mac: "00:00:5E:00:53:01", channel: 6, tx_power: 19.5, ssid: "<b>net", ip: "192.0.2.7", gateway: "192.0.2.1", dns: "192.0.2.1" };
 globalThis.fetch = async (url, { method, body }) => {
   const path = url.replace("/api/v1/", "");
   asked.push([method, path, body && JSON.parse(body)]);
@@ -43,8 +43,18 @@ shown(/Hardware Version:LilyGo T-Beam-1WFirmware Version:V0.9eRF Module:SX1262/)
 shown(/AP\+STA \(802.11bgn\).*19.5 dBmSSID:<b>net/);
 shown(/1.0\/1.0\/2.0 KByteLast Restart:user request \(web\)/);
 shown(/379.5\/7812.5\/8192.0 KByte/); // The device gives the free PSRAM.
+shown(/PSRAM in Chip \(eFuse\):8 MBytePSRAM used/);
 assert.doesNotMatch(page.textContent, /PPPoS/);
 assert.ok(links().includes("http://fw.nakhonthai.net/LoRa/TBEAM_S3_1W_V09e.bin"));
+
+// A chip that has PSRAM which the firmware does not use, one without, and one that cannot tell.
+await open({ psram: 0, psram_free: 0, psram_chip: 2097152 });
+shown(/PSRAM in Chip \(eFuse\):2 MByte/);
+await open({ psram_chip: 0 });
+shown(/PSRAM in Chip \(eFuse\):none/);
+await open({ psram_chip: null });
+shown(/PSRAM in Chip \(eFuse\):--PSRAM used/);
+await open();
 
 // Another version changes the file that the button installs.
 let number = 0;

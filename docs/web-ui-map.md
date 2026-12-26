@@ -948,6 +948,7 @@ The space is above the list of the files.
 | Revision |  | - |
 | Chip ID |  | - |
 | Flash |  | - |
+| - | PSRAM in Chip (eFuse). The PSRAM in the package of the chip, also when the firmware does not use it | - |
 | PSRAM | Used, free and total. Before: free and total | - |
 | FILE SYSTEM | Used, free and total. Before: used and total | - |
 | - | Last Restart. Why the device started | - |

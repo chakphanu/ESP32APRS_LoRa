@@ -86,6 +86,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 ### Added
 
+- About shows "PSRAM in Chip (eFuse)": what the ESP32-S3 has in its package, also when the firmware is built without
+  PSRAM. Other chips show `--`.
 - NAWS4 can send its log to a syslog server by UDP, set on the page System; off by default. The log also tells whether
   the VPN server answers.
 - The lights of the dashboard open a card with details, by mouse, tap or keyboard. PPPoS shows what the page About does.
