@@ -99,7 +99,7 @@ function heardTable(page) {
       cell("time", shortTime(s.time, zone)), cell("icon", symbolIcon(s.symbol)),
       cell("station", h("button", { type: "button", className: s.killed ? "link killed" : "link", title: s.killed ? text.killed : text.details, onclick: () => showStation(page, s, whole) }, name(s))),
       cell("path", breakable(way(s))), cell("dx", breakable(distance(s))), cell("packet", s.count),
-      cell("rssi", s.rssi ?? "-"), cell("snr", measured(s, s.snr)), cell("freqErr", s.freq_error || "-"), cell("airtime", measured(s, s.airtime == null ? null : (s.airtime / 1000).toFixed(2))))));
+      cell("rssi", s.rssi ?? "-"), cell("snr", measured(s, s.snr)), cell("freqErr", s.freq_error ?? "-"), cell("airtime", measured(s, s.airtime == null ? null : (s.airtime / 1000).toFixed(2))))));
     none.hidden = list.length > 0;
   }
   const node = card([text.lastHeard + " ", h("a", { href: "#/packets" }, "[RAW]")], h("table", null, h("thead", null, h("tr", null, heads)), body), none);

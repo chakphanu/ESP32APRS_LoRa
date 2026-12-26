@@ -4,6 +4,7 @@ import { document, byId, button, submit, settle } from "./dom.mjs";
 
 const asked = [];
 let encrypted = false, factory = false, version = 1, refuse = "", sent = null;
+let saveResult = { saved: true };
 const at = Math.floor(Date.now() / 1000);
 const chat = [
   { time: at - 90000, call: "N0CALL-1", text: "<b>one</b>", state: "sent", number: 7 }, { time: at, call: "N0CALL-1", text: "two", state: "failed", number: 8 },
@@ -12,8 +13,14 @@ const chat = [
 globalThis.fetch = async (path, { method, body }) => {
   asked.push(method + " " + path.slice(8));
   const answer = (value, status = 200) => new Response(JSON.stringify(value), { status });
-  if (path.includes("/settings/")) return answer({ tag: "1", fields: [{ key: "enable", value: true }, { key: "message_call", value: "N0CALL", max: 9 }, { key: "encrypt", value: encrypted, drives: true },
-    { key: "aes_key", set: true, factory, max: 32 }, { key: "retries", value: 3, min: 0, max: 99, step: 1 }] });
+  if (path.includes("/settings/")) {
+    const shown = body ? JSON.parse(body).values.encrypt ?? encrypted : encrypted;
+    const result = method === "PATCH" ? saveResult : {};
+    if ("saved" in result) encrypted = shown;
+    return answer({ tag: "1", ...result, fields: [{ key: "enable", value: true }, { key: "message_call", value: "N0CALL", max: 9 },
+      { key: "encrypt", value: shown, drives: true }, { key: "aes_key", set: true, factory, max: 32 },
+      { key: "retries", value: 3, min: 0, max: 99, step: 1 }] }, result.error ? 422 : 200);
+  }
   if (method === "POST") {
     sent = JSON.parse(body);
     return refuse ? answer({ error: refuse }, 422) : answer({});
@@ -93,5 +100,25 @@ assert.ok(!warned());
 byId("message-encrypt").checked = true;
 byId("message-encrypt").dispatchEvent(new Event("change"));
 assert.ok(warned(), "before the save");
+// The length follows the active mode through a preview, a refusal and a save.
+type("chat-text", "x".repeat(48));
+await wait();
+assert.equal(note().textContent, "");
+saveResult = { error: "refused" };
+submit(byId("message-encrypt"));
+await wait();
+assert.equal(note().textContent, "");
+saveResult = { saved: true };
+submit(byId("message-encrypt"));
+await wait();
+assert.match(note().textContent, /88\/67/);
+byId("message-encrypt").checked = false;
+byId("message-encrypt").dispatchEvent(new Event("change"));
+await wait();
+assert.match(note().textContent, /88\/67/, "a draft does not change what the device sends");
+saveResult = { saved: false };
+submit(byId("message-encrypt"));
+await wait();
+assert.equal(note().textContent, "", "the new setting is already in use in RAM");
 console.log("Chat page passed");
 process.exit(0);

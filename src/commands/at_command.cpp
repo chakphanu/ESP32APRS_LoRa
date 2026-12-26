@@ -7,6 +7,7 @@
 #include <utility>
 #include "config.h"
 #include "config_persistence.h"
+#include "core/chip_id.h"
 #include "core/time_zone.h"
 #include "main.h"
 #include "messaging/owner_acts.h"
@@ -92,9 +93,8 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
 
     if(cmd == "AT+CHIPID?")
     {
-        uint64_t chipid = ESP.getEfuseMac();
-        String id = String((uint16_t)(chipid >> 32), HEX) + String((uint32_t)chipid, HEX);
-        id.toUpperCase();
+        char id[13];
+        fw::chip::formatId(ESP.getEfuseMac(), id);
         return id;
     }
 

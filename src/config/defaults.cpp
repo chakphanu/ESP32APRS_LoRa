@@ -1,4 +1,5 @@
 #include "core/chip.h"
+#include "core/chip_id.h"
 #include "main.h"
 #include "core/features.h"
 #include "display/present.h"
@@ -18,8 +19,7 @@ void setMqttDefaults(Configuration &config)
     {
         fw::settings::setText(config.mqtt_host, "mqtt.nakhonthai.net");
         char strCID[13];
-        uint64_t chipid = ESP.getEfuseMac();
-        sprintf(strCID, "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
+        fw::chip::formatId(ESP.getEfuseMac(), strCID);
         sprintf(config.mqtt_topic, "/%s/TX", strCID);
         sprintf(config.mqtt_subscribe, "/%s/RX", strCID);
         config.mqtt_port = 1883;

@@ -136,6 +136,7 @@ export function sheet(title, items) {
 }
 
 // onDraw(value) runs after each change; value(key) gives what the form shows.
+// onCurrent(value) receives the settings in use, including RAM-only updates.
 // onEdit(key, now) may give other values that fit to the one the user entered. They
 // do not replace what the user has entered too.
 // nameOf(option, key) gives the words for an option that has none in choices. Without a title there is no card.
@@ -145,7 +146,7 @@ export function sheet(title, items) {
 // note(key, words) replaces the words for a refused value that is stored.
 // nameOfRow is the label of the only setting of a group with rows.
 // bar and place come from a sheet, which shows every setting where the user looks for it.
-export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {}, nameOf = String, offers = () => true, mark = () => "", warn = () => "", nameOfRow, bar, place } = {}) {
+export function settingsForm(group, title, { onDraw = () => {}, onCurrent, onEdit = () => {}, nameOf = String, offers = () => true, mark = () => "", warn = () => "", nameOfRow, bar, place } = {}) {
   const path = "settings/" + group;
   const labelOf = (key) => nameOfRow || ownLabels[group.split("/")[0] + "." + key] || labels[key];
   const rows = new Map(), edits = new Map(), entered = new Set();
@@ -300,6 +301,9 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
     if (moved) await check();
   }
 
+  // The active settings come from a read, an applied change or a conflict.
+  const current = (answer) => onCurrent?.((key) => answer.fields.find((field) => field.key === key)?.value);
+
   // Stores the changes. The answer is what went wrong, or nothing.
   async function send() {
     const sent = new Map(edits);
@@ -311,6 +315,7 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
         edits.delete(key);
         entered.delete(key);
       }
+      if (!answer.error || answer.code === "changed_elsewhere") current(answer);
       draw(answer, sent);
       return words(answer) || (answer.saved ? "" : help.notSaved);
     } catch (e) {
@@ -321,7 +326,9 @@ export function settingsForm(group, title, { onDraw = () => {}, onEdit = () => {
   async function load() {
     bar.say("");
     try {
-      draw(await api("GET", path));
+      const answer = await api("GET", path);
+      current(answer);
+      draw(answer);
     } catch (e) {
       list.replaceChildren(h("p", { className: "error" }, e.message), h("button", { type: "button", onclick: load }, text.again));
       for (const row of rows.values()) row.line.hidden = true;

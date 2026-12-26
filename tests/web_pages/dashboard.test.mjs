@@ -48,7 +48,7 @@ assert.equal(all("TH")[0].textContent, "Time (-3.5)");
 assert.deepEqual(table(), [
   ["01d 21:30", "/>", "B", "INET:T2", "-", "1", "-", "-", "-", "-"],
   ["01d 21:30", "-", "<b>O(C)", "DIGI(RF1): X*,WIDE1", "~13km/90\u00b0", "1", "-90.5", "7.2", "-20", "--"],
-  ["01d 20:30", "/>", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5", "-4.5", "-", "1.81"]]);
+  ["01d 20:30", "/>", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5", "-4.5", "0", "1.81"]]);
 // The picture takes the place of its characters when it has arrived.
 const [first, second] = pictures;
 assert.equal(first.src, "http://aprs.nakhonthai.net/symbols/icons/62-1.png");

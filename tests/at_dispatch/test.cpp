@@ -309,6 +309,13 @@ static void testDispatch()
     expect("NOT AT", "");
     expect("AT+UNKNOWN?", "ERR");
     expect("AT+CHIPID?", "1234ABCDEF01");
+    ESP.mac = 0x12340ABCDEF0ULL;
+    expect("AT+CHIPID?", "12340ABCDEF0");
+    ESP.mac = 0x00AB00000001ULL;
+    expect("AT+CHIPID?", "00AB00000001");
+    ESP.mac = 0;
+    expect("AT+CHIPID?", "000000000000");
+    ESP = {};
     expect("AT+WIFI_STATUS?", "WiFi Status: Connected");
     expect("AT+WIFI_DISCONNECT", "WiFi Disconnected");
     expect("AT+WIFI_STATUS?", "WiFi Status: Disconnected");

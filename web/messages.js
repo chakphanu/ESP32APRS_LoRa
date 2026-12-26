@@ -19,12 +19,17 @@ export default function messages(page) {
   const factoryKey = h("p", { className: "warning", role: "alert", hidden: true }, help.factoryKey);
   const setup = sheet(text.messageTitle, [...own("message", "enable", "message_call"), txChannel("message"),
     ...own("message", "encrypt", "aes_key"), factoryKey, ...own("message", "retries", "ack_timeout", "path")]);
-  const settings = setup.add("message", { onDraw: (value) => {
-    encrypted = value("encrypt");
-    // Gone as soon as another key is typed in.
-    factoryKey.hidden = !encrypted || !settings.stored("aes_key")?.factory;
-    hint();
-  } });
+  const settings = setup.add("message", {
+    // The chat sends with the active setting, even while the form shows a draft.
+    onCurrent: (value) => {
+      encrypted = value("encrypt");
+      hint();
+    },
+    onDraw: (value) => {
+      // Gone as soon as another key is typed in.
+      factoryKey.hidden = !value("encrypt") || !settings.stored("aes_key")?.factory;
+    },
+  });
 
   const body = h("tbody"), head = h("th", null, chatColumns[0]);
   const table = h("table", { className: "chat" }, h("thead", null, h("tr", null, head, chatColumns.slice(1).map((name) => h("th", null, name)))), body);

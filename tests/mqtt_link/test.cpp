@@ -47,7 +47,7 @@ static Lines sent()
     return lines;
 }
 
-static const Lines greeting = {"connect 123456789ABC host 1883 :", "station/out Connected", "subscribe station/in"};
+static const Lines greeting = {"connect 00AB00000001 host 1883 :", "station/out Connected", "subscribe station/in"};
 
 static void setup()
 {
@@ -95,7 +95,7 @@ static void connecting()
     assert(mqttPublish("a", "old"));
     mqttReconnect();
     service();
-    assert(sent() == (Lines{"a old", "disconnect", "connect 123456789ABC other 1884 user:pass", greeting[1], greeting[2]}));
+    assert(sent() == (Lines{"a old", "disconnect", "connect 00AB00000001 other 1884 user:pass", greeting[1], greeting[2]}));
     service();
     assert(sent().empty() && mqttConnected());
 

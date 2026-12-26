@@ -3,6 +3,7 @@
 #include "main.h"
 #include "app/memory_ledger.h"
 #include "config_persistence.h"
+#include "core/chip_id.h"
 #include "at_command.h"
 #include <WiFiClient.h>
 #include <algorithm>
@@ -113,8 +114,7 @@ void MqttLink::connect()
         settings.port = config.mqtt_port;
     }
     char id[13];
-    const uint64_t chipid = ESP.getEfuseMac();
-    snprintf(id, sizeof(id), "%04X%08X", (uint16_t)(chipid >> 32), (uint32_t)chipid);
+    fw::chip::formatId(ESP.getEfuseMac(), id);
     log_d("Attempting MQTT connection...");
     client.setServer(settings.host, settings.port);
     client.setCallback(received);

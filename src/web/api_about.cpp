@@ -1,3 +1,4 @@
+#include "core/chip_id.h"
 #include "core/features.h"
 #include "api_about.h"
 #include "api_reply.h"
@@ -21,9 +22,8 @@ namespace {
 
 void describeChip(JsonObject &json)
 {
-    const uint64_t id = ESP.getEfuseMac();
-    char text[16];
-    snprintf(text, sizeof(text), "%04X%08X", unsigned(uint16_t(id >> 32)), unsigned(uint32_t(id)));
+    char text[13];
+    fw::chip::formatId(ESP.getEfuseMac(), text);
     json.text("board", board::profile.name);
     json.text("file", board::firmwareFile); // Empty: the author has no files for this device.
     json.text("version", VERSION);

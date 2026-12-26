@@ -16,7 +16,8 @@
 
 struct MockESP
 {
-    uint64_t getEfuseMac() const { return 0x1234ABCDEF01ULL; }
+    uint64_t mac = 0x1234ABCDEF01ULL;
+    uint64_t getEfuseMac() const { return mac; }
 };
 
 inline MockESP ESP;

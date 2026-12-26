@@ -28,7 +28,7 @@ __attribute__((format(printf, 1, 2))) inline void log_d(const char *format, ...)
 inline void log_w(const char *, ...) {}
 inline struct Chip
 {
-    uint64_t getEfuseMac() { return 0x123456789abc; }
+    uint64_t getEfuseMac() { return 0x00AB00000001ULL; }
 } ESP;
 uint32_t millis();
 

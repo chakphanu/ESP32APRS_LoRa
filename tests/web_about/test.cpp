@@ -119,7 +119,7 @@ static void testAbout()
     std::string all = talk("GET /api/v1/device/about");
     assert(has(all, "\"board\":\"LilyGo T-Beam-1W\",\"file\":\"TBEAM_S3_1W\",\"version\":\"0.9\",\"build\":\"e\",\"rf\":\"SX1262\""));
     assert(has(all, "\"start_cause\":\"user request (web)\""));
-    assert(has(all, "\"chip_id\":\"12345678ABCD\"") && has(all, "\"standard\":\"bgnlr\"") && has(all, "\"tx_power\":19.5,\"ssid\":\"\""));
+    assert(has(all, "\"chip_id\":\"00AB00000001\"") && has(all, "\"standard\":\"bgnlr\"") && has(all, "\"tx_power\":19.5,\"ssid\":\"\""));
     assert(has(all, "\"modem_rssi\":null") && has(all, "\"files_used\":4294967295,\"files\":4294967295"));
     formats = true;
     assert(has(talk("GET /api/v1/device/about"), "\"files_used\":null,\"files\":null"));

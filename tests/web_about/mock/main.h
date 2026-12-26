@@ -7,7 +7,7 @@ extern Configuration config;
 const char RF_TYPE[2][7] = {"NONE", "SX1262"};
 struct LongChip
 {
-    uint64_t getEfuseMac() { return 0x12345678ABCD; }
+    uint64_t getEfuseMac() { return 0x00AB00000001ULL; }
     const char *getChipModel() { return "ESP32-S3"; }
     int getChipRevision() { return 2; }
     unsigned getFlashChipSize() { return 4294967295U; }
