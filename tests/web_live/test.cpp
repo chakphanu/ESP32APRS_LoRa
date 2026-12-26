@@ -3,6 +3,7 @@
 // GNSS task and the network task do.
 #include "app/task_mutex.h"
 #include "live_clients.h"
+#include "live_queue.h"
 #include "web/live.h"
 #include <ESPAsyncWebServer.h>
 #include <atomic>
@@ -75,6 +76,46 @@ static void testStreams()
         client->poll();
         assert(output.empty());
         client->close();
+    }
+}
+
+static void testBroadcastLifetime()
+{
+    for (const Live kind : {Live::Packet, Live::Nmea})
+    {
+        auto *fast = open(kind), *slow = open(kind);
+        // The mock's disconnect owner is the live client. The socket outlives both clients.
+        auto &buffers = static_cast<AsyncWebSocketClient *>(fast->owner)->server()->_buffers;
+        assert(buffers.isEmpty());
+        show(kind, "shared");
+        fast->poll();
+        assert(buffers.length() == 1 && buffers.front()->count() == 2);
+        fast->acknowledge();
+        assert(buffers.length() == 1 && buffers.front()->count() == 1);
+        slow->acknowledge();
+        assert(buffers.isEmpty()); // No further traffic to trigger cleanup.
+
+        // Only the slow client retains the backlog. Both still need the last frame.
+        const std::string frame(kind == Live::Nmea ? fw::web::LiveQueue::nmeaRoom : 256, 'x');
+        for (unsigned i = 0; i < WS_MAX_QUEUED_MESSAGES; ++i)
+        {
+            show(kind, frame);
+            fast->poll();
+            if (i + 1 < WS_MAX_QUEUED_MESSAGES)
+                fast->acknowledge();
+        }
+        assert(buffers.length() == WS_MAX_QUEUED_MESSAGES);
+        slow->close();
+        assert(buffers.length() == 1 && buffers.front()->count() == 1);
+        assert(buffers.front()->length() == frame.size());
+        fast->acknowledge();
+        assert(buffers.isEmpty());
+
+        show(kind, frame);
+        fast->poll();
+        assert(buffers.length() == 1);
+        fast->close();
+        assert(buffers.isEmpty() && !AsyncClient::alive);
     }
 }
 
@@ -304,6 +345,7 @@ int main()
     server = AsyncServer::last;
     fw::web::registerLive(streams);
     streams.begin();
+    testBroadcastLifetime();
     testStreams();
     testBounds();
     testFullStream();

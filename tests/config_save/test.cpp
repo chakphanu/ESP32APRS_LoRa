@@ -130,6 +130,40 @@ static void testTimeoutAfterClaim()
     assertPublished(revision);
 }
 
+static void testReloadOwnsSnapshot()
+{
+    Slot slot;
+    const auto first = makeRevision(0);
+    const auto second = makeRevision(1);
+    assert(!slot.endReload());
+    assert(slot.pauseIfIdle() && !slot.beginReload(first) && !slot.endReload() && slot.resume());
+    const Ticket submitted = slot.submit(first);
+    assert(submitted && !slot.beginReload(second));
+    Ticket ticket = 0;
+    const Configuration *snapshot = slot.claim(ticket);
+    assert(snapshot && ticket == submitted && !slot.beginReload(second));
+    assertRevision(*snapshot, first);
+    assert(slot.complete(ticket, true) && !slot.beginReload(second));
+    bool saved = false;
+    assert(slot.collect(ticket, saved) && saved);
+
+    Configuration *candidate = slot.beginReload(second);
+    assert(candidate && candidate == snapshot);
+    assertRevision(*candidate, second);
+    candidate->tx_timeslot = 123;
+    assert(!slot.pauseIfIdle() && !slot.resume() && !slot.beginReload(first));
+    assert(!slot.submit(first) && !slot.claim(ticket) && !slot.cancel(submitted));
+    assert(!slot.complete(submitted, false) && !slot.collect(submitted, saved));
+    assert(candidate->tx_timeslot == 123);
+    assert(slot.endReload() && !slot.endReload());
+
+    // A discarded reload must not leak into a later save.
+    const Ticket next = slot.submit(first);
+    assert(next && next != submitted && slot.claim(ticket) == snapshot && ticket == next);
+    assertRevision(*snapshot, first);
+    assert(slot.complete(ticket, false) && slot.collect(next, saved) && !saved);
+}
+
 static void testSleepAndRestart()
 {
     LITTLEFS = {};
@@ -353,6 +387,7 @@ int main()
     testSuccessfulSave();
     testTimeoutBeforeClaim();
     testTimeoutAfterClaim();
+    testReloadOwnsSnapshot();
     testSleepAndRestart();
     testFullAndStaleTickets();
     testFailedSaveAfterClaim();

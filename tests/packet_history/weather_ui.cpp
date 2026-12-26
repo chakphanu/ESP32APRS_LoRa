@@ -43,7 +43,9 @@ std::string part(const std::string &json, const std::string &key, const char *en
 
 std::string detail(const std::string &raw)
 {
-    assert(fw::web::writeStationDetail(work, receive(raw), {}, text, sizeof(text)));
+    assert(work.loadDetail(receive(raw)));
+    const size_t measured = fw::web::writeStationDetail(work, {}, nullptr, sizeof(text));
+    assert(measured && fw::web::writeStationDetail(work, {}, text, measured + 1) == measured);
     return text;
 }
 

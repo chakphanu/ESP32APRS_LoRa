@@ -22,7 +22,7 @@ namespace {
 
 using Slot = SaveSlot<Configuration>;
 static_assert(std::is_trivially_destructible<Configuration>::value,
-              "Reload storage is released without calling a destructor");
+              "Stored copies are released without calling a destructor");
 
 StaticSemaphore_t dataMutexStorage;
 StaticSemaphore_t completionStorage;
@@ -73,6 +73,37 @@ void *allocateStorage(size_t alignment, size_t size)
         storage = heap_caps_aligned_alloc(alignment, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     return storage;
 }
+
+// Hold the slot, but not the data mutex, while reading and repairing the file.
+class ReloadDraft
+{
+public:
+    ReloadDraft()
+    {
+        const Read guard(Read::Mode::Wait);
+        if (guard && !locked)
+        {
+            candidate = slot->beginReload(config);
+            generation = editGeneration;
+        }
+    }
+
+    ~ReloadDraft()
+    {
+        if (candidate)
+        {
+            const Read guard(Read::Mode::Wait);
+            if (!guard || !slot->endReload())
+                std::abort();
+        }
+    }
+
+    ReloadDraft(const ReloadDraft &) = delete;
+    ReloadDraft &operator=(const ReloadDraft &) = delete;
+
+    Configuration *candidate = nullptr;
+    uint32_t generation = 0;
+};
 
 void writeClaimed(Slot::Ticket ticket, const Configuration &snapshot, bool notifyRequester)
 {
@@ -240,32 +271,15 @@ bool save()
 
 ReloadResult reload()
 {
-    // Without a slot, Pause cannot exclude another reload or shutdown.
     if (!slot)
         return ReloadResult::Failed;
 
-    const Pause pause;
-    if (!pause || locked)
+    const ReloadDraft draft;
+    if (!draft.candidate)
         return ReloadResult::Busy;
 
-    void *storage = allocateStorage(alignof(Configuration), sizeof(Configuration));
-    if (!storage)
-        return ReloadResult::Failed;
-
-    std::unique_ptr<Configuration, decltype(&std::free)> candidate(
-        new (storage) Configuration, std::free);
-    uint32_t generation;
-    {
-        Edit lock(true);
-        if (!lock)
-            return ReloadResult::Failed;
-        *candidate = config;
-        generation = editGeneration;
-    }
-
-    // The backend preserves omitted fields and may repair the primary file.
-    // Keep the save slot paused but allow edits during the file transaction.
-    const LoadResult file = loadConfiguration(config_paths::primaryFile, *candidate);
+    // Start with the current values because the file can omit fields.
+    const LoadResult file = loadConfiguration(config_paths::primaryFile, *draft.candidate);
     if (!file)
         return ReloadResult::Failed;
 
@@ -273,10 +287,10 @@ ReloadResult reload()
         Edit lock(true);
         if (!lock)
             return ReloadResult::Failed;
-        if (editGeneration != generation)
+        if (editGeneration != draft.generation)
             return ReloadResult::Busy;
-        const bool standbyChanged = config.pwr_stanby_delay != candidate->pwr_stanby_delay;
-        config = *candidate;
+        const bool standbyChanged = config.pwr_stanby_delay != draft.candidate->pwr_stanby_delay;
+        config = *draft.candidate;
         if (standbyChanged)
             publishStandbyDelay(config.pwr_stanby_delay);
         publishSerialSettings();

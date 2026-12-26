@@ -58,7 +58,9 @@ void checkMessage(const Message &c, const pbuf_t &aprs, const std::string &label
 void checkWebRow(const Message &c, fw::web::StationWork &work, int idx, const std::string &label)
 {
     static char text[fw::web::stationDetailCapacity];
-    assert(fw::web::writeStationDetail(work, idx, {}, text, sizeof(text)));
+    assert(work.loadDetail(idx));
+    const size_t measured = fw::web::writeStationDetail(work, {}, nullptr, sizeof(text));
+    assert(measured && fw::web::writeStationDetail(work, {}, text, measured + 1) == measured);
     const std::string json = text, expected = std::string("\"to\":\"") + c.to + "\",\"message\":\"" + c.body + "\"";
     check((json.find("\"message\":\"") != std::string::npos) == (c.type == T_MESSAGE) &&
         (c.type != T_MESSAGE || json.find(expected) != std::string::npos), label + " detail row");

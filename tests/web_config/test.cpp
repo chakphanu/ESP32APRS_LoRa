@@ -218,24 +218,22 @@ static void testQueuedNtpUsesLatestSettings()
 static void testReload()
 {
     const unsigned before = writes;
+    const unsigned allocations = internalAllocations + psramAllocations;
     config.timeZone = 7;
     config.tx_timeslot = 12;
     loadBackend = [](Configuration &target) {
         assert(&target != &config);
         assert(target.timeZone == 7 && target.tx_timeslot == 12);
         assert(!fw::settings::save());
-        assert(!fw::settings::pauseIfIdle());
+        assert(!fw::settings::pauseIfIdle() && !fw::settings::resume());
+        assert(fw::settings::reload() == fw::settings::ReloadResult::Busy);
         fw::settings::service();
         target.tx_timeslot = 31;
         assert(config.tx_timeslot == 12);
         return true;
     };
     assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
-#ifdef BOARD_HAS_PSRAM
-    assert(psramAlignment == alignof(Configuration));
-#else
-    assert(internalAlignment == alignof(Configuration));
-#endif
+    assert(internalAllocations + psramAllocations == allocations);
     assert(config.timeZone == 7 && config.tx_timeslot == 31 && writes == before);
 
     loadBackend = [](Configuration &target) {
@@ -246,6 +244,7 @@ static void testReload()
     assert(config.tx_timeslot == 31);
 
     loadBackend = [](Configuration &target) {
+        assert(target.tx_timeslot == 31); // Discarded contents from the failed load are gone.
         target.tx_timeslot = 111;
         // A different task edits the live config during file I/O.
         std::thread writer([] {
@@ -276,22 +275,15 @@ static void testReload()
         assert(loads == beforeLoads);
     }
 
+    // The file backend here is a mock. The adapter must need no new allocation.
     failPsram = failInternal = true;
-    assert(fw::settings::reload() == fw::settings::ReloadResult::Failed);
-    assert(loads == beforeLoads);
-    failInternal = false;
-
-    // With PSRAM unavailable, the reload uses an equally aligned internal
-    // allocation and frees it on exit.
-    const unsigned beforeInternal = internalAllocations;
     loadBackend = [](Configuration &target) {
         assert(target.tx_timeslot == 55);
         return true;
     };
     assert(fw::settings::reload() == fw::settings::ReloadResult::Loaded);
-    assert(internalAlignment == alignof(Configuration));
-    assert(internalAllocations == beforeInternal + 1);
-    failPsram = false;
+    assert(loads == beforeLoads + 1 && internalAllocations + psramAllocations == allocations);
+    failPsram = failInternal = false;
 
     // Every reload exit returns the save slot to its previous usable state.
     writeBackend = [](const Configuration &snapshot) {

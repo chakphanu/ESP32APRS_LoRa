@@ -26,7 +26,9 @@ struct StationWork
 
     // False when the row is empty. The packet may still be one that does not parse.
     bool load(int row);
+    bool loadDetail(int row);
     bool parsed = false;
+    bool hasTelemetry = false, hasSignal = false;
 };
 
 // Room for one row of the list.
@@ -38,6 +40,7 @@ constexpr size_t stationDetailCapacity = 2048 + 6 * (aprs::tnc2Capacity + sizeof
 
 // One JSON object each. They return its length, or 0 when there is nothing to show.
 size_t writeStation(StationWork &work, int row, const StationView &view, char *out, size_t capacity);
-size_t writeStationDetail(StationWork &work, int row, const StationView &view, char *out, size_t capacity);
+// Call loadDetail once before measuring or writing the result.
+size_t writeStationDetail(const StationWork &work, const StationView &view, char *out, size_t capacity);
 
 } // namespace fw::web

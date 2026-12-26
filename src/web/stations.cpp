@@ -91,12 +91,9 @@ void describe(JsonObject &json, const StationWork &work, const StationView &view
 
 // What the radio of the row has heard of the station: the statistics, which leave out
 // the digipeated frames.
-void describeSignal(JsonObject &json, StationWork &work)
+void describeSignal(JsonObject &json, const StationWork &work)
 {
-    aprs::HeardSignal &signal = work.signal;
-    const auto &rf = work.packet.rf;
-    if (!onRadio(rf) || !snapshotSignal(work.packet.calsign, rf.rfch, signal))
-        return;
+    const aprs::HeardSignal &signal = work.signal;
     const bool direct = signal.direct, snr = signal.snrCount;
     const double count = direct ? signal.direct : 1;
     json.beginObject("signal");
@@ -132,11 +129,9 @@ void describeWeather(JsonObject &json, const fap_wx_report_t &wx)
 }
 
 // The packet has the numbers. Their names, units and factors came in earlier ones.
-void describeTelemetry(JsonObject &json, StationWork &work)
+void describeTelemetry(JsonObject &json, const StationWork &work)
 {
-    TelemetryType &now = work.telemetry;
-    if (!overlayTelemetry(now, work.raw, work.packet.length - 1, work.frame) || (!now.ch_mask && !now.bits_valid))
-        return;
+    const TelemetryType &now = work.telemetry;
     json.number("sequence", now.seq);
     if (now.owner.kind != aprs::TelemetryKind::Station)
         json.text("telemetry_object", now.owner.name);
@@ -194,10 +189,18 @@ size_t writeStation(StationWork &work, int row, const StationView &view, char *o
     return 0;
 }
 
-size_t writeStationDetail(StationWork &work, int row, const StationView &view, char *out, size_t capacity)
+bool StationWork::loadDetail(int row)
 {
-    if (!work.load(row))
-        return 0;
+    if (!load(row))
+        return false;
+    hasTelemetry = parsed && overlayTelemetry(telemetry, raw, packet.length - 1, frame) &&
+                   (telemetry.ch_mask || telemetry.bits_valid);
+    hasSignal = onRadio(packet.rf) && snapshotSignal(packet.calsign, packet.rf.rfch, signal);
+    return true;
+}
+
+size_t writeStationDetail(const StationWork &work, const StationView &view, char *out, size_t capacity)
+{
     const pbuf_t &frame = work.frame;
     const pkgListType &packet = work.packet;
     JsonObject json(out, capacity);
@@ -229,9 +232,10 @@ size_t writeStationDetail(StationWork &work, int row, const StationView &view, c
     }
     if (frame.packettype & T_WX)
         describeWeather(json, frame.wx_report);
-    if (work.parsed)
+    if (work.hasTelemetry)
         describeTelemetry(json, work);
-    describeSignal(json, work);
+    if (work.hasSignal)
+        describeSignal(json, work);
     json.number("length", packet.length - 1);
     json.text("raw", work.raw);
     return json.finish();

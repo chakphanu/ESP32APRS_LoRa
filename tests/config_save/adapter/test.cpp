@@ -929,9 +929,9 @@ int main(int argc, char **argv)
         testLockedSaves();
         testPublishedStandby();
         testReadGeneration();
-        // Two reloads and two copies each allocate once, like the initial
-        // slot (including the failed PSRAM attempt, if any).
-        assert(psramAllocations + internalAllocations == 5 * allocations);
+        // Only the initial slot and the two stored copies allocate, including
+        // a failed PSRAM attempt for each when falling back to internal RAM.
+        assert(psramAllocations + internalAllocations == 3 * allocations);
         testStoppedWrites();
     }
 

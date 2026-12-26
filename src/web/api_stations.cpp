@@ -48,15 +48,15 @@ void sendStations(AsyncWebServerRequest *request)
 void sendStation(AsyncWebServerRequest *request)
 {
     const std::unique_ptr<StationWork> work(new (std::nothrow) StationWork);
-    const std::shared_ptr<char[]> text(new (std::nothrow) char[stationDetailCapacity]);
     StationView view;
-    if (!work || !text || !copyView(view))
+    if (!work || !copyView(view))
         return sendBusy(request);
     const int row = request->hasArg("row") ? request->arg("row").toInt() : -1;
-    const size_t length = writeStationDetail(*work, row, view, text.get(), stationDetailCapacity);
-    if (!length)
+    if (!work->loadDetail(row))
         return sendProblem(request, 404, {"packet_gone", "This packet is no longer there"});
-    sendText(request, text, length);
+    sendSizedJson(request, stationDetailCapacity, [&](char *out, size_t room) {
+        return writeStationDetail(*work, view, out, room);
+    });
 }
 
 } // namespace

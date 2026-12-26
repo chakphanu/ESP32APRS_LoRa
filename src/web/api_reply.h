@@ -5,6 +5,7 @@
 #include <ESPAsyncWebServer.h>
 #include <cstring>
 #include <memory>
+#include <new>
 
 namespace fw::web {
 
@@ -53,6 +54,22 @@ inline void sendText(AsyncWebServerRequest *request, const std::shared_ptr<char[
         });
     response->addHeader("Cache-Control", "no-store");
     request->send(response);
+}
+
+// Render only an immutable snapshot. The sizing pass and the writing pass both
+// finish here. The asynchronous response owns just the bytes it will send.
+template <typename Render>
+void sendSizedJson(AsyncWebServerRequest *request, size_t limit, Render render)
+{
+    const size_t length = render(nullptr, limit);
+    if (!length || length >= limit)
+        return sendProblem(request, 500, problems::answerTooLong);
+    const std::shared_ptr<char[]> text(new (std::nothrow) char[length + 1]);
+    if (!text)
+        return sendBusy(request);
+    if (render(text.get(), length + 1) != length)
+        return sendProblem(request, 500, problems::answerTooLong);
+    sendText(request, text, length);
 }
 
 } // namespace fw::web

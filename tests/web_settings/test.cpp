@@ -25,6 +25,10 @@
 #include <functional>
 #include <iostream>
 #include <sys/time.h>
+#ifdef __SANITIZE_ADDRESS__
+#include <sanitizer/asan_interface.h>
+static uintptr_t factoryDraft = 0;
+#endif
 
 Configuration config;
 bool settingsHeld = false;
@@ -99,6 +103,9 @@ void defaultConfig(Configuration &fresh)
 {
     // Never on the settings that the other tasks read.
     assert(!settingsHeld && &fresh != &config);
+#ifdef __SANITIZE_ADDRESS__
+    factoryDraft = reinterpret_cast<uintptr_t>(&fresh);
+#endif
     fresh = {};
     fresh.tx_timeslot = 25;
     std::strcpy(fresh.http_username, "admin"); // The login of this test.
@@ -148,6 +155,14 @@ void fw::sensor::requestReset()
 bool fw::settings::Edit::save()
 {
     assert(locked_ && settingsHeld);
+#ifdef __SANITIZE_ADDRESS__
+    if (factoryDraft)
+    {
+        // The writer may start immediately, even when the save later fails.
+        assert(__asan_address_is_poisoned(reinterpret_cast<const void *>(factoryDraft)));
+        factoryDraft = 0;
+    }
+#endif
     locked_ = settingsHeld = false;
     ++saves;
     return saveWorks;

@@ -16,6 +16,7 @@ class JsonObject
 public:
     template <size_t N>
     explicit JsonObject(char (&out)[N]) : JsonObject(out, N) {}
+    // A null destination measures the same escaped bytes under the same limit.
     JsonObject(char *out, size_t capacity) : out_(out), capacity_(capacity) { print("{"); }
 
     // Null without a value.
@@ -178,7 +179,8 @@ public:
     {
         used_ = mark.used;
         first_ = mark.first;
-        out_[used_] = '\0';
+        if (out_)
+            out_[used_] = '\0';
         fits_ = true;
     }
 
@@ -250,7 +252,8 @@ private:
             return;
         va_list values;
         va_start(values, format);
-        const int length = std::vsnprintf(out_ + used_, capacity_ - used_, format, values);
+        const int length = std::vsnprintf(out_ ? out_ + used_ : nullptr, out_ ? capacity_ - used_ : 0,
+                                          format, values);
         va_end(values);
         fits_ = length >= 0 && size_t(length) < capacity_ - used_;
         if (fits_)

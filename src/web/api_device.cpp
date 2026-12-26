@@ -73,7 +73,7 @@ void resetToFactory(AsyncWebServerRequest *request)
     bool saved = false;
     {
         // Other tasks read the settings without the lock, so they must not see them half done.
-        const std::unique_ptr<Configuration> fresh(new (std::nothrow) Configuration);
+        std::unique_ptr<Configuration> fresh(new (std::nothrow) Configuration);
         if (!fresh)
             return sendBusy(request);
         defaultConfig(*fresh);
@@ -81,6 +81,9 @@ void resetToFactory(AsyncWebServerRequest *request)
         if (!edit)
             return sendBusy(request);
         config = *fresh;
+        // Release before the writer can allocate its JSON document. Keep the edit
+        // until submit so a concurrent change cannot replace the factory revision.
+        fresh.reset();
         saved = edit.save();
     }
     const bool forgotten = signed_at::forgetKey();

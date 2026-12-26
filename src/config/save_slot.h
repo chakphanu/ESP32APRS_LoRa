@@ -70,6 +70,25 @@ public:
         return true;
     }
 
+    // Reload owns the snapshot outside the mutex until endReload(). A normal
+    // resume() cannot release this reservation while the backend is using it.
+    T *beginReload(const T &current)
+    {
+        if (state_ != State::Idle)
+            return nullptr;
+        snapshot_ = current;
+        state_ = State::Reloading;
+        return &snapshot_;
+    }
+
+    bool endReload()
+    {
+        if (state_ != State::Reloading)
+            return false;
+        state_ = State::Idle;
+        return true;
+    }
+
     bool pauseIfIdle()
     {
         if (state_ != State::Idle)
@@ -87,7 +106,7 @@ public:
     }
 
 private:
-    enum class State : uint8_t { Idle, Pending, Claimed, Completed, Paused };
+    enum class State : uint8_t { Idle, Pending, Claimed, Completed, Paused, Reloading };
 
     T snapshot_{};
     Ticket ticket_ = 0;

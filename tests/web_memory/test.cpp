@@ -19,6 +19,8 @@ static const std::string login = "Authorization: Basic good\r\n";
 static unsigned awake = 0;
 static bool noMemory = false;
 static bool longNames = false;
+static size_t answerBytes;
+static unsigned stackSnapshots;
 
 void fw::power::noteStandbyActivity() { ++awake; }
 bool checkBasicAuthentication(const char *hash, const char *, const char *) { return !std::strcmp(hash, "good"); }
@@ -34,6 +36,7 @@ TaskStack taskStack(unsigned index)
 }
 unsigned copySystemStacks(SystemStack (&out)[systemStackRows])
 {
+    ++stackSnapshots;
     if (!longNames)
     {
         out[0] = {"IDLE0", 700};
@@ -53,7 +56,8 @@ uint32_t systemStackSize(const char *name) { return !std::strcmp(name, "wifi") ?
 // The buffer of an answer is the only large block.
 void *operator new[](std::size_t size, const std::nothrow_t &) noexcept
 {
-    if (noMemory && size > 4096)
+    answerBytes = size;
+    if (noMemory && size > 256)
         return nullptr;
     try
     {
@@ -73,6 +77,7 @@ static std::string talk(const std::string &more = login)
     AsyncClient::output.clear();
     AsyncServer::last->accept(AsyncServer::last->owner, client);
     std::string text = "GET /api/v1/memory HTTP/1.1\r\nHost: a\r\n" + more + "\r\n";
+    const unsigned before = stackSnapshots;
     client->receive(&text[0], text.size());
     for (int i = 0; i < 1000 && AsyncClient::alive; ++i)
         client->acknowledge();
@@ -82,6 +87,12 @@ static std::string talk(const std::string &more = login)
     const size_t end = all.find("\r\n\r\n");
     headers = all.substr(0, end);
     const std::string content = all.substr(end + 4);
+    if (all.substr(9, 3) == "200")
+    {
+        assert(stackSnapshots == before + 1);
+        assert(answerBytes == content.size() + 1);
+        printf("Memory JSON allocation: %zu bytes\n", answerBytes);
+    }
     if (!content.empty() && content[0] == '{')
         printf("%s\n", content.c_str());
     return all.substr(9, 3) + " " + content;
