@@ -1,4 +1,5 @@
 #include "board/chip_psram.h"
+#include <sdkconfig.h>
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 #include <esp_efuse.h>
 #endif
