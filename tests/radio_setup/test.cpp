@@ -67,7 +67,7 @@ static struct { RadioSettings rf, rf1; } chip; // what each chip was set up with
 static bool same(const RadioSettings &a, const RadioSettings &b)
 {
     const auto values = [](const RadioSettings &s) {
-        return std::make_tuple(s.enabled, s.type, s.mode, s.ax25, s.cad, s.dio1, s.lnaExtDb, s.rxBoost, s.bandwidthKhz,
+        return std::make_tuple(s.enabled, s.type, s.mode, s.ax25, s.truncate, s.cad, s.dio1, s.lnaExtDb, s.rxBoost, s.bandwidthKhz,
                                s.sclk, s.miso, s.mosi, s.nss, s.dio0, s.reset, s.rxEn, s.txEn, s.freq, s.freqOffset,
                                s.br, s.sf, s.cr, s.sync, s.power, s.preamble, s.shaping, s.encoding);
     };
@@ -78,7 +78,7 @@ static bool isStored(const RadioSettings &settings, uint8_t channel)
 {
     const RadioConfig &r = channel == 1 ? config.rf : config.rf1;
     const bool ax25 = r.ax25 || r.mode == RF_MODE_GFSK || r.mode == RF_MODE_G3RUH;
-    return same(settings, {r.en, r.type, r.mode, ax25, r.cad, r.dio1_gpio, static_cast<float>(r.lna_ext), r.rx_boost,
+    return same(settings, {r.en, r.type, r.mode, ax25, r.truncate, r.cad, r.dio1_gpio, static_cast<float>(r.lna_ext), r.rx_boost,
                            r.bw, config.rf.sclk_gpio, config.rf.miso_gpio, config.rf.mosi_gpio, r.nss_gpio, r.dio0_gpio,
                            r.reset_gpio, r.rx_gpio, r.tx_gpio, r.freq, r.freq_offset, r.br, r.sf, r.cr, r.sync, r.power,
                            r.preamble, r.shaping, r.encoding});

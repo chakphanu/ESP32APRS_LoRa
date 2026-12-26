@@ -7,6 +7,7 @@
 2024-12-v0.4: rfBR 9.6 becomes 9.60000038
 2024-12-v0.4: rfRxBoost is new: false
 2024-12-v0.4: rfCAD is new: true
+2024-12-v0.4: rfTruncate is new: false
 2024-12-v0.4: igateTime is new: false
 2024-12-v0.4: igateLAT 49.05833 becomes 49.0583305
 2024-12-v0.4: igateLON -72.02917 becomes -72.0291672
@@ -101,6 +102,7 @@
 2025-08-v0.6: rfBR 9.6 becomes 9.60000038
 2025-08-v0.6: rfRxBoost is new: false
 2025-08-v0.6: rfCAD is new: true
+2025-08-v0.6: rfTruncate is new: false
 2025-08-v0.6: igateTime is new: false
 2025-08-v0.6: igateLAT 49.05833 becomes 49.0583305
 2025-08-v0.6: igateLON -72.02917 becomes -72.0291672
@@ -155,6 +157,7 @@
 2026-02-v0.7: rfLNAExt is new: 0
 2026-02-v0.7: rfBR 9.6 becomes 9.60000038
 2026-02-v0.7: rfCAD is new: true
+2026-02-v0.7: rfTruncate is new: false
 2026-02-v0.7: igateTime is new: false
 2026-02-v0.7: igateLAT 49.05833 becomes 49.0583305
 2026-02-v0.7: igateLON -72.02917 becomes -72.0291672
@@ -195,6 +198,7 @@
 2026-12-19-v0.9: timeZone 5.5 becomes 5.50000000
 2026-12-19-v0.9: rfFreq 433.775 becomes 433.774994
 2026-12-19-v0.9: rfBR 9.6 becomes 9.60000038
+2026-12-19-v0.9: rfTruncate is new: false
 2026-12-19-v0.9: igateTime is new: false
 2026-12-19-v0.9: igateLAT 49.05833 becomes 49.0583305
 2026-12-19-v0.9: igateLON -72.02917 becomes -72.0291672
@@ -233,6 +237,7 @@
 2026-12-22-sensor-units: timeZone 5.5 becomes 5.50000000
 2026-12-22-sensor-units: rfFreq 433.775 becomes 433.774994
 2026-12-22-sensor-units: rfBR 9.6 becomes 9.60000038
+2026-12-22-sensor-units: rfTruncate is new: false
 2026-12-22-sensor-units: igateLAT 49.05833 becomes 49.0583305
 2026-12-22-sensor-units: igateLON -72.02917 becomes -72.0291672
 2026-12-22-sensor-units: igateALT 123.5 becomes 123.500000
@@ -477,6 +482,7 @@
 2024-12-v0.4: rf1Encoding is new: 0    <naws4-esp32s3>
 2024-12-v0.4: rf1RxBoost is new: false    <naws4-esp32s3>
 2024-12-v0.4: rf1CAD is new: true    <naws4-esp32s3>
+2024-12-v0.4: rf1Truncate is new: false    <naws4-esp32s3>
 2024-12-v0.4: igatePos2rf2 is new: false    <naws4-esp32s3>
 2024-12-v0.4: digiPos2rf2 is new: false    <naws4-esp32s3>
 2024-12-v0.4: trkPos2rf2 is new: false    <naws4-esp32s3>
@@ -531,6 +537,7 @@
 2025-08-v0.6: rf1Encoding is new: 0    <naws4-esp32s3>
 2025-08-v0.6: rf1RxBoost is new: false    <naws4-esp32s3>
 2025-08-v0.6: rf1CAD is new: true    <naws4-esp32s3>
+2025-08-v0.6: rf1Truncate is new: false    <naws4-esp32s3>
 2025-08-v0.6: igatePos2rf2 is new: false    <naws4-esp32s3>
 2025-08-v0.6: digiPos2rf2 is new: false    <naws4-esp32s3>
 2025-08-v0.6: trkPos2rf2 is new: false    <naws4-esp32s3>
@@ -580,6 +587,7 @@
 2026-02-v0.7: rf1Encoding is new: 0    <naws4-esp32s3>
 2026-02-v0.7: rf1RxBoost is new: false    <naws4-esp32s3>
 2026-02-v0.7: rf1CAD is new: true    <naws4-esp32s3>
+2026-02-v0.7: rf1Truncate is new: false    <naws4-esp32s3>
 2026-02-v0.7: igatePos2rf2 is new: false    <naws4-esp32s3>
 2026-02-v0.7: digiPos2rf2 is new: false    <naws4-esp32s3>
 2026-02-v0.7: trkPos2rf2 is new: false    <naws4-esp32s3>
@@ -625,6 +633,7 @@
 2026-12-19-v0.9: rf1Encoding is new: 0    <naws4-esp32s3>
 2026-12-19-v0.9: rf1RxBoost is new: false    <naws4-esp32s3>
 2026-12-19-v0.9: rf1CAD is new: true    <naws4-esp32s3>
+2026-12-19-v0.9: rf1Truncate is new: false    <naws4-esp32s3>
 2026-12-19-v0.9: igatePos2rf2 is new: false    <naws4-esp32s3>
 2026-12-19-v0.9: digiPos2rf2 is new: false    <naws4-esp32s3>
 2026-12-19-v0.9: trkPos2rf2 is new: false    <naws4-esp32s3>
@@ -670,6 +679,7 @@
 2026-12-22-sensor-units: rf1Encoding is new: 0    <naws4-esp32s3>
 2026-12-22-sensor-units: rf1RxBoost is new: false    <naws4-esp32s3>
 2026-12-22-sensor-units: rf1CAD is new: true    <naws4-esp32s3>
+2026-12-22-sensor-units: rf1Truncate is new: false    <naws4-esp32s3>
 2026-12-22-sensor-units: igatePos2rf2 is new: false    <naws4-esp32s3>
 2026-12-22-sensor-units: digiPos2rf2 is new: false    <naws4-esp32s3>
 2026-12-22-sensor-units: trkPos2rf2 is new: false    <naws4-esp32s3>

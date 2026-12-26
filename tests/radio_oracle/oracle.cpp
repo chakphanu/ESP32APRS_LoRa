@@ -168,8 +168,9 @@ static void configure(int mode,int type,bool fifo,bool ax25){
     config.rf.freq=433.775;config.rf.freq_offset=1200;config.rf.bw=125;config.rf.sf=12;
     config.rf.cr=5;config.rf.sync=0x12;config.rf.power=10;config.rf.preamble=8;
     config.rf.br=9.6;config.rf.encoding=0;config.rf.shaping=1;config.rf.rx_boost=true;config.rf.lna_ext=3;
-    config.rf.cad=false;
+    config.rf.cad=false;config.rf.truncate=false;
 #ifdef RF2
+    config.rf1.truncate=false;
     config.rf1.en=true;config.rf1.mode=mode;config.rf1.type=type;config.rf1.ax25=ax25;
     config.rf1.nss_gpio=25;config.rf1.dio0_gpio=24;config.rf1.dio1_gpio=fifo||type==RF_SX1262?22:-1;
     config.rf1.reset_gpio=23;config.rf1.rx_gpio=26;config.rf1.tx_gpio=27;
@@ -515,6 +516,113 @@ static void fskLimits(){
     send(1,secondPacket);send(2,secondPacket);
     assert(ax25_stateTx && APRS_rf2TxBusy());
 }
+// The bytes on air of a frame that fits.
+static Bytes onAir(int mode,const std::string &s){
+    return mode==RF_MODE_G3RUH?fixtureG3ruh(s):transform(ax25Packet(s),false,false);
+}
+// The body of a frame as the receiver of that radio delivers it, which needs a good FCS.
+static Bytes received(int channel,const Bytes &wire,bool fifo){
+    const int before=rxCallbacks;
+    inject(channel,wire,fifo);poll("receive truncated");
+    assert(rxCallbacks==before+1);
+    return lastBody;
+}
+// Sends a frame too long for the FIFO and checks what left the radio. Returns how much
+// of the information is left.
+static size_t checkTruncated(int channel,int mode,bool fifo,const std::string &header,const std::string &info){
+    const size_t prefix=mode==RF_MODE_G3RUH?7:0;
+    const auto sent=status.txCount.load(),dropped=status.dropCount.load();
+    send(channel,header+":"+info);
+    assert(status.txCount==sent+1 && status.dropCount==dropped);
+    poll("truncated TX");
+    const Bytes wire=radios[channel-1].tx;
+    assert(wire.size()<=64);
+    if(channel==2){fire(2,false);poll("end truncated RF2");}
+    // The same header as that of a frame that was never cut.
+    const Bytes whole=received(channel,onAir(mode,header+":"+info.substr(0,8)),fifo);
+    const Bytes body=received(channel,wire,fifo);
+    assert(body.size()+8>whole.size());
+    const size_t keep=body.size()+8-whole.size();
+    assert(keep<=info.size());
+    // Encoded again from the shortened text: its length, and with GFSK every byte.
+    assert(ax25Packet(header+":"+info.substr(0,keep)).size()+prefix==wire.size());
+    if(mode==RF_MODE_GFSK)assert(onAir(mode,header+":"+info.substr(0,keep))==wire);
+    // As much as fits: any longer start of the information is over the limit.
+    for(size_t more=keep+1;more<=info.size();++more)
+        assert(ax25Packet(header+":"+info.substr(0,more)).size()+prefix>64);
+    assert(std::equal(whole.begin(),whole.end()-8,body.begin()));
+    assert(std::equal(body.end()-keep,body.end(),info.begin()));
+    return keep;
+}
+static void fskTruncate(){
+    const std::string plain="N0CALL-1>APE32L",digis="N0CALL-1>APE32L,WIDE1-1,WIDE2-2";
+    std::string info;
+    for(int i=0;i<200;i++)info+=char('A'+i%26);
+    for(int mode : {RF_MODE_GFSK, RF_MODE_G3RUH}){
+        for(bool fifo : {false,true}){
+            configure(mode,RF_SX1278,fifo,false);
+            config.rf.truncate=config.rf1.truncate=true;
+            init();
+            for(int channel : {1,2}){
+                // RF1 with DIO1 takes a long frame, so it is not cut.
+                if(channel==1 && fifo){
+                    const auto sent=status.txCount.load();
+                    send(1,plain+":"+info.substr(0,60));
+                    assert(status.txCount==sent+1);
+                    radios[0].irqOnTx=true;poll("long frame RF1");
+                    assert(radios[0].tx.size()==ax25Packet(plain+":"+info.substr(0,60)).size()+(mode==RF_MODE_G3RUH?7:0));
+                    radios[0].irqOnTx=false;
+                    continue;
+                }
+                const size_t without=checkTruncated(channel,mode,fifo,plain,info);
+                const size_t with=checkTruncated(channel,mode,fifo,digis,info);
+                fprintf(stderr,"truncated: mode %d RF%d information %zu bytes, %zu with two digipeaters\n",
+                        mode,channel,without,with);
+                assert(without==(mode==RF_MODE_GFSK?43u:36u) && with==(mode==RF_MODE_GFSK?29u:22u));
+            }
+        }
+    }
+    // A character of several bytes (UTF-8) is not cut in the middle.
+    configure(RF_MODE_GFSK,RF_SX1278,false,false);
+    config.rf.truncate=true;
+    init();
+    std::string thai;
+    for(int i=0;i<30;i++)thai+="\xE0\xB8\x81";
+    for(const std::string lead : {"", "a", "ab"}){
+        const std::string text=lead+thai;
+        size_t keep=lead.size();
+        while(ax25Packet(plain+":"+text.substr(0,keep+3)).size()<=64)keep+=3;
+        send(1,plain+":"+text);poll("truncated Thai TX");
+        assert(radios[0].tx==onAir(RF_MODE_GFSK,plain+":"+text.substr(0,keep)));
+    }
+    // Not one byte of information fits behind eight digipeaters, and a header that
+    // cannot be encoded stays refused.
+    configure(RF_MODE_GFSK,RF_SX1278,false,false);
+    config.rf.truncate=config.rf1.truncate=true;
+    init();
+    const std::string full="N0CALL-1>APE32L,A1,A2,A3,A4,A5,A6,A7,A8:"+info;
+    for(const std::string &line : {full, std::string("no header at all, only a long line of text ")+info,
+                                   plain+":"+info+std::string(1,'\0')}){
+        for(int channel : {1,2}){
+            const auto sent=status.txCount.load(),dropped=status.dropCount.load();
+            send(channel,line);
+            assert(status.txCount==sent && status.dropCount==dropped+1);
+        }
+        assert(!ax25_stateTx && !APRS_rf2TxBusy());
+    }
+    // Other chips and LoRa have other limits, and the setting changes none of them.
+    const std::string tooLong=plain+":"+std::string(300,'x');
+    for(int mode : {RF_MODE_GFSK, RF_MODE_LoRa}){
+        configure(mode,mode==RF_MODE_LoRa?RF_SX1278:RF_SX1262,false,mode==RF_MODE_LoRa);
+        config.rf.truncate=config.rf1.truncate=true;
+        init();
+        for(int channel : {1,2}){
+            const auto dropped=status.dropCount.load();
+            send(channel,tooLong);
+            assert(status.dropCount==dropped+1);
+        }
+    }
+}
 static void fskRoundTrip(){
     for(int mode : {RF_MODE_LoRa, RF_MODE_GFSK, RF_MODE_G3RUH}){
         for(bool ax25 : {true, false}){
@@ -558,6 +666,7 @@ int main(int argc,char **argv){
 #ifdef RF2
     else if(name=="fsk-limits")fskLimits();
     else if(name=="fsk-roundtrip")fskRoundTrip();
+    else if(name=="fsk-truncate")fskTruncate();
     else if(name=="async")asyncCase();
     else if(name=="fixed-fail")fixedFailCase();
     else if(name=="fifo-takeover")fifoTakeoverCase();

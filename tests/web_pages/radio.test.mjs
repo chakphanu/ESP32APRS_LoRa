@@ -3,17 +3,19 @@ import assert from "node:assert/strict";
 import { document, byId, button, type, leave, pick, settle } from "./dom.mjs";
 
 const start = { mode: 1, freq: 433.775, bandwidth: 125, sf: 12, cr: 5, sync: 18, ax25: false, bitrate: 1.2, shaping: 0, encoding: 1,
-  power: 10, pa_gain: 0, max_power: 22 };
+  power: 10, pa_gain: 0, max_power: 22, chip: 4, truncate: false };
 const fsk = [[14.6], [19.5], [29.3]], lora = [[62.5], [125], [250]];
 let stored, state = { radio: "off", radio_code: 0, radio_rx_only: false, radio_pending: false };
-let board = { pa: "none", output_curve: [] };
+let board = { pa: "none", output_curve: [] }, radios = 1, dio1 = -1;
 const describe = (now) => Object.keys(start).map((key) => ({ key, value: now[key], ...(key === "mode"
   ? { drives: true, options: [[1, "LoRa"], [2, "G3RUH"], [3, "AIS"], [4, "GFSK"]] }
-  : key === "bandwidth" ? { options: now.mode === 1 ? lora : fsk } : key === "ax25" ? {} : { min: -1000, max: 1000 }), ...(now[key] === -999 && { issue: "out_of_range" }) }));
+  : key === "bandwidth" ? { options: now.mode === 1 ? lora : fsk } : key === "ax25" || key === "truncate" ? {} : key === "chip" ? { drives: true, options: [[4, "SX1262"], [8, "SX1276"], [9, "SX1278"]] }
+  : { min: -1000, max: 1000 }), ...(now[key] === -999 && { issue: "out_of_range" }) }));
 globalThis.fetch = async (url, { method, body }) => {
   const path = url.split("/api/v1/")[1], sent = body ? JSON.parse(body).values : {};
   if (method === "PATCH") Object.assign(stored, sent);
-  return new Response(JSON.stringify(path === "system" ? { radios: [board] } : path === "radio" ? state
+  return new Response(JSON.stringify(path === "system" ? { radios: Array(radios).fill(board) } : path === "radio" ? state
+    : path === "settings/radio_pins" ? { tag: "1", fields: [{ key: "irq_pin", value: dio1 }] }
     : { tag: "1", saved: true, fields: path.startsWith("settings/radio") ? describe({ ...stored, ...sent }) : [] }));
 };
 const { default: radio } = await import(process.env.WEB + "/radio.js");
@@ -140,5 +142,45 @@ await open();
 says([], ["1 % of it"]);
 await power(20);
 says(["1 % of it"]);
+// Truncate Long Frames and its warning: only for an SX127x in an FSK mode without DIO1.
+const lineOf = (id) => [...document.body.all()].find((n) => n.className.split(" ")[0] === "field" && [...n.all()].includes(byId(id)));
+const warnings = () => [...document.body.all()].filter((n) => n.className === "hint warning" && !n.hidden && n.textContent.includes("at most 64 bytes"))
+  .map((n) => n.textContent);
+const offered = (wanted, id = "radio-truncate") => assert.equal(lineOf(id).hidden, !wanted, id);
+const chip = async (number) => { pick(at("chip"), number); await settle(); };
+start.chip = 4;
+await open(); // LoRa on an SX1262
+offered(false);
+assert.deepEqual(warnings(), []);
+await choose(2); // FSK, but not an SX127x
+offered(false);
+assert.deepEqual(warnings(), []);
+for (const number of [8, 9]) {
+  await chip(number); // the selects count, before a save
+  offered(true);
+  assert.equal(warnings().length, 1);
+  assert.ok(warnings()[0].includes("are not sent") && !warnings()[0].includes("wrong value"));
+}
+at("truncate").checked = true;
+at("truncate").dispatchEvent(new Event("change"));
+await settle();
+assert.ok(warnings()[0].includes("are cut") && warnings()[0].includes("wrong value") && !warnings()[0].includes("not sent"));
+await choose(4);
+offered(true);
+for (const mode of [1, 3]) {
+  await choose(mode);
+  offered(false);
+  assert.deepEqual(warnings(), []);
+}
+// With DIO1 radio 1 sends long frames. Radio 2 never does.
+Object.assign(start, { chip: 9, mode: 4 });
+radios = 2;
+for (const [pin, first] of [[-1, true], [3, false]]) {
+  dio1 = pin;
+  await open();
+  offered(first);
+  offered(true, "radio2-truncate");
+  assert.equal(warnings().length, first ? 2 : 1);
+}
 console.log("Radio page passed");
 process.exit(0);

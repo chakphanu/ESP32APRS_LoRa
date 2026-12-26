@@ -15,6 +15,7 @@ struct RadioSettings {
     uint8_t type = 0;
     uint8_t mode = 0;
     bool ax25 = false;
+    bool truncate = false;
     bool cad = false;
     int8_t dio1 = -1;
     float lnaExtDb = 0;
@@ -40,9 +41,11 @@ struct FrameFormat {
     bool ax25 = false;
     bool enabled : 1;
     bool fifoRefill : 1; // DIO1 is there to ask for the rest of a long frame.
-    constexpr FrameFormat() : enabled(false), fifoRefill(false) {}
+    bool truncate : 1;   // Cut the information of a frame that the FIFO cannot hold.
+    constexpr FrameFormat() : enabled(false), fifoRefill(false), truncate(false) {}
     explicit FrameFormat(const RadioSettings &s)
-        : type(s.type), mode(s.mode), ax25(s.ax25), enabled(s.enabled), fifoRefill(s.dio1 > -1) {}
+        : type(s.type), mode(s.mode), ax25(s.ax25), enabled(s.enabled), fifoRefill(s.dio1 > -1),
+          truncate(s.truncate) {}
     // A frame made for the one can be sent with the other.
     bool encodesLike(const FrameFormat &other) const
     {

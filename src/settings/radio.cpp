@@ -11,7 +11,7 @@ namespace {
 enum Id : uint8_t
 {
     Enable, Chip, Mode, Freq, FreqOffset, Power, PaGain, MaxPower, LnaGain, RxBoost, Bandwidth, Preamble,
-    Sf, Cr, Sync, Ax25, Cad, Bitrate, Shaping, Encoding, FieldCount
+    Sf, Cr, Sync, Ax25, Truncate, Cad, Bitrate, Shaping, Encoding, FieldCount
 };
 
 constexpr Field fields[] = {
@@ -32,6 +32,7 @@ constexpr Field fields[] = {
     {"cr", nullptr, Kind::Number, 5, 8, Whole, SETTINGS_MEMBER(RadioConfig, cr)},
     {"sync", nullptr, Kind::Number, 0, 255, Whole | Advanced | Hex, SETTINGS_MEMBER(RadioConfig, sync)},
     {"ax25", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(RadioConfig, ax25)},
+    {"truncate", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(RadioConfig, truncate)},
     {"cad", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(RadioConfig, cad)},
     {"bitrate", "kbps", Kind::Number, 0, 2000, 0, SETTINGS_MEMBER(RadioConfig, br)},
     {"shaping", nullptr, Kind::Number, 0, 255, Whole | Advanced, SETTINGS_MEMBER(RadioConfig, shaping)},

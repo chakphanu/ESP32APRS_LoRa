@@ -152,7 +152,7 @@ export const labels = {
   enable: "Enable", chip: "Chip Type", mode: "Modem", freq: "Frequency", freq_offset: "Offset Freq", power: "TX Power (internal PA)",
   pa_gain: "PA", max_power: "Max Power", lna_gain: "LNA", rx_boost: "RX Boost",
   bandwidth: "BW", preamble: "Preamble Length", sf: "Spread Factor", cr: "Coding Rate", sync: "Sync Word",
-  ax25: "AX.25 Protocol", cad: "CAD", bitrate: "Baud Rate", shaping: "Shaping", encoding: "Encoding",
+  ax25: "AX.25 Protocol", truncate: "Truncate Long Frames", cad: "CAD", bitrate: "Baud Rate", shaping: "Shaping", encoding: "Encoding",
   callsign: "Station Callsign", ssid: "Station SSID", object: "Item/Obj Name", comment: "Text Comment", path: "PATH", interval: "Interval",
   timestamp: "Time Stamp", via_rf: "RF1", via_rf2: "RF2", via_inet: "Internet",
   use_gnss: "Location", latitude: "Latitude", longitude: "Longitude", altitude: "Altitude",

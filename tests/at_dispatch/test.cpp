@@ -430,7 +430,9 @@ static void testRadioStatus()
         {
             radio.unfit = fw::settings::radioGroup.fields[field].key;
             const std::string answer = handleATCommand(query, AtSource::Mqtt).c_str(), name = answer.substr(strlen("waiting for "));
-            const bool none = !strcmp(radio.unfit, "pa_gain") || !strcmp(radio.unfit, "max_power") || !strcmp(radio.unfit, "lna_gain");
+            // truncate is a flag, so it never fails to fit; it has no command.
+            const bool none = !strcmp(radio.unfit, "pa_gain") || !strcmp(radio.unfit, "max_power") || !strcmp(radio.unfit, "lna_gain") ||
+                              !strcmp(radio.unfit, "truncate");
             assert((handleATCommand(("AT+" + name + "?").c_str(), AtSource::Serial) != "ERR") == !none);
         }
         radio = {nullptr, false, true, {LinkState::Off, false, 0}};

@@ -104,6 +104,7 @@ struct RadioConfig
 	uint8_t lna;
 	int8_t lna_ext; // external RX amplifier gain in dB, removed from the reported RSSI
 	bool ax25;
+	bool truncate; // Cut a frame over the 64 byte FSK limit of an SX127x instead of dropping it.
 	uint8_t shaping;
 	uint8_t encoding;
 	bool rx_boost;

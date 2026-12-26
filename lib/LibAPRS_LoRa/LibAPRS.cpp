@@ -269,6 +269,31 @@ uint32_t txLimitMs(const fw::radio::RadioSettings &s, size_t length)
     return txLimitMs(fskOnAirMs(length, s.br, fskPreambleBits(s.preamble, RadioSlot::isSX128x(s.type)), manchester));
 }
 
+// Encodes the frame with the longest start of the information field that fits, or
+// returns 0 if not one byte of it does. The header stays as it is.
+static size_t encodeTruncated(uint8_t *out, size_t capacity, const uint8_t *raw, size_t length)
+{
+    const char *const text = reinterpret_cast<const char *>(raw);
+    const void *const colon = memchr(raw, ':', length);
+    if (!colon || memchr(raw, 0, length))
+        return 0;
+    const size_t header = static_cast<const uint8_t *>(colon) - raw + 1;
+    // The FCS changes with each cut and the bit stuffing with it, so try byte by byte.
+    for (size_t keep = std::min(length - header, capacity); keep > 0; --keep)
+    {
+        // Not in the middle of a UTF-8 character.
+        if (keep < length - header && (raw[header + keep] & 0xC0) == 0x80)
+            continue;
+        const size_t size = ax25_encode_tnc2(out, capacity, text, header + keep);
+        if (size)
+        {
+            log_w("Frame too long, %u bytes of information cut", unsigned(length - header - keep));
+            return size;
+        }
+    }
+    return 0;
+}
+
 // Both radios apply the same frame limit before publishing a pending packet.
 // Only RF1 can refill an SX127x FIFO during transmit.
 static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
@@ -277,15 +302,18 @@ static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
     if (!length || !raw)
         return 0;
     const bool refill = !secondary && format.fifoRefill && fifoTaskHandle != nullptr;
-    const size_t limit = RadioSlot::usesFixedFsk(format.type, format.mode) && !refill
-                             ? RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK : fw::radio::packetCapacity;
+    const bool shortFifo = RadioSlot::usesFixedFsk(format.type, format.mode) && !refill;
+    const size_t limit = shortFifo ? RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK : fw::radio::packetCapacity;
     if (format.ax25)
     {
         const size_t prefix = format.mode == RF_MODE_G3RUH ? fw::radio::g3ruhPrefix : 0;
         // RF1 adds flags and applies the modem transform when draining its FIFO.
         // RF2 queues the final bytes so a retry never transforms them twice.
         const size_t offset = secondary ? prefix : 0;
-        length = ax25_encode_tnc2(out + offset, limit - prefix, (const char *)raw, length);
+        size_t size = ax25_encode_tnc2(out + offset, limit - prefix, (const char *)raw, length);
+        if (!size && shortFifo && format.truncate)
+            size = encodeTruncated(out + offset, limit - prefix, raw, length);
+        length = size;
         if (!length || !secondary)
             return length;
         if (prefix)

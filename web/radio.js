@@ -30,16 +30,19 @@ function behindPa(curve, power, value) {
 }
 
 // SX1272 to SX1279 by their numbers. They stand their highest power only for a short time.
-const shortOnly = (chip, power) => chip >= 6 && chip <= 10 && power > 17;
+const sx127x = (chip) => chip >= 6 && chip <= 10;
+const shortOnly = (chip, power) => sx127x(chip) && power > 17;
 
 const presetButtons = (keys, form) => h("div", { className: "presets" }, text.presets,
   keys.map((key) => h("button", { type: "button", onclick: () => form().fill(presets[key]) }, names[key])));
 
 // Radio 1 also shows the pause between transmissions, which counts for both.
-function radioCard(group, title, { pa, output_curve: curve }, onMode, first) {
+// refill tells that DIO1 is wired, so that the radio can send a frame longer than its FIFO.
+function radioCard(group, title, { pa, output_curve: curve }, onMode, first, refill) {
   const state = pill(h("span"), false, "-"), reason = h("p", { className: "error" }), unfit = h("p", { className: "warning", hidden: true });
   const hint = h("p", { className: "hint dim" }), power = h("p", { className: "hint" });
   const explained = h("p", { className: "hint dim" }), care = h("p", { className: "hint warning", hidden: true });
+  const limitNote = h("p", { className: "hint warning", hidden: true });
   let transmits = false, lowered = false;
   // For a stored power that the chip refuses, the driver takes the next lower
   // one. Its state tells when there is none and the radio only receives.
@@ -61,13 +64,18 @@ function radioCard(group, title, { pa, output_curve: curve }, onMode, first) {
   const own = (...keys) => keys.map((key) => group + "." + key), theForm = () => form;
   const page = sheet(title, [h("p", { className: "state" }, state), reason, unfit,
     ...own("enable", "chip", "mode"), hint, ...own("freq", "freq_offset", "pa_gain", "max_power", "power"), power, explained, care,
-    ...own("lna_gain", "rx_boost", "cad", "preamble", "bandwidth", "ax25"), "transmit.tx_timeslot",
+    ...own("lna_gain", "rx_boost", "cad", "preamble", "bandwidth", "ax25", "truncate"), limitNote, "transmit.tx_timeslot",
     { title: text.loraPart, items: [...own("sf", "sync", "cr"), presetButtons(["vhf", "uhf", "cb"], theForm)] },
     { title: text.fskPart, items: [...own("bitrate", "shaping", "encoding"), presetButtons(["g3ruh", "ais"], theForm)] },
   ]);
   const form = page.add(group, { onEdit: (key, now) => key === "mode" ? usual[now] : null, onDraw: (value) => {
     hint.textContent = help.modeHints[value("mode")] || "";
-    form.line("ax25").hidden = [2, 4].includes(value("mode")); // APRS over FSK is AX.25
+    const isFsk = [2, 4].includes(value("mode"));
+    form.line("ax25").hidden = isFsk; // APRS over FSK is AX.25
+    // The FIFO of an SX127x holds 64 bytes. Other chips take longer frames.
+    const limited = isFsk && !refill && sx127x(value("chip"));
+    form.line("truncate").hidden = limitNote.hidden = !limited;
+    limitNote.textContent = limited ? (value("truncate") ? help.longCut : help.longDropped) : "";
     showPower();
     onMode();
   } });
@@ -133,10 +141,12 @@ function aisCard() {
 }
 
 export default async function radio(page) {
-  const { radios } = await get("system");
+  // The DIO1 pin of radio 1. Radio 2 does not use one to send.
+  const [{ radios }, pins] = await Promise.all([get("system"), get("settings/radio_pins").catch(() => null)]);
+  const dio1 = pins?.fields.find((field) => field.key === "irq_pin")?.value >= 0;
   const ais = aisCard(), forms = [];
   const onMode = () => ais.show(forms.some((form) => form.value("mode") === aisMode));
-  forms.push(radioCard("radio", text.radio1, radios[0], onMode, true));
+  forms.push(radioCard("radio", text.radio1, radios[0], onMode, true, dio1));
   if (radios[1]) forms.push(radioCard("radio2", text.radio2, radios[1], onMode));
   page.append(...forms.map((form) => form.card), ais);
   poll(page, "radio", 3, (now) => forms.forEach((form) => form.show(now)));

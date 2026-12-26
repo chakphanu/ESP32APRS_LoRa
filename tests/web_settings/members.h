@@ -28,7 +28,7 @@ inline std::vector<Member> membersOf(Configuration &c)
         add("freq_offset", radio->freq_offset), add("power", radio->power), add("pa_gain", radio->pa);
         add("max_power", radio->max_power), add("lna_gain", radio->lna_ext), add("rx_boost", radio->rx_boost);
         add("bandwidth", radio->bw), add("preamble", radio->preamble), add("sf", radio->sf), add("cr", radio->cr);
-        add("sync", radio->sync), add("ax25", radio->ax25), add("cad", radio->cad), add("bitrate", radio->br);
+        add("sync", radio->sync), add("ax25", radio->ax25), add("truncate", radio->truncate), add("cad", radio->cad), add("bitrate", radio->br);
         add("shaping", radio->shaping), add("encoding", radio->encoding);
     }
     path = "transmit";

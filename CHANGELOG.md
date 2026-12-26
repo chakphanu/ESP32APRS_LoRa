@@ -92,6 +92,9 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 ### Added
 
+- **Truncate Long Frames**, a setting of each radio for an SX127x with G3RUH or GFSK. Such a radio sends at most 64
+  bytes without DIO1, and radio 2 always. A longer frame is not sent, as before; with the box ticked the information
+  field is shortened and the frame is encoded again. The page Radio warns of the limit. Off by default.
 - About shows "PSRAM in Chip (eFuse)": what the ESP32-S3 has in its package, also when the firmware is built without
   PSRAM. Other chips show `--`.
 - NAWS4 can send its log to a syslog server by UDP, set on the page System; off by default. The log also tells whether

@@ -51,6 +51,21 @@ APRS over FSK is defined on AX.25 frames. G3RUH and GFSK now send and receive AX
 to, and the page Radio hides the setting for these modes. Plain text over GFSK is gone: a station that still sends it is
 not heard, and it has to switch AX.25 on. LoRa is not changed.
 
+### FSK on an SX127x: a long frame can be cut instead of dropped
+
+An SX127x sends at most 64 bytes in G3RUH and GFSK when it cannot be refilled during the transmit: radio 1 without
+DIO1, and radio 2 always. A longer frame is not sent and counts as dropped. This stays the default.
+
+- The new setting **Truncate Long Frames** of each radio sends such a frame with a shorter information field instead.
+  The call signs and the path stay, and the frame is encoded again, so a receiver accepts it. As much as fits is kept,
+  and the log says how many bytes were cut. If not one byte of information fits, the frame is dropped.
+- Little is left. With plain letters as information: 43 bytes with GFSK and 36 with G3RUH without a path, 29 and 22 with
+  two digipeaters. Other contents can differ by some bytes.
+- A cut weather, telemetry or message packet can be read as a wrong value, and a cut message loses its number and is
+  not acknowledged. A character of several bytes, such as a Thai one, can be cut in the middle.
+- The page Radio shows the setting and a warning only where the limit holds: an SX127x in G3RUH or GFSK, for radio 1
+  only when no DIO1 pin is set. LoRa and other chips are not changed.
+
 ### NAWS4: the core libraries are built for this station
 
 - About 17 KB more RAM is free. The build of NAWS4 compiles the libraries of the Arduino core again, without what this

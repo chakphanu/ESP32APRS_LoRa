@@ -22,6 +22,7 @@ for variant in single dual one_watt; do
     if [ "$variant" = dual ]; then
         timeout 60 "$out/$variant" fsk-roundtrip >/dev/null
         timeout 60 "$out/$variant" fsk-limits >/dev/null
+        timeout 60 "$out/$variant" fsk-truncate >/dev/null
     fi
     extra=
     if [ "$variant" = dual ]; then extra="async fixed-fail fifo-takeover mixed"; fi

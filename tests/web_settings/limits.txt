@@ -15,6 +15,7 @@ radio.sf  5..12 /1 unused  on: 5..12 /1
 radio.cr  5..8 /1 unused  on: 5..8 /1
 radio.sync  0..255 /1 unused hex  on: 0..255 /1 hex
 radio.ax25  flag
+radio.truncate  flag
 radio.cad  flag unused  on: flag
 radio.bitrate  2.4..300 kbps  on: 2.4..300 kbps unused
 radio.shaping  0=None 1=BT 0.3 2=BT 0.5 4=BT 1.0 3=BT 0.7  on: 0=None 1=BT 0.3 2=BT 0.5 4=BT 1.0 3=BT 0.7 unused
@@ -35,6 +36,7 @@ radio2.sf  5..12 /1 unused  on: 6..12 /1
 radio2.cr  5..8 /1 unused  on: 5..8 /1
 radio2.sync  0..255 /1 unused hex  on: 0..255 /1 hex
 radio2.ax25  flag
+radio2.truncate  flag
 radio2.cad  flag unused  on: flag
 radio2.bitrate  2.4..300 kbps  on: 0.5..300 kbps unused
 radio2.shaping  0=None 1=BT 0.3 2=BT 0.5 4=BT 1.0 3=BT 0.7  on: 0=None 1=BT 0.3 2=BT 0.5 4=BT 1.0 unused

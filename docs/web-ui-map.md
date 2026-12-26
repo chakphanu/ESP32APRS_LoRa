@@ -61,6 +61,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | Preamble Length |  | `radio.preamble` |
 | BW |  | `radio.bandwidth` |
 | AX.25 Protocol |  | `radio.ax25` |
+| (new) | Truncate Long Frames | `radio.truncate` |
 | TX Time Slot |  | `transmit.tx_timeslot` |
 
 ### LoRa Modem Configuration
@@ -98,6 +99,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | Preamble Length |  | `radio2.preamble` |
 | Band Width |  | `radio2.bandwidth` |
 | AX.25 Protocol |  | `radio2.ax25` |
+| (new) | Truncate Long Frames | `radio2.truncate` |
 
 ### LoRa Modem Configuration of radio 2
 

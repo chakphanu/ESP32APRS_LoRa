@@ -160,7 +160,8 @@ static_assert(sizeof(SensorInfo::unit) >= unitBytes + sizeof(unitMark));
     SAVED(prefix "LNAExt", radio.lna_ext), SAVED(prefix "Mode", radio.mode),                            \
     SAVED(prefix "AX25", radio.ax25), SAVED(prefix "BR", radio.br),                                     \
     SAVED(prefix "Shaping", radio.shaping), SAVED(prefix "Encoding", radio.encoding),                   \
-    SAVED(prefix "RxBoost", radio.rx_boost), SAVED_OR(prefix "CAD", radio.cad, true)
+    SAVED(prefix "RxBoost", radio.rx_boost), SAVED_OR(prefix "CAD", radio.cad, true),                   \
+    SAVED(prefix "Truncate", radio.truncate)
 
 #define RADIO_PINS(prefix, radio)                                                                       \
     PIN(prefix "Tx", radio.tx_gpio), PIN(prefix "Rx", radio.rx_gpio),                                   \
