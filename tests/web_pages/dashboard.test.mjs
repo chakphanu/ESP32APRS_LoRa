@@ -4,14 +4,16 @@ import { document, settle } from "./dom.mjs";
 
 let system = { vpn: true, mqtt: false, modem: false };
 const state = { igate: true, digi: false, wx: false, tracker: true, aprs_is: false, aprs_is_rx: true, vpn: true };
-const statistics = { radio_rx: 1, packet_rx: 2, packet_tx: 3, rf2inet: 4, inet2rf: 5, digi: 6, drop: 7, error: 8, wifi_rssi: null, heard: 1 };
+const statistics = { radio_rx: 1, packet_rx: 2, packet_tx: 3, rf2inet: 4, inet2rf: 5, digi: 6, drop: 7, error: 8, wifi_rssi: null, heard: 1,
+  radios: [{ rx_airtime: 12345, crc_errors: 2 }] };
 const device = { uptime: 90061, ram: 100000, ram_size: 300000, files: 1024, files_size: 2048, cpu: 160, cpu_temperature: null, time_zone: -3.5, wifi: 1,
   radios: [{ on: true, mode: 1, frequency: 433.775, bandwidth: 125, sf: 12, cr: 5, bitrate: 9.6, power: 30, pa: "none", output: 30, output_estimate: false, gain: 2 }] };
-const base = { killed: false, symbol: "/>", path: "", radio: 1, position: true, ambiguity: 0, distance: 5.04, bearing: 90, count: 1, rssi: -90.5, freq_error: 0 };
+const base = { killed: false, symbol: "/>", path: "", radio: 1, position: true, ambiguity: 0, distance: 5.04, bearing: 90, count: 1, rssi: -90.5, freq_error: 0,
+  snr: -4.5, airtime: 1810, coding_rate: 5 };
 let stations = [
   { ...base, row: 0, time: 86400, call: "A" },
-  { ...base, row: 1, time: 90000, call: "C", object: "<b>O", killed: true, path: "X*,WIDE1", distance: 12.6, ambiguity: 2, freq_error: -20, symbol: "" },
-  { ...base, row: 3, time: 90001, call: "B", path: "TCPIP*,qAC,T2", radio: 0, position: false, distance: null, bearing: null, rssi: null, freq_error: null },
+  { ...base, row: 1, time: 90000, call: "C", object: "<b>O", killed: true, path: "X*,WIDE1", distance: 12.6, ambiguity: 2, freq_error: -20, symbol: "", snr: 7.2, airtime: null, coding_rate: null },
+  { ...base, row: 3, time: 90001, call: "B", path: "TCPIP*,qAC,T2", radio: 0, position: false, distance: null, bearing: null, rssi: null, freq_error: null, snr: null, airtime: null, coding_rate: null },
 ];
 let detail = null;
 const asked = [], pictures = [], create = document.createElement;
@@ -37,16 +39,16 @@ assert.ok(card("GPS").hidden);
 assert.deepEqual([...card("Modes").all()].filter((n) => n.className.startsWith("pill")).map((n) => n.className + n.textContent), ["pill onIGATE", "pill offDIGI", "pill offWX", "pill onTRACKER"]);
 assert.deepEqual([...card("Network").all()].filter((n) => n.className.startsWith("pill")).map((n) => n.className + n.textContent), ["pill partAPRS-IS (RX only)", "pill onVPN"]);
 assert.deepEqual(values("STATISTICS"), ["1", "2", "3", "4", "5", "6", "7/8"]);
-assert.deepEqual(values("Radio Info"), ["433.775 MHz", "LoRa", "125 kHz", "12/5", "+30dBm(1.00W)", "2 dB"]);
+assert.deepEqual(values("Radio Info"), ["433.775 MHz", "LoRa", "125 kHz", "12/5", "+30dBm(1.00W)", "2 dB", "12.3 s (0.34%)", "2"]);
 assert.deepEqual(all("DT").slice(0, 5).map((n) => n.textContent), ["Up Time", "RAM(KByte)", "SPIFFS(KByte)", "CPU(Mhz)", "CPU.Temp(\u00b0C)"]);
 assert.deepEqual(all("DD").slice(0, 5).map((n) => n.textContent), ["1D 01:01:01", "195.3/97.7/293.0used/free/total", "1.0/1.0/2.0used/free/total", "160", "--"]); // The device gives the free RAM.
 
 // The newest first, at the time of the device.
 assert.equal(all("TH")[0].textContent, "Time (-3.5)");
 assert.deepEqual(table(), [
-  ["01d 21:30", "/>", "B", "INET:T2", "-", "1", "-", "-"],
-  ["01d 21:30", "-", "<b>O(C)", "DIGI(RF1): X*,WIDE1", "~13km/90\u00b0", "1", "-90.5", "-20"],
-  ["01d 20:30", "/>", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5", "-"]]);
+  ["01d 21:30", "/>", "B", "INET:T2", "-", "1", "-", "-", "-", "-"],
+  ["01d 21:30", "-", "<b>O(C)", "DIGI(RF1): X*,WIDE1", "~13km/90\u00b0", "1", "-90.5", "7.2", "-20", "--"],
+  ["01d 20:30", "/>", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5", "-4.5", "-", "1810"]]);
 // The picture takes the place of its characters when it has arrived.
 const [first, second] = pictures;
 assert.equal(first.src, "http://aprs.nakhonthai.net/symbols/icons/62-1.png");
@@ -63,6 +65,13 @@ head("DX").dispatchEvent(new Event("click"));
 assert.equal(order(), "<b>O(C) A B");
 head("Callsign").dispatchEvent(new Event("click"));
 assert.equal(order(), "<b>O(C) A B");
+// SNR and airtime sort like the other values.
+head("SNR").dispatchEvent(new Event("click"));
+assert.equal(order(), "A <b>O(C) B");
+head("SNR").dispatchEvent(new Event("click"));
+assert.equal(order(), "<b>O(C) A B");
+head("Airtime").dispatchEvent(new Event("click"));
+assert.equal(order().split(" ")[0], "A");
 
 // The name of the network only on request. The next answer keeps it.
 assert.ok(!asked.includes("device/network") && !page.textContent.includes("Home"));
@@ -76,10 +85,13 @@ await new Promise((done) => setTimeout(done, 3200));
 await wait();
 assert.ok(asked.includes("statistics") && !asked.includes("stations"));
 statistics.heard = 2;
+// The counters of the radios follow while the page is open. Unknown is never 0.
+statistics.radios = [{ rx_airtime: null, crc_errors: 3 }];
 stations = [];
 await new Promise((done) => setTimeout(done, 3100));
 await wait();
 assert.ok(asked.includes("stations") && !table().length && card("LAST").textContent.includes("Waiting for packets"));
+assert.deepEqual(values("Radio Info").slice(-2), ["--", "3"]);
 
 const { showStation } = await import(process.env.WEB + "/heard.js");
 const made = document.createElement;
@@ -89,8 +101,47 @@ detail = { ...base, parsed: true, row: 0, time: 0, call: "A", types: ["object", 
 await showStation(page, stations[0] || detail, String);
 const rows = Object.fromEntries(all("DIALOG")[0].children[1].children[0].children.reduce((list, n, i, nodes) => (i % 2 ? list : [...list, [n.textContent, nodes[i + 1].textContent]]), []));
 assert.equal(all("DIALOG")[0].children[0].textContent, "O(A)");
-assert.deepEqual([rows.Position, rows.Altitude, rows.Speed, rows.Temperature, rows.Telemetry, rows["A2 Volt"], rows["A3 "], rows["Received by"]],
-  ["13.75000\u00b0 S, 100.50000\u00b0 E", "0 m", undefined, "25 \u00b0C", "#3  (Z)", "19.9 V (sent as 199)", "7 ", "RF1, -90.5 dBm, SNR -4, 5 Hz"]);
+assert.deepEqual([rows.Position, rows.Altitude, rows.Speed, rows.Temperature, rows.Telemetry, rows["A2 Volt"], rows["A3 "], rows["Received by"], rows.Airtime, rows["Coding Rate"]],
+  ["13.75000\u00b0 S, 100.50000\u00b0 E", "0 m", undefined, "25 \u00b0C", "#3  (Z)", "19.9 V (sent as 199)", "7 ", "RF1, -90.5 dBm, SNR -4, 5 Hz", "1810 ms", "4/5"]);
+// Without statistics of the station there is no graph, and no word about digipeaters.
+const drawn = (tag) => [...all("DIALOG")[0].all()].filter((n) => n.tagName === tag);
+const said = (words) => all("DIALOG")[0].textContent.includes(words);
+assert.ok(!drawn("SVG").length && !said("Signal statistics") && !said("digipeater") && said("taken to be ours"));
+all("DIALOG")[0].close();
+const popup = async (change) => {
+  detail = { ...detail, ...change };
+  await showStation(page, detail, (t) => "T" + t);
+  const nodes = drawn("DT");
+  return Object.fromEntries(nodes.map((n) => [n.textContent, n.parent.children[n.parent.children.indexOf(n) + 1].textContent]));
+};
+const marks = (svg) => [...svg.all()].filter((n) => n.tagName === "CIRCLE").map((n) => [n.attributes.get("class") || "", n.attributes.get("cx"), n.attributes.get("cy")]);
+const labels = (svg) => [...svg.all()].filter((n) => n.tagName === "TEXT").map((n) => n.textContent);
+let seen = await popup({ signal: { direct: 2, digipeated: 1, airtime: 5460, rssi_min: -110, rssi_avg: -105.2, rssi_max: -100.5, snr_min: -5, snr_avg: 1.1, snr_max: 7.2,
+  samples: [[10, -110, -5, 0], [20, -100.5, 7.2, 0], [30, -30, 12, 1]] } });
+assert.deepEqual([seen["Direct / digipeated"], seen["RSSI min / avg / max"], seen["SNR min / avg / max"], seen["Total airtime"]],
+  ["2 / 1", "-110 / -105.2 / -100.5 dBm", "-5 / 1.1 / 7.2 dB", "5.5 s"]);
+let [rssi, snr] = drawn("SVG");
+assert.equal(rssi.namespaceURI, "http://www.w3.org/2000/svg");
+assert.deepEqual(drawn("FIGCAPTION").map((n) => n.textContent), ["RSSI (dBm)", "SNR (dB)"]);
+// The range of what is drawn, the digipeated frame too. The oldest is at the left.
+assert.deepEqual([labels(rssi), labels(snr)], [["-30", "-110"], ["12", "-5"]]);
+assert.deepEqual(marks(rssi).map((m) => m[0]), ["", "", "hop"]);
+assert.ok(+marks(rssi)[0][1] < +marks(rssi)[1][1] && +marks(rssi)[1][1] < +marks(rssi)[2][1]);
+assert.ok(+marks(rssi)[0][2] > +marks(rssi)[1][2] && +marks(rssi)[1][2] > +marks(rssi)[2][2]);
+assert.ok(said("T10 - T30") && said("that of the digipeater") && said("taken to be ours"));
+all("DIALOG")[0].close();
+// Only digipeated frames, one sample, no SNR and nothing about airtime.
+seen = await popup({ airtime: null, coding_rate: null, snr: null, freq_error: null,
+  signal: { direct: 0, digipeated: 1, airtime: null, rssi_min: null, rssi_avg: null, rssi_max: null, snr_min: null, snr_avg: null, snr_max: null, samples: [[30, -30, null, 1]] } });
+assert.deepEqual([seen["RSSI min / avg / max"], seen["SNR min / avg / max"], seen["Total airtime"], seen.Airtime, seen["Coding Rate"], seen["Received by"]],
+  ["--", "--", "--", "--", "--", "RF1, -90.5 dBm, SNR --"]);
+assert.equal(drawn("SVG").length, 1);
+assert.deepEqual([labels(drawn("SVG")[0]), marks(drawn("SVG")[0]).map((m) => m[0])], [["-30"], ["hop"]]);
+assert.ok(!said("taken to be ours") && said("that of the digipeater"));
+all("DIALOG")[0].close();
+// The Internet has no signal.
+seen = await popup({ radio: 0, rssi: null, signal: undefined });
+assert.deepEqual([seen["Received by"], seen.Airtime, seen["Coding Rate"]], ["INET", undefined, undefined]);
 all("DIALOG")[0].close();
 assert.ok(!all("DIALOG").length);
 detail = null;
@@ -105,7 +156,7 @@ for (const [change, wanted] of [
   page.replaceChildren();
   await (await import(process.env.WEB + "/dashboard.js")).default(page);
   await wait();
-  assert.deepEqual(values("Radio Info").slice(4, -1), wanted);
+  assert.deepEqual(values("Radio Info").slice(4, -3), wanted);
   assert.equal(card("Radio Info").textContent.includes("Output after external PA"), wanted.length > 1);
 }
 // During a format nobody knows the room of the files.

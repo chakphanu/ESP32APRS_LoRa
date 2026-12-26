@@ -21,6 +21,7 @@ struct StationWork
     pbuf_t frame;
     pkgListType packet;
     TelemetryType telemetry;
+    aprs::HeardSignal signal;
     char raw[aprs::tnc2Capacity + 1];
     char source[12], destination[12], path[160];
 
@@ -31,8 +32,10 @@ struct StationWork
 
 // Room for one row of the list.
 constexpr size_t stationCapacity = 768;
+// Room for the signal statistics, and for one sample of them.
+constexpr size_t signalCapacity = 256 + 32 * aprs::HeardSignal::ringSize;
 // Room for the packet, its longest text and the names around it, every byte escaped.
-constexpr size_t stationDetailCapacity = 2048 + 6 * (aprs::tnc2Capacity + sizeof(AprsPacket::data));
+constexpr size_t stationDetailCapacity = 2048 + 6 * (aprs::tnc2Capacity + sizeof(AprsPacket::data)) + signalCapacity;
 
 // One JSON object each. They return its length, or 0 when there is nothing to show.
 size_t writeStation(StationWork &work, int row, const StationView &view, char *out, size_t capacity);

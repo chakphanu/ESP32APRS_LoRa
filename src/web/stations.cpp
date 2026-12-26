@@ -53,6 +53,10 @@ bool hasObject(const pbuf_t &frame)
     return frame.packettype & (T_OBJECT | T_ITEM) && frame.srcname && frame.srcname_len && frame.srcname_len < 10;
 }
 
+// Only a radio measures anything, and only LoRa the SNR and the frequency error.
+bool onRadio(const pkgListType &packet) { return packet.rfch == 1 || packet.rfch == 2; }
+bool onLora(const pkgListType &packet, const StationView &view) { return onRadio(packet) && view.lora[packet.rfch - 1]; }
+
 // What the list and the detail have in common.
 void describe(JsonObject &json, const StationWork &work, const StationView &view)
 {
@@ -76,9 +80,47 @@ void describe(JsonObject &json, const StationWork &work, const StationView &view
     json.real("bearing", measured, measured ? ParseAPRS::direction(view.longitude, view.latitude, frame.lng, frame.lat) : 0, 0);
 
     json.number("count", packet.pkg);
-    const bool heard = packet.rfch == 1 || packet.rfch == 2;
+    const bool heard = onRadio(packet);
     json.real("rssi", heard, packet.rssi, 1);
-    json.real("freq_error", heard && view.lora[packet.rfch - 1], packet.freqErr, 0);
+    json.real("freq_error", onLora(packet, view), packet.freqErr, 0);
+    json.real("snr", onLora(packet, view), packet.snr, 1);
+    // 0 = the frame did not tell it.
+    json.real("airtime", heard && packet.airtimeMs, packet.airtimeMs, 0);
+    json.real("coding_rate", heard && packet.codingRate, packet.codingRate, 0);
+}
+
+// What the radio of the row has heard of the station: the statistics, which leave out
+// the digipeated frames, and the last frames as [time, RSSI, SNR, digipeated].
+void describeSignal(JsonObject &json, StationWork &work, const StationView &view)
+{
+    aprs::HeardSignal &signal = work.signal;
+    if (!onRadio(work.packet) || !snapshotSignal(work.packet.calsign, work.packet.rfch, signal))
+        return;
+    const bool direct = signal.direct, snr = direct && onLora(work.packet, view);
+    const double count = direct ? signal.direct : 1;
+    json.beginObject("signal");
+    json.number("direct", signal.direct);
+    json.number("digipeated", signal.digipeated);
+    json.real("airtime", signal.airtimeMs, signal.airtimeMs, 0);
+    json.real("rssi_min", direct, signal.rssiMin10 / 10.0, 1);
+    json.real("rssi_avg", direct, signal.rssiSum10 / 10.0 / count, 1);
+    json.real("rssi_max", direct, signal.rssiMax10 / 10.0, 1);
+    json.real("snr_min", snr, signal.snrMin4 / 4.0, 1);
+    json.real("snr_avg", snr, signal.snrSum4 / 4.0 / count, 1);
+    json.real("snr_max", snr, signal.snrMax4 / 4.0, 1);
+    json.beginList("samples");
+    for (unsigned i = 0; i < signal.count; ++i)
+    {
+        const aprs::SignalSample &sample = signal.sample(i);
+        json.beginRow();
+        json.item(static_cast<long long>(sample.time));
+        json.itemReal(true, sample.rssi10 / 10.0, 1);
+        json.itemReal(onLora(work.packet, view), sample.snr4 / 4.0, 1);
+        json.item(int{sample.digipeated});
+        json.endRow();
+    }
+    json.endList();
+    json.endItem();
 }
 
 void describeWeather(JsonObject &json, const fap_wx_report_t &wx)
@@ -200,8 +242,7 @@ size_t writeStationDetail(StationWork &work, int row, const StationView &view, c
         describeWeather(json, frame.wx_report);
     if (work.parsed)
         describeTelemetry(json, work);
-    const bool heard = packet.rfch == 1 || packet.rfch == 2;
-    json.real("snr", heard && view.lora[packet.rfch - 1], packet.snr, 1);
+    describeSignal(json, work, view);
     json.number("length", packet.length - 1);
     json.text("raw", work.raw);
     return json.finish();

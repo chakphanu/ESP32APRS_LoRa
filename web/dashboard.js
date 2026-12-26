@@ -15,14 +15,24 @@ function watts(dbm) {
   return `${signed(dbm)}dBm(${mw >= 1000 ? (mw / 1000).toFixed(2) + "W" : Math.round(mw) + "mW"})`;
 }
 
+// The received airtime, also as the part of an hour that it is.
+const busy = (ms) => (ms == null ? text.unknown : `${(ms / 1000).toFixed(1)} s (${(ms / 36000).toFixed(2)}%)`);
+
 function radioFacts(radio, first) {
   // Watts only of what comes out toward the antenna.
   const lora = radio.mode === 1, behind = radio.pa === "fitted" || radio.output_estimate;
   const node = facts(first ? text.radioInfo : text.radio2Info,
-    [text.frequency, text.modem, "BW", lora ? "SF/CR" : labels.bitrate, labels.power, ...(behind ? [text.output] : []), text.rxGain]);
+    [text.frequency, text.modem, "BW", lora ? "SF/CR" : labels.bitrate, labels.power, ...(behind ? [text.output] : []), text.rxGain,
+      text.rxAirtime, text.crcErrors]);
+  const air = h("span"), errors = h("span");
   node.set(radio.frequency.toFixed(3) + " MHz", radioModes[radio.mode] || radio.mode, radio.bandwidth + " kHz",
     lora ? radio.sf + "/" + radio.cr : radio.bitrate + " kbps", behind || radio.output == null ? signed(radio.power) + "dBm" : watts(radio.power),
-    ...(behind ? [radio.output == null ? text.notKnown : about(radio.output)] : []), radio.gain + " dB");
+    ...(behind ? [radio.output == null ? text.notKnown : about(radio.output)] : []), radio.gain + " dB", air, errors);
+  // These two come with the statistics, which are asked for more often.
+  node.load = (now) => {
+    air.textContent = busy(now?.rx_airtime);
+    errors.textContent = now?.crc_errors ?? text.unknown;
+  };
   return node;
 }
 
@@ -45,7 +55,7 @@ function wifiCard() {
 
 const columns = [
   ["time", (s) => s.time], ["icon"], ["station", stationName], ["path"], ["dx", (s) => s.distance], ["packet", (s) => s.count],
-  ["rssi", (s) => s.rssi], ["freqErr", (s) => s.freq_error],
+  ["rssi", (s) => s.rssi], ["snr", (s) => s.snr], ["freqErr", (s) => s.freq_error], ["airtime", (s) => s.airtime],
 ];
 
 function heardTable(page) {
@@ -55,9 +65,13 @@ function heardTable(page) {
   const heads = columns.map(([name, value], i) => h("th", { className: name },
     value ? h("button", { type: "button", onclick: () => { down = by === i ? !down : i === 0; by = i; draw(); } }, heardColumns[i]) : heardColumns[i]));
   const whole = (time) => deviceTime(time, zone).slice(0, 19).replace("T", " ");
+  // A narrow column may break a path after a comma, and a distance before the bearing.
+  const breakable = (words) => words.split(/(?<=[,/])/).map((part, i) => [i > 0 && h("wbr"), part].filter(Boolean));
   // A narrow column may break before the bracket, but not inside a call sign.
   const name = (s) => stationName(s).split(/(?=\()/).map((part, i) => [i > 0 && h("wbr"), h("span", null, part)].filter(Boolean));
   const cell = (name, ...value) => h("td", { className: name }, value);
+  // "--" is what a radio did not tell. A packet from the Internet has no signal at all.
+  const measured = (s, value) => value ?? (s.radio ? text.unknown : "-");
 
   // The last way of the packet. The name of a radio is its number.
   const way = ({ radio, path }) => {
@@ -84,8 +98,8 @@ function heardTable(page) {
     body.replaceChildren(...[...list].sort(rank).map((s) => h("tr", null,
       cell("time", shortTime(s.time, zone)), cell("icon", symbolIcon(s.symbol)),
       cell("station", h("button", { type: "button", className: s.killed ? "link killed" : "link", title: s.killed ? text.killed : text.details, onclick: () => showStation(page, s, whole) }, name(s))),
-      cell("path", way(s)), cell("dx", distance(s)), cell("packet", s.count),
-      cell("rssi", s.rssi ?? "-"), cell("freqErr", s.freq_error || "-"))));
+      cell("path", breakable(way(s))), cell("dx", breakable(distance(s))), cell("packet", s.count),
+      cell("rssi", s.rssi ?? "-"), cell("snr", measured(s, s.snr)), cell("freqErr", s.freq_error || "-"), cell("airtime", measured(s, s.airtime)))));
     none.hidden = list.length > 0;
   }
   const node = card([text.lastHeard + " ", h("a", { href: "#/packets" }, "[RAW]")], h("table", null, h("thead", null, h("tr", null, heads)), body), none);
@@ -126,6 +140,8 @@ export default async function dashboard(page) {
   gps.hidden = true;
   const setup = h("div", { className: "side" }), wifi = wifiCard(), heard = heardTable(page);
   page.append(top, h("div", { className: "board" }, h("div", { className: "side" }, modes, links, counters, gps, setup), heard));
+  let radios = [], loads = [];
+  const drawLoads = () => radios.forEach((node, i) => node.load(loads[i]));
 
   poll(page, "dashboard", 60, (now) => {
     const memory = (used, size) => [usage(used, size), h("small", null, text.memoryParts)];
@@ -134,7 +150,9 @@ export default async function dashboard(page) {
       ["SPIFFS(KByte)", now.files == null ? "--" : memory(now.files, now.files_size)], now.sd_size && ["SD Card(MByte)", (now.sd_size / 1048576).toFixed(1)],
       now.battery != null && ["VBat(V)", now.battery.toFixed(2)], ["CPU(Mhz)", now.cpu], ["CPU.Temp(\u00b0C)", known(now.cpu_temperature)]];
     top.replaceChildren(...tiles.filter(Boolean).map(([name, value]) => h("div", null, h("dt", null, name), h("dd", null, value))));
-    const setups = now.radios.map((radio, i) => radioFacts(radio, !i));
+    radios = now.radios.map((radio, i) => radioFacts(radio, !i));
+    drawLoads();
+    const setups = [...radios];
     if ("fan" in now) setups[0].append(h("dl", null, h("dt", null, text.fan), h("dd", null, `${known(now.fan_temperature, "\u00b0C")}/${now.fan}%`)));
     if (now.server != null) {
       const server = facts("APRS-IS SERVER", ["HOST", "PORT"]);
@@ -166,6 +184,8 @@ export default async function dashboard(page) {
   });
   poll(page, "statistics", 3, (now) => {
     counters.set(now.radio_rx, now.packet_rx, now.packet_tx, now.rf2inet, now.inet2rf, now.digi, now.drop + "/" + now.error);
+    loads = now.radios || [];
+    drawLoads();
     wifi.draw(now);
     heard.update(now.heard);
     cards.update("statistics", now);
