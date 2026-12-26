@@ -134,6 +134,17 @@ void publishUpload(AsyncWebServerRequest *request, UploadState &state)
     cleanupUpload(request);
 }
 
+// With both settings files gone there are no absent keys left to take over, and
+// a save that waits for them would fail until the next restart.
+void forgetAbsentKeys()
+{
+    if (LITTLEFS.exists(config_paths::primaryFile) || LITTLEFS.exists(config_paths::backupFile))
+        return;
+    settings::Edit edit;
+    if (edit)
+        config.keep_absent_keys = false;
+}
+
 } // namespace
 
 FileResult removeStorageFile(const String &name)
@@ -154,7 +165,10 @@ FileResult removeStorageFile(const String &name)
         return FileResult::Busy;
     if (settings::savesLocked())
         return FileResult::OnTrial;
-    return LITTLEFS.remove(path) ? FileResult::Ok : FileResult::Failed;
+    if (!LITTLEFS.remove(path))
+        return FileResult::Failed;
+    forgetAbsentKeys();
+    return FileResult::Ok;
 }
 
 FileResult beginFormat()
@@ -175,6 +189,7 @@ FileResult beginFormat()
 
 void endFormat()
 {
+    forgetAbsentKeys();
     formatting = false;
     settings::resume();
 }

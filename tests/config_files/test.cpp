@@ -266,16 +266,24 @@ static void busyDeleteAndFormat()
     reply(upload, 200);
 
     LITTLEFS.onRemove = [] { assert(!slot.pauseIfIdle()); };
+    config.keep_absent_keys = true;
     assert(removeStorageFile("/last.cfg") == FileResult::Ok && !LITTLEFS.exists(backup));
+    assert(config.keep_absent_keys); // The main file still holds them.
     LITTLEFS.onFormat = [] { assert(!slot.pauseIfIdle()); };
     assert(formatStorage() == FileResult::Ok && LITTLEFS.files.empty());
+    assert(!config.keep_absent_keys);
     assert(slot.pauseIfIdle());
     assert(slot.resume());
 
     reset();
     LITTLEFS.failFormat = true;
-    assert(formatStorage() == FileResult::Failed);
+    config.keep_absent_keys = true;
+    assert(formatStorage() == FileResult::Failed && config.keep_absent_keys);
     oldFilesIntact();
+
+    reset();
+    assert(removeStorageFile("default.cfg") == FileResult::Ok && config.keep_absent_keys);
+    assert(removeStorageFile("last.cfg") == FileResult::Ok && !config.keep_absent_keys);
     assert(slot.pauseIfIdle());
     assert(slot.resume());
 }

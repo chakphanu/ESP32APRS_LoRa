@@ -209,6 +209,9 @@ constexpr uint16_t lastPositionSequence = 8279;
 void requestPositionMetadata(const PositionTelemetrySchedule &role)
 {
     role.sequence = (role.sequence + metadataPeriod - 1) / metadataPeriod * metadataPeriod;
+    // Past the last number the names would go out now and again after the wrap.
+    if (role.sequence > lastPositionSequence)
+        role.sequence = 0;
 }
 
 void appendScheduledTelemetry(fw::aprs::LineWriter &line, const PositionTelemetrySchedule &role,
