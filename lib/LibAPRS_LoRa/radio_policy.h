@@ -126,6 +126,15 @@ constexpr bool txExpired(uint32_t nowMs, uint32_t queuedMs) { return nowMs - que
 // flag of one, would otherwise let it expire.
 constexpr bool txMayWaitForRx(uint32_t nowMs, uint32_t queuedMs) { return nowMs - queuedMs < txAgeLimitMs - 10000; }
 
+// Preamble and payload of a LoRa frame. bits is what the blocks have to carry, and
+// lowRate the low data rate optimization. codingRate is 5 to 8 for 4/5 to 4/8.
+constexpr float loraFrameMs(int32_t bits, uint8_t spreadingFactor, float symbolMs, bool lowRate, uint8_t codingRate, uint8_t preamble)
+{
+    const int32_t perBlock = 4 * (spreadingFactor - (lowRate ? 2 : 0));
+    const int32_t blocks = bits > 0 ? (bits + perBlock - 1) / perBlock : 0;
+    return (preamble + (spreadingFactor < 7 ? 14.25f : 12.25f) + blocks * codingRate) * symbolMs;
+}
+
 // Time on air of a frame from the settings, never less than the chip needs. RadioLib
 // asks the chip for its modem to work that out, and one wrong answer then divides by
 // zero. codingRate is 5 to 8 for 4/5 to 4/8.
@@ -134,10 +143,8 @@ constexpr float loraOnAirMs(uint32_t bytes, uint8_t spreadingFactor, float bandw
     // With a header and a CRC, and with the low data rate optimization wherever one of
     // the chips uses it. SF5 and SF6 have 8 bits less, which are not taken off here.
     const float symbolMs = static_cast<float>(1UL << spreadingFactor) / bandwidthKhz;
-    const int32_t perBlock = 4 * (spreadingFactor - (spreadingFactor > 10 || symbolMs >= 16 ? 2 : 0));
     const int32_t bits = static_cast<int32_t>(8 * bytes) + 44 - 4 * spreadingFactor;
-    const int32_t blocks = bits > 0 ? (bits + perBlock - 1) / perBlock : 0;
-    return (preamble + (spreadingFactor < 7 ? 14.25f : 12.25f) + blocks * codingRate) * symbolMs;
+    return loraFrameMs(bits, spreadingFactor, symbolMs, spreadingFactor > 10 || symbolMs >= 16, codingRate, preamble);
 }
 
 // The coding rate field of a received LoRa header is 1 to 4 for 4/5 to 4/8. Returns
@@ -153,7 +160,11 @@ constexpr uint32_t rxAirtimeMs(int bytes, uint8_t spreadingFactor, float bandwid
 {
     if (bytes <= 0 || !spreadingFactor || !(bandwidthKhz > 0) || !codingRate)
         return 0;
-    return static_cast<uint32_t>(loraOnAirMs(bytes, spreadingFactor, bandwidthKhz, codingRate, preamble) + 0.5f);
+    // Not loraOnAirMs(): that one must not be too short, this one has to be right. A frame
+    // that arrives uses the optimization of our own setting, from a symbol of 16 ms on.
+    const float symbolMs = static_cast<float>(1UL << spreadingFactor) / bandwidthKhz;
+    const int32_t bits = 8 * bytes + (spreadingFactor < 7 ? 36 : 44) - 4 * spreadingFactor;
+    return static_cast<uint32_t>(loraFrameMs(bits, spreadingFactor, symbolMs, symbolMs >= 16, codingRate, preamble) + 0.5f);
 }
 
 // With 16 bytes for sync word, length and CRC. Manchester sends each bit twice.

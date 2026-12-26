@@ -147,6 +147,10 @@ static void checkRxAirtime()
     // As the Semtech calculator: 41.216 ms and 3809.28 ms.
     assert(rxAirtimeMs(10, 7, 125, 5, 8) == 41);
     assert(rxAirtimeMs(60, 12, 125, 8, 8) == 3809);
+    // Exact, unlike the limit for a transmit: low data rate optimization only from a
+    // symbol of 16 ms on, as the chips are set, and 8 bits less at SF5 and SF6.
+    assert(rxAirtimeMs(60, 11, 250, 5, 8) == 616 && rxAirtimeMs(60, 12, 500, 5, 8) == 575);
+    assert(rxAirtimeMs(60, 11, 125, 5, 8) == 1479 && rxAirtimeMs(60, 6, 125, 5, 8) == 65);
     // Nothing is guessed.
     assert(rxAirtimeMs(60, 12, 125, 0, 8) == 0);
     assert(rxAirtimeMs(0, 12, 125, 8, 8) == 0 && rxAirtimeMs(-1, 12, 125, 8, 8) == 0);
