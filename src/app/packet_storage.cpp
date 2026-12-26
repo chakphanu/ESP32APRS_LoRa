@@ -37,10 +37,12 @@ void allocatePacketStorage()
     Telemetry = (TelemetryType *)allocPreferPsram(sizeof(TelemetryType) * TLMLISTSIZE);
     txQueue = (txQueueType *)allocPreferPsram(sizeof(txQueueType) * PKGTXSIZE);
     msgQueue = (msgType *)allocPreferPsram(sizeof(msgType) * PKGLISTSIZE);
+    heardSignals = (fw::aprs::HeardSignal *)allocPreferPsram(sizeof(fw::aprs::HeardSignal) * SIGNALLISTSIZE);
     fw::memory::noteBlock("Packet history", pkgList, sizeof(pkgListType) * PKGLISTSIZE);
     fw::memory::noteBlock("Telemetry", Telemetry, sizeof(TelemetryType) * TLMLISTSIZE);
     fw::memory::noteBlock("Send queue", txQueue, sizeof(txQueueType) * PKGTXSIZE);
     fw::memory::noteBlock("Messages", msgQueue, sizeof(msgType) * PKGLISTSIZE);
-    if (pkgList == NULL || Telemetry == NULL || txQueue == NULL || msgQueue == NULL)
+    fw::memory::noteBlock("Heard signals", heardSignals, sizeof(fw::aprs::HeardSignal) * SIGNALLISTSIZE);
+    if (pkgList == NULL || Telemetry == NULL || txQueue == NULL || msgQueue == NULL || heardSignals == NULL)
         log_e("Packet buffers allocation failed");
 }

@@ -22,6 +22,7 @@ static TelemetryType telemetry[TLMLISTSIZE]{};
 TelemetryType *Telemetry = telemetry;
 static pkgListType records[PKGLISTSIZE]{};
 pkgListType *pkgList = records;
+static fw::aprs::HeardSignal signals[SIGNALLISTSIZE]{};
 static std::atomic<unsigned> resizeCalls{};
 static bool failResize;
 static unsigned failAtCall;
@@ -395,6 +396,41 @@ static void testRowsPerRadio()
     resetTables();
 }
 #endif
+
+// What the radios hear goes into the table of signals, with the clock of a row.
+static void testSignals()
+{
+    resetTables();
+    heardSignals = signals;
+    const rfRxInfoType first{1, -90, 5, 30, 400, 5}, second{2, -55, 6, 11};
+    fw::aprs::HeardSignal copy{};
+    assert(!snapshotSignal("W1AW", 1, copy));
+    const char *direct = "W1AW>APRS:>Direct";
+    const int idx = pkgListUpdate(workspace, "W1AW", direct, FILTER_STATUS, false, &first);
+    assert(pkgListUpdate(workspace, "W1AW", "W1AW>APRS,HS5TQA*:>Relayed", FILTER_STATUS, false, &first) == idx);
+    assert(snapshotSignal("W1AW", 1, copy));
+    assert(copy.direct == 1 && copy.digipeated == 1 && copy.airtimeMs == 800 && copy.count == 2);
+    assert(copy.sample(1).time == static_cast<uint32_t>(records[idx].time) && copy.sample(1).digipeated);
+    assert(!snapshotSignal("W1AW", 2, copy));
+    pkgListUpdate(workspace, "W1AW", direct, FILTER_STATUS, false, &second);
+    assert(snapshotSignal("W1AW", 2, copy) && copy.direct == 1 && !copy.airtimeMs);
+    // Nothing from the Internet, a TNC or KISS.
+    const rfRxInfoType tnc{};
+    pkgListUpdate(workspace, "N0NET", "N0NET>APRS:>x", FILTER_STATUS, true);
+    pkgListUpdate(workspace, "N0TNC", "N0TNC>APRS:>x", FILTER_STATUS, true, &first);
+    pkgListUpdate(workspace, "N0KISS", "N0KISS>APRS:>x", FILTER_STATUS, false, &tnc);
+    for (const char *call : {"N0NET", "N0TNC", "N0KISS"})
+        for (const uint8_t radio : {0, 1, 2})
+            assert(!snapshotSignal(call, radio, copy));
+    // A third-party packet makes no row, but the gateway was heard.
+    assert(pkgListUpdate(workspace, "N0GW", "N0GW>APRS:}K1ABC>APRS:>x", FILTER_THIRDPARTY, false, &first) == -1);
+    assert(snapshotSignal("N0GW", 1, copy) && copy.direct == 1);
+    assert(!snapshotSignal("K1ABC", 1, copy));
+    heardSignals = nullptr;
+    assert(!snapshotSignal("W1AW", 1, copy));
+    assert(pkgListUpdate(workspace, "W1AW", direct, FILTER_STATUS, false, &first) >= 0);
+    resetTables();
+}
 
 static void testEviction()
 {
@@ -1060,6 +1096,7 @@ int main()
     testRowsPerRadio();
 #endif
     testEviction();
+    testSignals();
     testFullTelemetryCache();
     testBase91Owners();
     testDigitalTelemetry();

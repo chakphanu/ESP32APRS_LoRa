@@ -14,6 +14,8 @@
 #include <memory>
 
 fw::TaskMutex fw::aprs::historyMutex;
+// Allocated at each boot, so not in the RTC memory of the other tables.
+fw::aprs::HeardSignal *heardSignals;
 
 using fw::aprs::historyMutex;
 using fw::aprs::TelemetryOwner;
@@ -357,6 +359,16 @@ int snapshotStations(StationRow (&rows)[6], bool byCount)
     return count;
 }
 
+bool snapshotSignal(const char *call, uint8_t rfch, fw::aprs::HeardSignal &out)
+{
+    std::lock_guard<fw::TaskMutex> guard(historyMutex);
+    const auto *const entry = fw::aprs::findSignal(heardSignals, SIGNALLISTSIZE, call, rfch);
+    if (!entry)
+        return false;
+    out = *entry;
+    return true;
+}
+
 // All internal RF metadata comes from the queue item, never from a live radio.
 int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const char *raw,
                   uint16_t type, bool channel, const rfRxInfoType *rf)
@@ -402,6 +414,16 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
             parsed = frame.get();
     }
 
+    const time_t stamp = time(NULL);
+    const uint8_t rfch = !channel && rf ? rf->rfch : 0;
+    // Also of a third-party packet, which makes no row: its gateway was heard.
+    if (rfch)
+    {
+        const bool digipeated = fw::aprs::hasDigipeated(raw);
+        std::lock_guard<fw::TaskMutex> guard(historyMutex);
+        fw::aprs::noteSignal(heardSignals, SIGNALLISTSIZE, callsign, stamp, *rf, digipeated);
+    }
+
     const time_t tlmStamp = parsed ? now() : 0;
     if (wrappedRf)
     {
@@ -414,8 +436,6 @@ int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const
         return -1;
     }
 
-    const time_t stamp = time(NULL);
-    const uint8_t rfch = !channel && rf ? rf->rfch : 0;
     // A row keeps its storage for the longest text it has held, in steps that
     // let a few more characters fit. Lengths change with most packets, so an
     // exact size would allocate for most of them.

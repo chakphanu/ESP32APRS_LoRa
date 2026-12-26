@@ -7,11 +7,17 @@
 #include <time.h>
 #include <memory>
 #include "radio/rx_info.h"
+#include "aprs/heard_signals.h"
 #include "aprs/telemetry_owner.h"
 
 // Board capacities; host tests can exercise smaller tables.
 #ifndef TLMLISTSIZE
 #define TLMLISTSIZE (fw::feature::psram ? 100 : 5)
+#endif
+
+// Stations of which the signal is kept, one for each radio that hears them.
+#ifndef SIGNALLISTSIZE
+#define SIGNALLISTSIZE (fw::feature::psram ? 30 : 20)
 #endif
 
 #ifndef PKGLISTSIZE
@@ -111,6 +117,9 @@ struct HistoryWorkspace
 // The history copies call and raw. Nothing keeps a pointer into the workspace.
 int pkgListUpdate(fw::aprs::HistoryWorkspace &workspace, const char *call, const char *raw,
                   uint16_t type, bool channel, const rfRxInfoStruct *rf = nullptr);
+
+// Copies what the radio 1 or 2 has heard of a station. False when nothing is kept.
+bool snapshotSignal(const char *call, uint8_t rfch, fw::aprs::HeardSignal &out);
 
 // Changes with every packet that the history has taken.
 uint32_t packetHistoryVersion();
