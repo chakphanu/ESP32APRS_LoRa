@@ -17,7 +17,7 @@ const presets = {
 // A modem chosen by hand gets the usual values as well, except where the user has
 // entered another one.
 const { mode: _, ax25: __, ...lora } = presets.uhf;
-const usual = { 1: lora, 2: { freq: 433.275, ...fsk, ax25: true }, 3: { freq: 161.975, ...fsk }, 4: { freq: 433.275, ...fsk } };
+const usual = { 1: lora, 2: { freq: 433.275, ...fsk, ax25: true }, 3: { freq: 161.975, ...fsk }, 4: { freq: 433.275, ...fsk, ax25: true } };
 
 // What comes out of a PA behind the chip, or null: from the points of the board, with
 // straight lines between them, or from the gain that the user has entered.
@@ -67,6 +67,7 @@ function radioCard(group, title, { pa, output_curve: curve }, onMode, first) {
   ]);
   const form = page.add(group, { onEdit: (key, now) => key === "mode" ? usual[now] : null, onDraw: (value) => {
     hint.textContent = help.modeHints[value("mode")] || "";
+    form.line("ax25").hidden = [2, 4].includes(value("mode")); // APRS over FSK is AX.25
     showPower();
     onMode();
   } });

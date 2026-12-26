@@ -10,7 +10,7 @@ tree=$(realpath "${1:-../..}")
 if [ -n "${2:-}" ]; then mkdir -p "$2"; out=$(realpath "$2"); else out=$(mktemp -d); trap 'rm -rf "$out"' EXIT; fi
 lib="$tree/lib/LibAPRS_LoRa"
 . ./sources.sh
-cases="lora-ax25 lora-text lora-fixed g3ruh-fixed g3ruh-fifo g3ruh-sx126x gfsk-fixed gfsk-fifo gfsk-sx126x gfsk-text-fixed gfsk-text-fifo gfsk-text-sx126x ais ais-fixed cadence init-fail"
+cases="lora-ax25 lora-text lora-fixed g3ruh-fixed g3ruh-fifo g3ruh-sx126x gfsk-fixed gfsk-fifo gfsk-sx126x ais ais-fixed cadence init-fail"
 for variant in single dual one_watt; do
     flags="-DOWN_BOARD -DFW_BOARD=own_board"
     if [ "$variant" = dual ]; then flags="-DOWN_BOARD -DFW_BOARD=own_board -DRF2"; fi

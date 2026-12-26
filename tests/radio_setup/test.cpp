@@ -9,6 +9,7 @@
 #include "commands/setting_commands.h"
 #include "config_persistence.h"
 #include "radio/setup.h"
+#include "../../src/radio/chip_settings.h"
 #include <cassert>
 #include <tuple>
 #include <cstdlib>
@@ -76,12 +77,28 @@ static bool same(const RadioSettings &a, const RadioSettings &b)
 static bool isStored(const RadioSettings &settings, uint8_t channel)
 {
     const RadioConfig &r = channel == 1 ? config.rf : config.rf1;
-    return same(settings, {r.en, r.type, r.mode, r.ax25, r.cad, r.dio1_gpio, static_cast<float>(r.lna_ext), r.rx_boost,
+    const bool ax25 = r.ax25 || r.mode == RF_MODE_GFSK || r.mode == RF_MODE_G3RUH;
+    return same(settings, {r.en, r.type, r.mode, ax25, r.cad, r.dio1_gpio, static_cast<float>(r.lna_ext), r.rx_boost,
                            r.bw, config.rf.sclk_gpio, config.rf.miso_gpio, config.rf.mosi_gpio, r.nss_gpio, r.dio0_gpio,
                            r.reset_gpio, r.rx_gpio, r.tx_gpio, r.freq, r.freq_offset, r.br, r.sf, r.cr, r.sync, r.power,
                            r.preamble, r.shaping, r.encoding});
 }
 static bool ready(uint8_t channel) { return static_cast<bool>(SameSettings(channel)); }
+// APRS over FSK is AX.25, whatever the stored flag says. LoRa keeps the choice.
+static void testFskIsAx25()
+{
+    const Configuration before = config;
+    const struct { uint8_t mode; bool always; } modes[] = {{RF_MODE_LoRa, false}, {RF_MODE_G3RUH, true}, {RF_MODE_GFSK, true}};
+    for (const auto &m : modes)
+        for (const bool stored : {false, true})
+        {
+            config.rf.mode = m.mode;
+            config.rf.ax25 = stored;
+            assert(fw::radio::chipSettings(config, 1).ax25 == (stored || m.always));
+        }
+    config.rf.mode = before.rf.mode;
+    config.rf.ax25 = before.rf.ax25;
+}
 bool APRS_init(uint8_t channel, const RadioSettings &settings)
 {
     assert(setupPending(channel) && !ready(channel));
@@ -408,6 +425,7 @@ int main()
     assert(setups[0] == 1 && polled.power == 2);
     settle();
 
+    testFskIsAx25();
     testAt();
     testOthers();
     testFrames();

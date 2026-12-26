@@ -39,13 +39,11 @@ Payload decodeLora(PollWorkspace &work, size_t length)
     return {};
 }
 
-Payload decodeGfsk(PollWorkspace &work, size_t length, bool ax25)
+Payload decodeGfsk(PollWorkspace &work, size_t length)
 {
     if (!length || length > packetCapacity)
         return {};
-    if (ax25)
-        return decodeAx25(work, work.frame, length);
-    return compactText(work.frame, 0, length);
+    return decodeAx25(work, work.frame, length);
 }
 
 Payload decodeG3ruh(PollWorkspace &work, size_t length)

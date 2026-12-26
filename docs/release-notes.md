@@ -45,6 +45,12 @@ Where the digipeater adds its call to a path (destination SSID trace, TRACEn-N) 
 packet is dropped and counted as dropped. Before, it wrote past the end of the path, which could garble the packet or
 crash the device. A path of 7 hops takes the call as intended.
 
+### FSK is always AX.25
+
+APRS over FSK is defined on AX.25 frames. G3RUH and GFSK now send and receive AX.25, whatever **AX.25 Protocol** is set
+to, and the page Radio hides the setting for these modes. Plain text over GFSK is gone: a station that still sends it is
+not heard, and it has to switch AX.25 on. LoRa is not changed.
+
 ### NAWS4: the core libraries are built for this station
 
 - About 17 KB more RAM is free. The build of NAWS4 compiles the libraries of the Arduino core again, without what this

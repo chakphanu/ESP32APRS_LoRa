@@ -12,6 +12,11 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 
 These parts are not backward compatible with `main`.
 
+**FSK is always AX.25**
+
+- G3RUH and GFSK send and receive AX.25, whatever **AX.25 Protocol** is set to, as APRS defines it. Plain text over
+  GFSK is gone: a station that sends it is no longer heard, and it hears AX.25 from this device.
+
 **Going back to an older version**
 
 - The settings are converted once at the first start, and an older version does not convert them back. Its INA219

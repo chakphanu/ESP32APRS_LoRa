@@ -298,14 +298,7 @@ static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
             fw::radio::encodeGfsk(out, length);
         return length;
     }
-    if (format.mode == RF_MODE_GFSK && length <= limit)
-    {
-        memcpy(out, raw, length);
-        if (secondary)
-            fw::radio::encodeGfsk(out, length);
-        return length;
-    }
-    // G3RUH has an HDLC decoder only. Raw text has no matching receiver.
+    // Only LoRa carries plain text: the FSK modes are always AX.25.
     if (format.mode != RF_MODE_LoRa || length > limit - 3)
         return 0;
     out[0] = 0x3C;

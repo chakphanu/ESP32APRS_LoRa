@@ -26,7 +26,7 @@ struct Payload {
 // Results borrow the workspace until the next operation. FSK inputs have
 // already been bit-reversed into frame so the radio may be rearmed first.
 Payload decodeLora(PollWorkspace &work, size_t length);
-Payload decodeGfsk(PollWorkspace &work, size_t length, bool ax25);
+Payload decodeGfsk(PollWorkspace &work, size_t length);
 Payload decodeG3ruh(PollWorkspace &work, size_t length);
 void prepareAis(uint8_t *bytes, size_t length);
 

@@ -14,9 +14,12 @@ static void checkText(PollWorkspace &work)
 {
     // Neither the maximum length nor the shortened text needs a terminator.
     memset(work.frame, 'A', sizeof(work.frame));
-    Payload p = decodeGfsk(work, packetCapacity, false);
-    assert(p.kind == PayloadKind::Tnc2 && p.size == packetCapacity);
-    assert(p.bytes[packetCapacity - 1] == 'A' && work.frame[packetCapacity] == 'A');
+    work.frame[0] = '<';
+    work.frame[1] = 0xff;
+    work.frame[2] = 1;
+    Payload p = decodeLora(work, packetCapacity);
+    assert(p.kind == PayloadKind::Tnc2 && p.size == packetCapacity - 3);
+    assert(p.bytes[p.size - 1] == 'A' && work.frame[packetCapacity] == 'A');
 
     constexpr uint8_t text[] = {'<', 0xff, 1, 0, 'A', 0, 'B', 0x80, 0, 'C', 0};
     constexpr uint8_t compact[] = {'A', 'B', 0x80, 'C'};
@@ -29,12 +32,7 @@ static void checkText(PollWorkspace &work)
     assert(p.kind == PayloadKind::Tnc2 && p.size == sizeof(compact));
     assert(memcmp(p.bytes, compact, p.size) == 0);
 
-    memcpy(work.frame, text + 3, sizeof(text) - 3);
-    p = decodeGfsk(work, sizeof(text) - 3, false);
-    assert(p.kind == PayloadKind::Tnc2 && p.size == sizeof(compact));
-    assert(memcmp(p.bytes, compact, p.size) == 0);
     memset(work.frame, 0, sizeof(text));
-    checkEmpty(decodeGfsk(work, sizeof(text), false));
     memcpy(work.frame, text, 3);
     checkEmpty(decodeLora(work, sizeof(text)));
 }
@@ -60,16 +58,16 @@ static void checkHdlc(PollWorkspace &work)
 {
     memcpy(work.frame, stuffed, sizeof(stuffed));
     checkBody(decodeLora(work, sizeof(stuffed)));
-    checkBody(decodeGfsk(work, sizeof(stuffed), true));
+    checkBody(decodeGfsk(work, sizeof(stuffed)));
     work.frame[1] ^= 1;
     checkEmpty(decodeLora(work, sizeof(stuffed)));
-    checkEmpty(decodeGfsk(work, sizeof(stuffed), true));
+    checkEmpty(decodeGfsk(work, sizeof(stuffed)));
 
     // A valid 10-byte HDLC body still fails the poller's length guard.
     constexpr uint8_t shortFrame[] = {0x7e, 0, 1, 2, 3, 4, 5, 6, 7, 0x02, 0x62, 0x7e};
     memcpy(work.frame, shortFrame, sizeof(shortFrame));
     checkEmpty(decodeLora(work, sizeof(shortFrame)));
-    checkEmpty(decodeGfsk(work, sizeof(shortFrame), true));
+    checkEmpty(decodeGfsk(work, sizeof(shortFrame)));
 }
 
 static void checkG3ruh(PollWorkspace &work)
@@ -212,10 +210,10 @@ int main()
     checkAisEarlyResidue();
     checkEncode(work);
     checkEmpty(decodeLora(work, 0));
-    checkEmpty(decodeGfsk(work, 0, true));
+    checkEmpty(decodeGfsk(work, 0));
     checkEmpty(decodeG3ruh(work, 0));
     checkEmpty(decodeLora(work, packetCapacity + 1));
-    checkEmpty(decodeGfsk(work, packetCapacity + 1, true));
+    checkEmpty(decodeGfsk(work, packetCapacity + 1));
     checkEmpty(decodeG3ruh(work, packetCapacity + 1));
     assert(nextAis(work.frame, packetCapacity + 1).consumed == 0);
     puts("Radio payload tests passed");

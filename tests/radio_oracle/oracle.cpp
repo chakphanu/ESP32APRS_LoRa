@@ -442,7 +442,7 @@ static void modeCase(const std::string &mode){
         rxBoth(fixtureG3ruh(secondPacket),fifo,true);
         rxBoth(Bytes(25,0),fifo,false);
     }else if(rfmode==RF_MODE_GFSK){
-        auto wire=[&](const std::string &s){return transform(ax25?ax25Packet(s):bytes(s),false,false);};
+        auto wire=[&](const std::string &s){return transform(ax25Packet(s),false,false);};
         rxBoth(wire(shortPacket),fifo,true);rxBoth(wire(secondPacket),fifo,true);
         rxBoth(Bytes(21,0),fifo,false);
     }else{
@@ -455,7 +455,7 @@ static void modeCase(const std::string &mode){
     if(!sx127x || fifo){
         if(rfmode==RF_MODE_LoRa)rxBoth(prefixPacket(longPacket),false,true);
         else if(rfmode==RF_MODE_G3RUH)rxBoth(fixtureG3ruh(longPacket),fifo,true);
-        else if(rfmode==RF_MODE_GFSK)rxBoth(transform(ax25?ax25Packet(longPacket):bytes(longPacket),false,false),fifo,true);
+        else if(rfmode==RF_MODE_GFSK)rxBoth(transform(ax25Packet(longPacket),false,false),fifo,true);
         if(rfmode!=RF_MODE_AIS)txBoth(secondPacket,true,false,ax25 || rfmode==RF_MODE_LoRa || rfmode==RF_MODE_GFSK);
     }
     // Oversize AX.25 or LoRa-text enqueue has a bounded capacity.
@@ -485,26 +485,35 @@ static void fskLimits(){
     for (const bool fifo : {false,true}) {
         configure(RF_MODE_GFSK,RF_SX1278,fifo,false);
         init();
-        for (const size_t size : {64,65,255,256}) {
+        // The limits are those of the encoded AX.25 frame, not of the text.
+        unsigned tried[3]={};
+        for (const size_t size : {secondPacket.size(), size_t(60), size_t(200), size_t(300)}) {
             const auto line=secondPacket+std::string(size-secondPacket.size(),'x');
+            Bytes wire(600);
+            wire.resize(ax25_encode_tnc2(wire.data(),wire.size(),line.data(),line.size()));
+            const size_t encoded=wire.size();
             for (int channel : {1,2}) {
-                const bool allowed=size<=64 || (channel==1 && fifo && size<=255);
+                const bool allowed=encoded && (encoded<=64 || (channel==1 && fifo && encoded<=255));
                 const auto sent=status.txCount.load(), dropped=status.dropCount.load();
                 send(channel,line);
                 assert(status.txCount==sent+allowed && status.dropCount==dropped+!allowed);
                 assert((channel==1 ? ax25_stateTx.load() : APRS_rf2TxBusy())==allowed);
                 if (!allowed) continue;
-                radios[channel-1].irqOnTx=(size>64);
+                ++tried[encoded<=64?0:1];
+                radios[channel-1].irqOnTx=(encoded>64);
                 poll("FSK limit");
-                assert(radios[channel-1].tx==transform(bytes(line),false,false));
+                assert(radios[channel-1].tx==transform(wire,false,false));
                 if (channel==2) { fire(2,false); poll("end RF2"); }
             }
         }
+        // Both a short frame and, with DIO1, one over the FIFO of the chip went out.
+        assert(tried[0]>=2 && (tried[1]>0)==fifo);
     }
     configure(RF_MODE_G3RUH,RF_SX1278,false,false);
     init();
+    // With the stored flag off the FSK modes still send AX.25.
     send(1,secondPacket);send(2,secondPacket);
-    assert(!ax25_stateTx && !APRS_rf2TxBusy());
+    assert(ax25_stateTx && APRS_rf2TxBusy());
 }
 static void fskRoundTrip(){
     for(int mode : {RF_MODE_LoRa, RF_MODE_GFSK, RF_MODE_G3RUH}){
@@ -528,14 +537,16 @@ static void fskRoundTrip(){
 static void gfskCrcCase(){
     configure(RF_MODE_GFSK,RF_SX1262,false,false);
     init();
-    const Bytes wire=transform(bytes(secondPacket),false,false);
+    const Bytes wire=transform(ax25Packet(secondPacket),false,false);
+    Bytes broken=wire;broken[broken.size()/2]^=0x55;
     const int before=rxCallbacks;
     const unsigned armed=radios[0].receives;
-    inject(1,wire,false,RADIOLIB_ERR_CRC_MISMATCH);poll("bad GFSK text CRC");
+    // The FCS of the frame decides, not the CRC of the chip.
+    inject(1,broken,false);poll("bad FCS");
     assert(rxCallbacks==before && radios[0].receives>armed);
     inject(1,wire,false,RADIOLIB_ERR_SPI_CMD_TIMEOUT);poll("failed read");
     assert(rxCallbacks==before);
-    inject(1,wire,false);poll("good GFSK text CRC");
+    inject(1,wire,false,RADIOLIB_ERR_CRC_MISMATCH);poll("bad chip CRC, good FCS");
     assert(rxCallbacks==before+1);
 }
 int main(int argc,char **argv){

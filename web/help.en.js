@@ -132,9 +132,9 @@ export default {
   // By the number of the modem.
   modeHints: {
     1: "Usual frequencies: 144.410 MHz on VHF, 433.775 MHz on UHF.",
-    2: "Works with the Yaesu VX-8DR, FTM-350 and FTM-400. Set their TX delay to 100 ms.",
+    2: "Works with the Yaesu VX-8DR, FTM-350 and FTM-400. Set their TX delay to 100 ms. Frames are always AX.25.",
     3: "161.975 MHz is channel 87B, 162.025 MHz is channel 88B. Receiving only.",
-    4: "For your own (G)FSK links.",
+    4: "For your own (G)FSK links. Frames are always AX.25.",
   },
 
   settings: {

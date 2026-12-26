@@ -74,10 +74,9 @@ static size_t readFskFrame(const RadioPort &port)
         const int16_t state = length && length <= MAX_RFBUFF
                                   ? port.hal->readData(port.fifoBuff, length)
                                   : RADIOLIB_ERR_PACKET_TOO_LONG;
-        // A fixed-size chip packet can extend beyond the HDLC frame. Only
-        // those decoders verify their own FCS. Plain text needs a good CRC.
-        const bool hdlc = port.settings.mode == RF_MODE_G3RUH || port.settings.ax25;
-        numBytes = state == RADIOLIB_ERR_NONE || (hdlc && state == RADIOLIB_ERR_CRC_MISMATCH)
+        // A fixed-size chip packet can extend beyond the HDLC frame, so the CRC
+        // of the chip does not tell. The decoder checks the FCS of the frame.
+        numBytes = state == RADIOLIB_ERR_NONE || state == RADIOLIB_ERR_CRC_MISMATCH
                        ? static_cast<int>(length) : 0;
     }
     else
@@ -154,7 +153,7 @@ static bool receiveFrame(const RadioPort &port)
     {
         const size_t length = readFskFrame(port);
         countLoad(port.channel, 0, false);
-        deliverPayload(fw::radio::decodeGfsk(pollWork, length, port.settings.ax25));
+        deliverPayload(fw::radio::decodeGfsk(pollWork, length));
     }
     else if (port.settings.mode == RF_MODE_LoRa)
     {

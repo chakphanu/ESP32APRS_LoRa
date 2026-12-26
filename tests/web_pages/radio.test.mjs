@@ -28,12 +28,18 @@ async function open() {
 async function choose(mode) { pick(at("mode"), mode); await settle(); }
 const shows = (wanted) => { for (const key in wanted) assert.equal(at(key).type === "checkbox" ? at(key).checked : at(key).value, wanted[key], key); };
 
+const hidden = (key) => [...document.body.all()].find((n) => n.className.split(" ")[0] === "field" && [...n.all()].includes(at(key))).hidden;
 await open();
 await choose(3);
 shows({ mode: "3", freq: "161.975", bitrate: "9.6", bandwidth: "14.6", shaping: "2", encoding: "0", ax25: false });
 await choose(2);
 shows({ freq: "433.275", ax25: true });
+assert.ok(hidden("ax25")); // APRS over FSK is always AX.25
+await choose(4);
+shows({ ax25: true });
+assert.ok(hidden("ax25"));
 await choose(1);
+assert.ok(!hidden("ax25"));
 shows({ freq: "433.775", bandwidth: "125", sf: "12", sync: "18" });
 assert.deepEqual(stored, start); // only a save stores them
 
@@ -81,7 +87,6 @@ const says = (wanted, none = []) => {
   for (const words of none) assert.ok(!all.includes(words), words);
 };
 const power = async (dBm) => { type(at("power"), String(dBm)); leave(at("power")); await settle(); };
-const hidden = (key) => [...document.body.all()].find((n) => n.className.split(" ")[0] === "field" && [...n.all()].includes(at(key))).hidden;
 await open();
 says(["TX Power (internal PA)"], ["Output after", "first number", "own PA", "1 % of it", "lowered"]);
 type(at("pa_gain"), "20"); // an amplifier of the user
