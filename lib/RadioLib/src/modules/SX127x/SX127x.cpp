@@ -1521,8 +1521,9 @@ int16_t SX127x::configFSK() {
 }
 
 int16_t SX127x::setPacketMode(uint8_t mode, uint8_t len) {
-  // check packet length
-  if(len > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK) {
+  // A fixed FSK payload can span FIFO refills. Program its full length
+  // (SX1276/77/78/79 datasheet, section 4.2.13.2); zero selects unlimited RX.
+  if(mode != RADIOLIB_SX127X_PACKET_FIXED && len > RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK) {
     return(RADIOLIB_ERR_PACKET_TOO_LONG);
   }
 

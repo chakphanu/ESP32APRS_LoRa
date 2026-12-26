@@ -43,6 +43,7 @@ struct PositionMetadataConfig
     const uint8_t &ssid;
     const uint8_t &pathIndex;
     const char (*name)[10];
+    bool timestamp;
     uint8_t (*channels)(); // Where the role sends.
     const char (&parm)[5][10];
     const char (&unit)[5][8];
@@ -55,7 +56,7 @@ fw::aprs::TelemetryAddress positionTelemetryAddress(const PositionMetadataConfig
     const uint8_t pathIndex = role.pathIndex;
     return {boundedText(role.source, sizeof(role.source)), role.ssid,
             pathIndex, fw::aprs::getPathView(pathIndex),
-            role.name ? boundedText(*role.name, sizeof(*role.name)) : std::string_view{}};
+            role.name ? boundedText(*role.name, sizeof(*role.name)) : std::string_view{}, role.timestamp};
 }
 
 size_t formatPositionLabels(const PositionMetadataConfig &role,
@@ -254,7 +255,7 @@ void sendTelemetry_0_data()
 void sendTelemetry_trk_metadata(const fw::aprs::PositionTelemetryChannels &channels)
 {
     const PositionMetadataConfig role{
-        config.trk_mycall, config.trk_ssid, config.trk_path, &config.trk_item,
+        config.trk_mycall, config.trk_ssid, config.trk_path, &config.trk_item, config.trk_timestamp,
         fw::aprs::trackerChannels,
         config.trk_tlm_PARM, config.trk_tlm_UNIT, config.trk_tlm_EQNS, {5000, 10000, 15000}
     };
@@ -264,7 +265,7 @@ void sendTelemetry_trk_metadata(const fw::aprs::PositionTelemetryChannels &chann
 void sendTelemetry_igate_metadata(const fw::aprs::PositionTelemetryChannels &channels)
 {
     const PositionMetadataConfig role{
-        config.igate_mycall, config.igate_ssid, config.igate_path, &config.igate_object,
+        config.igate_mycall, config.igate_ssid, config.igate_path, &config.igate_object, config.igate_timestamp,
         fw::aprs::igateChannels,
         config.igate_tlm_PARM, config.igate_tlm_UNIT, config.igate_tlm_EQNS, {3000, 6000, 9000}
     };
@@ -274,7 +275,7 @@ void sendTelemetry_igate_metadata(const fw::aprs::PositionTelemetryChannels &cha
 void sendTelemetry_digi_metadata(const fw::aprs::PositionTelemetryChannels &channels)
 {
     const PositionMetadataConfig role{
-        config.digi_mycall, config.digi_ssid, config.digi_path, nullptr,
+        config.digi_mycall, config.digi_ssid, config.digi_path, nullptr, false,
         fw::aprs::digiChannels,
         config.digi_tlm_PARM, config.digi_tlm_UNIT, config.digi_tlm_EQNS, {6000, 11000, 16000}
     };

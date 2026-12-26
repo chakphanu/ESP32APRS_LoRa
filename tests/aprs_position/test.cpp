@@ -22,6 +22,7 @@
 #include "position/gnss.h"
 
 #include "aprs/position_read.h"
+#include "aprs/position_text.h"
 
 Configuration config;
 double LastLat, LastLng;
@@ -806,6 +807,24 @@ static void popups()
     strcpy(config.trk_item, "BALLOON 1");
     trackerTick();
     assert(popupName == "BALLOON 1");
+
+    // The popup carries the identity that went on the air.
+    for (const bool timestamp : {false, true})
+    {
+        reset();
+        config.trk_timestamp = timestamp;
+        strcpy(config.trk_item, "A!_");
+        EVENT_TX_POSITION = 1;
+        trackerTick();
+        assert(popupName == (timestamp ? "A!_" : "A--"));
+        assert(packets.size() == 1);
+        assert(packets[0].find(timestamp ? ":;A!_      *" : ":)A--!") != String::npos);
+    }
+    reset();
+    strcpy(config.trk_item, "AB");
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    assert(popupName == "N0TRK" && packets.size() == 1 && packets[0].find(":!") != String::npos);
 
     // Every role shows its own interval.
     for (const bool gps : {true, false})

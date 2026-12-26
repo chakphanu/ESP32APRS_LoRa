@@ -16,13 +16,28 @@ void appendObject(LineWriter &line, std::string_view name, const Timestamp &time
     line.format(";%-9.*s*%s", int(name.size()), name.data(), time.text);
 }
 
-void appendItem(LineWriter &line, std::string_view name)
+static void appendItemName(LineWriter &line, std::string_view name)
 {
-    line.append(')');
     // These two end the name of an item, so they cannot be a part of it.
     for (const char c : name)
         line.append(c == '!' || c == '_' ? '-' : c);
+}
+
+void appendItem(LineWriter &line, std::string_view name)
+{
+    line.append(')');
+    appendItemName(line, name);
     line.append('!');
+}
+
+void appendPositionIdentity(LineWriter &line, const Route &route, std::string_view name, bool timestamp)
+{
+    if (!hasPositionName(name))
+        appendStation(line, route);
+    else if (timestamp)
+        line.append(name); // Objects keep the full name.
+    else
+        appendItemName(line, name);
 }
 
 namespace {

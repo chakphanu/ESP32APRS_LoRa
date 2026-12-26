@@ -35,7 +35,7 @@ constexpr Option powers[] = {{8, "2 dBm"}, {20, "5 dBm"}, {28, "7 dBm"}, {34, "8
 void narrowClient(unsigned index, const void *, Limits &limits)
 {
     if (index == 1)
-        limits.options = {powers, sizeof(powers) / sizeof(powers[0])};
+        limits.options = wifiPowerOptions;
 }
 void readClient(const void *live, void *draft, unsigned)
 {
@@ -115,7 +115,7 @@ constexpr Option blePowers[] = {{-12, "-12 dBm"}, {-9, "-9 dBm"}, {-6, "-6 dBm"}
 void narrowBluetooth(unsigned index, const void *, Limits &limits)
 {
     if (!std::strcmp(bluetoothFields[index].key, "bt_power"))
-        limits.options = {blePowers, sizeof(blePowers) / sizeof(blePowers[0])};
+        limits.options = blePowerOptions;
 }
 
 // 0 stands for no PIN.
@@ -160,6 +160,8 @@ void writeBluetooth(void *live, const void *draft, unsigned)
 
 } // namespace
 
+extern const Options wifiPowerOptions{powers, sizeof(powers) / sizeof(powers[0])};
+extern const Options blePowerOptions{blePowers, sizeof(blePowers) / sizeof(blePowers[0])};
 extern const Group wifiGroup{clientFields, 2, sizeof(Client), narrowClient, readClient, writeClient};
 extern const Group wifiStationGroup{stationFields, 3, sizeof(wifiSTA)};
 extern const Group wifiOwnGroup{ownFields, 3, sizeof(Own), nullptr, readOwn, writeOwn};

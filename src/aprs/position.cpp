@@ -20,7 +20,6 @@ Symbol symbolOf(const char (&setting)[3], Symbol factory)
 {
     return setting[0] && setting[1] ? Symbol{setting[0], setting[1]} : factory;
 }
-bool isName(const char *setting) { return strlen(setting) >= 3; }
 
 // The course/speed field has three digits. A faster reading is a receiver
 // error and is left out like a missing one.
@@ -91,17 +90,18 @@ CompressedData trackerData(const Motion &motion, int feet, bool currentFix)
 
 bool trackerUsesMice()
 {
-    return config.trk_compress && !isName(config.trk_item) && !config.trk_timestamp &&
+    return config.trk_compress && !hasPositionName(config.trk_item) && !config.trk_timestamp &&
            config.trk_mice_type != miceOff;
 }
 
 void appendPrefix(LineWriter &line, const char *name, bool timestamp)
 {
-    if (timestamp && isName(name))
+    const bool named = hasPositionName(name);
+    if (timestamp && named)
         appendObject(line, name, Timestamp(time(nullptr)));
     else if (timestamp)
         line.append('/').append(Timestamp(time(nullptr)).text);
-    else if (isName(name))
+    else if (named)
         appendItem(line, name);
     else
         line.append('!');

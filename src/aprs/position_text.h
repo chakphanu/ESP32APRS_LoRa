@@ -22,6 +22,11 @@ struct Timestamp
     char text[8];
 };
 
+// Settings shorter than three bytes report under the station call.
+// The same on-air name identifies a report in telemetry and on the display.
+constexpr bool hasPositionName(std::string_view name) { return name.size() >= 3; }
+void appendPositionIdentity(LineWriter &line, const Route &route, std::string_view name, bool timestamp);
+
 // What comes before the coordinates. An object name is padded to nine
 // characters and always carries a time.
 void appendObject(LineWriter &line, std::string_view name, const Timestamp &time);

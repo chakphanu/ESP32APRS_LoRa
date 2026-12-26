@@ -55,7 +55,7 @@ bool fw::aprs::captureWeatherPlan(fw::wx::ReportPlan &plan)
         copyText(plan.comment, config.wx_comment, sizeof(config.wx_comment));
 
         const size_t objectLength = strnlen(config.wx_object, sizeof(config.wx_object));
-        plan.objectReport = objectLength >= 3;
+        plan.objectReport = hasPositionName({config.wx_object, objectLength});
         memset(plan.object, 0, sizeof(plan.object));
         plan.objectLength = 0;
         if (plan.objectReport)

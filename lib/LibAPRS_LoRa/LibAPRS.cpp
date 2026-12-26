@@ -269,38 +269,26 @@ uint32_t txLimitMs(const fw::radio::RadioSettings &s, size_t length)
     return txLimitMs(fskOnAirMs(length, s.br, fskPreambleBits(s.preamble, RadioSlot::isSX128x(s.type)), manchester));
 }
 
-static size_t radioTxCapacity(uint8_t type, uint8_t mode, bool canRefill, size_t prefix)
-{
-    const bool sx127x = type >= RF_SX1272 && type <= RF_SX1279;
-    const bool fsk = mode == RF_MODE_G3RUH || mode == RF_MODE_GFSK;
-    const size_t limit = sx127x && fsk && !canRefill
-        ? RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK : MAX_RFBUFF;
-    return limit - prefix;
-}
-
-// Both radios require a complete packet. The FIFO and tx2Enqueue copy it
-// before the caller's buffer goes out of scope.
+// Both radios apply the same frame limit before publishing a pending packet.
+// Only RF1 can refill an SX127x FIFO during transmit.
 static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
                                fw::radio::FrameFormat format, bool secondary)
 {
-    if (format.ax25 || (secondary && format.mode == RF_MODE_GFSK))
+    if (!length || !raw)
+        return 0;
+    const bool refill = !secondary && format.fifoRefill && fifoTaskHandle != nullptr;
+    const size_t limit = RadioSlot::usesFixedFsk(format.type, format.mode) && !refill
+                             ? RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK : fw::radio::packetCapacity;
+    if (format.ax25)
     {
-        const bool canRefill = !secondary && format.fifoRefill && fifoTaskHandle != nullptr;
         const size_t prefix = format.mode == RF_MODE_G3RUH ? fw::radio::g3ruhPrefix : 0;
-        const size_t capacity = radioTxCapacity(format.type, format.mode, canRefill, prefix);
-        // RF1 adds the flags and applies the modem transform when draining its FIFO.
-        // RF2 keeps the wire bytes so an asynchronous retry cannot encode them twice.
-        if (!secondary)
-            return ax25_encode_tnc2(out, capacity, (const char *)raw, length);
-        if (format.ax25)
-            length = ax25_encode_tnc2(out + prefix, capacity, (const char *)raw, length);
-        else if (length <= capacity)
-            memcpy(out, raw, length);
-        else
-            return 0;
-        if (!length)
-            return 0;
-        if (format.mode == RF_MODE_G3RUH)
+        // RF1 adds flags and applies the modem transform when draining its FIFO.
+        // RF2 queues the final bytes so a retry never transforms them twice.
+        const size_t offset = secondary ? prefix : 0;
+        length = ax25_encode_tnc2(out + offset, limit - prefix, (const char *)raw, length);
+        if (!length || !secondary)
+            return length;
+        if (prefix)
         {
             memset(out, 0x7e, prefix);
             length += prefix;
@@ -310,7 +298,15 @@ static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
             fw::radio::encodeGfsk(out, length);
         return length;
     }
-    if (format.mode != RF_MODE_LoRa || length > MAX_RFBUFF - 3)
+    if (format.mode == RF_MODE_GFSK && length <= limit)
+    {
+        memcpy(out, raw, length);
+        if (secondary)
+            fw::radio::encodeGfsk(out, length);
+        return length;
+    }
+    // G3RUH has an HDLC decoder only. Raw text has no matching receiver.
+    if (format.mode != RF_MODE_LoRa || length > limit - 3)
         return 0;
     out[0] = 0x3C;
     out[1] = 0xff;
@@ -323,13 +319,6 @@ void APRS_sendTNC2Pkt(uint8_t *raw, size_t length, uint32_t queuedMs)
 {
     rf1QueuedMs = queuedMs; // Before ax25_sendBuf() hands the frame over.
     const fw::radio::FrameFormat format = rf1Format;
-    if (!format.ax25 && format.mode != RF_MODE_LoRa)
-    {
-        ax25_sendBuf(raw, length);
-        radioNoteTxQueued(true);
-        return;
-    }
-
     uint8_t packet[MAX_RFBUFF];
     const size_t len = buildRadioPacket(packet, raw, length, format, false);
     if (!len)

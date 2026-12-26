@@ -32,7 +32,7 @@ for slots in 5 10; do
             "${flags[@]}" "$here/check.cpp" "$here/format_system.cpp" "$here/format_pairs.cpp" \
             "$here/format_eqns.cpp" \
             "$root/src/aprs/telemetry.cpp" \
-            "$root/src/aprs/telemetry_frame.cpp" \
+            "$root/src/aprs/telemetry_frame.cpp" "$root/src/aprs/position_text.cpp" \
             "$root/src/aprs/tx.cpp" "$root/src/aprs/path.cpp" "$root/src/aprs/line.cpp" "$root/src/aprs/station.cpp" \
             "$root/src/aprs/encoding.cpp" "$root"/src/aprs/parse_*.cpp \
             "$root/src/aprs/telemetry_owner.cpp" "$build/activity.o" "$build/battery_state.o" -o "$build/check"

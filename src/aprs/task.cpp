@@ -21,6 +21,7 @@
 #include "network/aprs_is.h"
 #include "network/mqtt.h"
 #include "position_read.h"
+#include "position_text.h"
 #include "radio/setup.h"
 #include "reports.h"
 #include "rx_internal.h"
@@ -174,10 +175,7 @@ __attribute__((noinline)) void queueStationReport(size_t (*format)(const Station
         sprintf(sts, "POSITION FIX\nINTERVAL %ds", tx_interval);
     char name[sizeof(txDisp::name)];
     fw::aprs::LineWriter label(name, sizeof(name));
-    if (strlen(config.trk_item) > 3)
-        label.append(config.trk_item);
-    else
-        appendStation(label, fw::aprs::trackerRoute());
+    fw::aprs::appendPositionIdentity(label, fw::aprs::trackerRoute(), config.trk_item, config.trk_timestamp);
     pushTxDisp(TXCH_RF, name, sts);
 }
 

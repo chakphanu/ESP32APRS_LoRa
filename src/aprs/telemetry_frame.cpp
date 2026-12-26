@@ -1,4 +1,5 @@
 #include "telemetry_frame.h"
+#include "position_text.h"
 #include "aprs/line.h"
 
 #include <cmath>
@@ -16,10 +17,7 @@ size_t formatTelemetryHeader(const TelemetryAddress &address, bool metadata, cha
         constexpr size_t width = 9;
         line.append(':');
         const size_t start = line.length();
-        if (address.name.size() > 3)
-            line.append(address.name);
-        else
-            appendStation(line, route);
+        appendPositionIdentity(line, route, address.name, address.timestamp);
         const size_t length = line.length() - start;
         if (length > width)
             line.fail();

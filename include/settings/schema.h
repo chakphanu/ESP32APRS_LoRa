@@ -21,6 +21,7 @@ struct Options
 {
     const Option *items = nullptr;
     uint8_t count = 0;
+    bool contains(double value) const;
 };
 
 // What else is true of a field. A row of a table adds up the ones it needs.
@@ -106,6 +107,9 @@ double numberOf(const Field &field, const void *draft);
 // version filled it, so the length counts.
 const char *textOf(const Field &field, const void *draft, size_t &length);
 
+// A hostname may have spaces around it, including inside AT quotes.
+void trimHost(const char *&text, size_t &length);
+
 // Stores one value in the draft. Nothing is stored on an issue.
 Issue assign(const Field &field, void *draft, const Value &value);
 // Checks a stored value against the rest of the draft.
@@ -117,6 +121,9 @@ Issue check(const Group &group, unsigned index, const void *draft);
 // value became invalid through this change. A value that was refused before and
 // was not sent does not count, so it stays as it is and keeps its issue.
 bool accept(const Group &group, const void *before, const void *draft, uint32_t changed, Issue *issues);
+
+// For groups without a custom reader, relative to the live side of the group.
+size_t liveOffset(const Group &group, unsigned index, unsigned row);
 
 // Copy only the fields of the group. Other members of the same struct stay.
 // A group whose rows are not one struct each uses the row.

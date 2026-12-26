@@ -95,13 +95,30 @@ LiveGroups liveGroups()
     return {groups.data(), groups.data() + groups.size()};
 }
 
+static size_t fieldOffset(const LiveGroup &in, unsigned index, unsigned row)
+{
+    return size_t(in.offset) + row * in.rowSize + liveOffset(in.group, index, row);
+}
+
+bool isHostField(size_t offset)
+{
+    for (const LiveGroup &in : liveGroups())
+    {
+        if (in.group.read)
+            continue;
+        for (unsigned i = 0; i < in.group.count; ++i)
+            if (in.group.fields[i].traits & Host)
+                for (unsigned row = 0; row < (in.rows ? in.rows : 1); ++row)
+                    if (fieldOffset(in, i, row) == offset)
+                        return true;
+    }
+    return false;
+}
+
 bool isWired(const LiveGroup &in, unsigned index, unsigned row)
 {
-    const Group &group = in.group;
-    if (const Place *const places = group.places)
-        return isWired(size_t(in.offset) + places[index].offset + row * places[index].stride);
     // With a read() of its own a group is not laid out like the configuration.
-    return !group.read && isWired(size_t(in.offset) + row * in.rowSize + group.fields[index].offset);
+    return !in.group.read && isWired(fieldOffset(in, index, row));
 }
 
 namespace {

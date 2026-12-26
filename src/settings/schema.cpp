@@ -62,13 +62,7 @@ Issue assignText(const Field &field, void *draft, const Value &value)
         return Issue::WrongType;
     size_t length = std::strlen(text);
     if (field.traits & Host)
-    {
-        // They come along when a name is copied from another page.
-        for (; *text == ' '; ++text)
-            --length;
-        while (length && text[length - 1] == ' ')
-            --length;
-    }
+        trimHost(text, length);
     if (length >= field.size || (field.max && length > field.max))
         return Issue::TooLong;
     const bool call = field.traits & (Call | Station), symbol = field.traits & Symbol;
@@ -128,6 +122,14 @@ bool isKey(const char *text, size_t length)
 }
 
 } // namespace
+
+void trimHost(const char *&text, size_t &length)
+{
+    for (; length && *text == ' '; ++text)
+        --length;
+    while (length && text[length - 1] == ' ')
+        --length;
+}
 
 unsigned find(const Group &group, const char *key)
 {
@@ -217,11 +219,16 @@ Issue check(const Group &group, unsigned index, const void *draft)
             return Issue::OutOfRange;
         return limits.step && std::fmod(value, limits.step) != 0 ? Issue::NotAnOption : Issue::None;
     }
-    for (unsigned i = 0; i < limits.options.count; ++i)
+    return limits.options.contains(value) ? Issue::None : Issue::NotAnOption;
+}
+
+bool Options::contains(double value) const
+{
+    for (unsigned i = 0; i < count; ++i)
         // RadioLib compares its lists with the same tolerance.
-        if (std::fabs(limits.options.items[i].value - value) <= 0.001)
-            return Issue::None;
-    return Issue::NotAnOption;
+        if (std::fabs(items[i].value - value) <= 0.001)
+            return true;
+    return false;
 }
 
 bool accept(const Group &group, const void *before, const void *draft, uint32_t changed, Issue *issues)
@@ -238,7 +245,7 @@ bool accept(const Group &group, const void *before, const void *draft, uint32_t 
     return good;
 }
 
-static size_t liveOffset(const Group &group, unsigned index, unsigned row)
+size_t liveOffset(const Group &group, unsigned index, unsigned row)
 {
     if (!group.places)
         return group.fields[index].offset;

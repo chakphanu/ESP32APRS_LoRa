@@ -20,7 +20,7 @@ namespace {
 
 using settings::Store;
 
-enum class Is : uint8_t { Plain, Secret, Pin, WifiMode, WifiChannel, Lna, Bandwidth, Modem, Filter, UplinkFilter, Waits, Topics, Wiring };
+enum class Is : uint8_t { Plain, Secret, Pin, WifiMode, WifiChannel, WifiPower, BlePower, Lna, Bandwidth, Modem, Filter, UplinkFilter, Waits, Topics, Wiring };
 
 struct Setting
 {
@@ -88,7 +88,7 @@ constexpr Setting allOthers[] = {
     SETTING("TIMEZONE", timeZone),
     SETTING("SYNCTIME", synctime),
     ROW("WIFI_MODE", wifi_mode, Is::WifiMode),
-    SETTING("WIFI_POWER", wifi_power),
+    ROW("WIFI_POWER", wifi_power, Is::WifiPower),
     SETTING("WIFI0EN", wifi_sta[0].enable),
     SETTING("WIFI0SSID", wifi_sta[0].wifi_ssid),
     SECRET("WIFI0PASS", wifi_sta[0].wifi_pass),
@@ -113,7 +113,7 @@ constexpr Setting allOthers[] = {
     SETTING("BT_MODE", bt_mode),
     SETTING("BT_NAME", bt_name),
     SECRET("BT_PIN", bt_pin),
-    SETTING("BT_POWER", bt_power),
+    ROW("BT_POWER", bt_power, Is::BlePower),
     fw::table::from<Setting>(fw::feature::bluetooth && !fw::chip::esp32),
     SETTING("BT_UUID", bt_uuid),
     SETTING("BT_UUID_RX", bt_uuid_rx),
@@ -426,7 +426,7 @@ template <typename T> bool writeInteger(char *at, double number)
 }
 
 // One pair of quotes around the whole value goes. Another quote belongs to the value.
-bool writeText(char *at, size_t size, const char *value)
+bool writeText(char *at, const Setting &setting, const char *value)
 {
     size_t length = std::strlen(value);
     if (length >= 2 && *value == '"' && value[length - 1] == '"')
@@ -434,6 +434,10 @@ bool writeText(char *at, size_t size, const char *value)
         ++value;
         length -= 2;
     }
+    // takeForm trims hosts that fit. Longer inputs need the same rule before copying.
+    const size_t size = setting.size;
+    if (length >= size && settings::isHostField(setting.offset))
+        settings::trimHost(value, length);
     if (length >= size)
         return false;
     std::memcpy(at, value, length);
@@ -460,7 +464,7 @@ bool write(const Setting &setting, char *at, const char *value)
     case Store::F32: *reinterpret_cast<float *>(at) = static_cast<float>(number); return true;
     case Store::Chars: break;
     }
-    return writeText(at, setting.size, value);
+    return writeText(at, setting, value);
 }
 
 // What no page checks, because the page does not have the setting or shows only a part of it.
@@ -479,6 +483,16 @@ bool possible(const Setting &setting, const char *at)
         const int pin = *reinterpret_cast<const int8_t *>(at);
         return pin == -1 || (pin >= 0 && settings::usablePin(pin));
     }
+    case Is::WifiPower:
+    {
+        const auto power = *reinterpret_cast<const int8_t *>(at);
+        // AT still accepts the documented legacy -1 dBm setting.
+        return power == -4 || settings::wifiPowerOptions.contains(power);
+    }
+    case Is::BlePower:
+        if constexpr (fw::feature::bluetooth && !fw::chip::esp32)
+            return settings::blePowerOptions.contains(*reinterpret_cast<const int8_t *>(at));
+        return true; // Classic Bluetooth has no BLE power control.
     case Is::WifiMode: return byte <= WIFI_AP_STA_FIX;
     case Is::WifiChannel: return byte >= 1 && byte <= 13;
     case Is::Lna: return byte <= 6; // SX127x: 0 is automatic, 1 the highest gain

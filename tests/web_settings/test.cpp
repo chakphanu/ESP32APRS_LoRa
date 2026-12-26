@@ -662,7 +662,8 @@ static void testStore()
     assert(patch("radio", get("radio").tag(), "{\"mode\":3,\"bandwidth\":14.6,\"freq\":161.975}").status == 200);
     assert(!std::strcmp(config.igate_host, "a.example") && config.aprs_port == 14580);
     std::strcpy(config.igate_mycall, "N0CALL");
-    assert(patch("server", get("server").tag(), "{\"server\":\"aprs.nakhonthai.net\",\"port\":24580}").status == 200);
+    assert(patch("server", get("server").tag(), "{\"server\":\" aprs.nakhonthai.net \",\"port\":24580}").status == 200);
+    assert(patch("server", get("server").tag(), "{\"server\":\" aprs.nakhonthai.netx \"}").status == 422);
     assert(!std::strcmp(config.igate_host, "aprs.nakhonthai.net") && config.aprs_port == 24580);
     assert(!std::strcmp(config.igate_mycall, "N0CALL"));
     reset();
@@ -836,6 +837,9 @@ static void testWifi()
     assert(patch("wifi", get("wifi").tag(), "{\"enable\":true,\"wifi_power\":78}").status == 200);
     assert(config.wifi_mode == WIFI_AP_STA_FIX && config.wifi_power == 78 && wifiChanges == 1);
     assert(patch("wifi", get("wifi").tag(), "{\"wifi_power\":77}").status == 422 && wifiChanges == 1);
+    assert(patch("wifi", get("wifi").tag(), "{\"wifi_power\":-100}").status == 422 && config.wifi_power == 78);
+    assert(patch("bluetooth", get("bluetooth").tag(), "{\"bt_power\":100}").status == 422);
+    assert(patch("bluetooth", get("bluetooth").tag(), "{\"bt_power\":8}").status == 422);
     assert(patch("wifi_own", get("wifi_own").tag(), "{\"enable\":false}").status == 200 && config.wifi_mode == WIFI_STA_FIX && wifiChanges == 2);
     assert(!std::strcmp(config.wifi_ap_pass, "hunter22") && !std::strcmp(config.wifi_ap_ssid, "Own"));
     // Open although it is off: said only while the value in the answer is off.

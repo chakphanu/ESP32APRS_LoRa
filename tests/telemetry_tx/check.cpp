@@ -736,12 +736,16 @@ static void testHeaderRoles()
         const char *prefix;
         const char *stationAddressee;
         const char *namedAddressee;
+        bool timestamp = false;
     };
     const Golden golden[] = {
-        {"0ABC", 0, 0, "ABC", "0ABC>APE32L:", "0ABC     ", "0ABC     "},
+        {"0ABC", 0, 0, "ABC", "0ABC>APE32L:", "0ABC     ", "ABC      "},
+        {"N0CALL", 1, 0, "AB", "N0CALL-1>APE32L:", "N0CALL-1 ", "N0CALL-1 "},
+        {"N0CALL", 1, 0, "A!_", "N0CALL-1>APE32L:", "N0CALL-1 ", "A--      "},
+        {"N0CALL", 1, 0, "A!_", "N0CALL-1>APE32L:", "N0CALL-1 ", "A!_      ", true},
         {"HS5TQA", 1, 1, "AB C", "HS5TQA-1>APE32L-1:", "HS5TQA-1 ", "AB C     "},
         {"N0CALL", 15, 4, "AB CD EFG", "N0CALL-15>APE32L-4:", "N0CALL-15", "AB CD EFG"},
-        {"N0CALL", 1, 5, "ABC", "N0CALL-1>APE32L,TRACE1-1:", "N0CALL-1 ", "N0CALL-1 "},
+        {"N0CALL", 1, 5, "ABC", "N0CALL-1>APE32L,TRACE1-1:", "N0CALL-1 ", "ABC      ", true},
         {"SERVICE", 1, 13, "", "SERVICE-1>APE32L,TEST01-1,TEST02-1,TEST03-1,TEST04-1,TEST05-1,TEST06-1,TEST07-1,TEST08-1:", "SERVICE-1", "SERVICE-1"},
         {"1ABC", 15, 16, "AB C", "1ABC-15>APE32L,TEST3-3:", "1ABC-15  ", "AB C     "},
         {"N0SERVICE", 0, 255, "AB CD EFG", "N0SERVICE>APE32L,WIDE1-1:", "N0SERVICE", "AB CD EFG"},
@@ -756,7 +760,13 @@ static void testHeaderRoles()
             strcpy(role.source, item.source);
             role.ssid = item.ssid;
             role.path = item.path;
-            if (role.name) strcpy(role.name, item.name);
+            if (role.name)
+            {
+                strcpy(role.name, item.name);
+                // The other role uses the opposite form of the name.
+                config.trk_timestamp = role.name == config.trk_item ? item.timestamp : !item.timestamp;
+                config.igate_timestamp = !config.trk_timestamp;
+            }
             const std::string prefix(item.prefix);
             const char *addressee = role.name ? item.namedAddressee : item.stationAddressee;
             const std::string metadataPrefix = prefix + ":" + addressee + ":";
@@ -1448,7 +1458,19 @@ static void testReportAgain()
     }
     // A schedule is due at its deadline, here on a whole second.
     CHECK((seconds == std::vector<unsigned>{30, 30, 30, 30, 40}));
-    CHECK(sent.size() == 5 && sent[0].find("PARM.Battery,") != std::string::npos && sent[4].find(":T#") != std::string::npos);
+    // The four records at second 30 can wrap around the circular queue.
+    // Check their order from PARM, independently of the first physical slot.
+    if (sent.size() == 5)
+    {
+        const auto end = sent.begin() + 4;
+        const auto first = std::find_if(sent.begin(), end, [](const std::string &line) {
+            return line.find(":PARM.") != std::string::npos;
+        });
+        std::rotate(sent.begin(), first, end);
+    }
+    CHECK(sent.size() == 5 && sent[0].find("PARM.Battery,") != std::string::npos &&
+          sent[1].find(":UNIT.") != std::string::npos && sent[2].find(":EQNS.") != std::string::npos &&
+          sent[3].find(":BITS.") != std::string::npos && sent[4].find(":T#") != std::string::npos);
     finishCase();
 }
 

@@ -84,7 +84,7 @@ inline bool switched = false; // DIO2 drives the RF switch.
 inline int receiveResult = RADIOLIB_ERR_NONE;
 
 #define FAKE(name) template<class... A> int name(A...) { return 0; }
-inline int sentPower;
+inline int sentPower, fixedBytes;
 inline int scans, scanStart, scanResult;
 struct SX127x {};
 struct SX128x {};
@@ -93,6 +93,7 @@ template<int Model>
 struct Chip : std::conditional_t<Model / 10 == 127, SX127x,
                                  std::conditional_t<Model / 10 == 128, SX128x, NoBase>> {
     explicit Chip(Module *) {}
+    int fixedPacketLengthMode(uint8_t bytes) { fixedBytes = bytes; return 0; }
     // RadioLib ends both begins with setOutputPower(), which selects 200 us.
     template<class... A> int begin(A...) { return started(Call::BeginLora); }
     template<class... A> int beginFSK(A...) { return started(Call::BeginFsk); }
@@ -100,7 +101,7 @@ struct Chip : std::conditional_t<Model / 10 == 127, SX127x,
     int setPaRampTime(uint8_t code) { calls.push_back(Call::Ramp); ramp = code; return rampResult; }
     int setDio2AsRfSwitch(bool on) { switched = on; return switchResult; }
     FAKE(autoLDRO) FAKE(clearFifoFullAction) FAKE(disableAddressFiltering) FAKE(disableBitSync)
-    FAKE(fifoAdd) FAKE(fifoGet) FAKE(finishTransmit) FAKE(fixedPacketLengthMode) FAKE(forceLDRO)
+    FAKE(fifoAdd) FAKE(fifoGet) FAKE(finishTransmit) FAKE(forceLDRO)
     FAKE(getFrequencyError) FAKE(getPacketLength) FAKE(getRSSI) FAKE(getSNR) FAKE(readData)
     FAKE(setCRC) FAKE(setCurrentLimit) FAKE(setDataShaping) FAKE(setDIOMapping)
     FAKE(setEncoding) FAKE(setFifoEmptyAction) FAKE(setFifoFullAction) FAKE(setFrequency)

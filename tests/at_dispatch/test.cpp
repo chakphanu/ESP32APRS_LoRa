@@ -466,6 +466,15 @@ static void testTexts()
     }
     // The whole text has to fit. A call sign gets the form that the web page stores.
     const String full(std::string(sizeof(config.igate_host) - 1, 'h').c_str());
+    expect("AT+IGATE_HOST=\" aprs.nakhonthai.net \"", "OK");
+    expect("AT+IGATE_HOST?", "aprs.nakhonthai.net");
+    expect("AT+IGATE_HOST=\" aprs.nakhonthai.netx \"", "ERR");
+    expect("AT+IGATE_HOST?", "aprs.nakhonthai.net");
+    expect("AT+NTP_HOST=\" aprs.nakhonthai.net \"", "OK");
+    expect("AT+NTP_HOST?", "aprs.nakhonthai.net");
+    expect("AT+NTP_HOST=\"                       \"", "ERR");
+    expect("AT+WIFI3SSID=\" MyNet \"", "OK");
+    expect("AT+WIFI3SSID?", " MyNet ");
     expect(String("AT+IGATE_HOST=") + full, "OK");
     expect("AT+TRK_SYMBOL=/>", "OK");
     expect("AT+TRK_MYCALL=n0call", "OK");
@@ -546,6 +555,20 @@ static void testValues()
         assert(ask("RF_FREQ_OFFSET=+125", source) == "OK" && config.rf.freq_offset == 125);
         assert(ask("I2C_RST_PIN=-1", source) == "OK" && config.i2c_rst_pin == -1);
         assert(ask("WIFI_MODE=3", source) == "OK" && config.wifi_mode == 3);
+        // A legacy file can have any signed byte. A new command must be a real option.
+        config.wifi_power = -100;
+        for (const char *bad : {"WIFI_POWER=-100", "WIFI_POWER=-5", "WIFI_POWER=0", "WIFI_POWER=7", "WIFI_POWER=77", "WIFI_POWER=100"})
+            refuse(bad, source);
+        assert(ask("WIFI_POWER=-4", source) == "OK" && config.wifi_power == -4);
+        assert(ask("WIFI_POWER=8", source) == "OK" && config.wifi_power == 8);
+        assert(ask("WIFI_POWER=78", source) == "OK" && config.wifi_power == 78);
+#if defined(BLUETOOTH) && !defined(CONFIG_IDF_TARGET_ESP32)
+        config.bt_power = 100;
+        for (const char *bad : {"BT_POWER=100", "BT_POWER=-13", "BT_POWER=10", "BT_POWER=8"})
+            refuse(bad, source);
+        assert(ask("BT_POWER=-12", source) == "OK" && config.bt_power == -12);
+        assert(ask("BT_POWER=9", source) == "OK" && config.bt_power == 9);
+#endif
         // Bits that nothing uses. A sleep would wait for a query or a status for ever.
         for (const char *command : {"PWR_SLEEP_ACTIVATE=255", "PWR_SLEEP_ACTIVATE=32", "PWR_SLEEP_ACTIVATE=64", "RF2INETFILTER=2048", "RF2INETFILTER=65535", "INET2RFFILTER=32768",
                                     "INET2RFFILTER=2048", "DIGIFILTER=32768", "DISPFILTER=4096", "WIFI_AP_CH=0", "WIFI_AP_CH=14", "RF_LNA=7",

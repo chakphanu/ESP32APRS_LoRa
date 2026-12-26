@@ -17,7 +17,7 @@
 // Shared by the files that drive the radios. Nothing outside this library
 // includes it. Unless noted, callers hold radioMutex.
 
-#define MAX_RFBUFF 255
+constexpr int MAX_RFBUFF = fw::radio::packetCapacity;
 
 // Encoded G3RUH flags. RadioLib takes a mutable sync word.
 struct G3ruhTxSync

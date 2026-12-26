@@ -44,7 +44,7 @@ reports = (source / "include/aprs/task.h").read_text()
 #include <stdint.h>
 struct Configuration
 {
-    bool trk_en, trk_gps, trk_smartbeacon, trk_loc2rf, trk_rssi, trk_snr, trk_freqerr, msg_enable, dispRF;
+    bool trk_en, trk_gps, trk_timestamp, trk_smartbeacon, trk_loc2rf, trk_rssi, trk_snr, trk_freqerr, msg_enable, dispRF;
     bool igate_en, igate_bcn, igate_gps, rf2inet, digi_en, digi_auto, digi_bcn, digi_gps, wx_en, tlm0_en;
     uint16_t trk_sts_interval, trk_interval, trk_slowinterval, trk_maxinterval, trk_mininterval, trk_lspeed;
     uint16_t igate_sts_interval, igate_interval, digi_sts_interval, digi_interval, wx_interval;

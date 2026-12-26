@@ -223,6 +223,7 @@ static uint8_t trackerChannels() { return 1; }
 static uint8_t igateChannels() { return 1; }
 static uint8_t digiChannels() { return 1; }
 static int trackerRoute() { return 0; }
+static void appendPositionIdentity(LineWriter &, int, std::string_view, bool) {}
 static void noteHeard(const AX25Msg &, int) {}
 } // namespace aprs
 } // namespace fw
@@ -231,7 +232,6 @@ static size_t trackerReport(const fw::position::PositionData &, std::string_view
 static size_t fixedTrackerReport(std::string_view, char *, size_t) { return note(Tracker), 1; }
 static size_t igateReport(const StationPosition &, std::string_view, char *, size_t) { return note(Igate), 1; }
 static size_t digiReport(const StationPosition &, std::string_view, char *, size_t) { return note(Digi), 1; }
-static void appendStation(fw::aprs::LineWriter &, int) {}
 static bool pkgTxPush(const char *, size_t, int, uint8_t, const DigiKey * = nullptr) { return true; }
 static void pushTxDisp(uint8_t, const char *, char *) {}
 static void logWeather(const fw::storage::WeatherLog &) {}

@@ -189,6 +189,11 @@ static void checkPower(SPIClass &spi)
 int main()
 {
     SPIClass spi;
+    {
+        RadioHal<SX1278> fsk(spi, 1, 2, 3, 4);
+        for (const int length : {0, 64, 65, 255})
+            assert(fsk.fixedPacketLengthMode(length) == 0 && fixedBytes == length);
+    }
     checkScan<SX1272>(spi, true);
     checkScan<SX1273>(spi, true);
     checkScan<SX1276>(spi, true);

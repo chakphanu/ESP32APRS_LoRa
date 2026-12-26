@@ -49,6 +49,8 @@ inline constexpr uint8_t channelCount = 5;
 
 // WiFi: the networks of others that the device joins, one row for each, and its own
 // network. The live side is the whole Configuration, and a wifiSTA for a row.
+// Raw inputs must be checked before the group readers clamp older saved values.
+extern const Options wifiPowerOptions, blePowerOptions;
 extern const Group wifiGroup;
 extern const Group wifiStationGroup;
 extern const Group wifiOwnGroup;

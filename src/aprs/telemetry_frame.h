@@ -26,8 +26,10 @@ struct TelemetryAddress
     uint8_t pathIndex;
     // Resolved path text for indices 5 and above.
     std::string_view path;
-    // Optional object or item name. Names longer than three bytes use the named addressee.
+    // As in the position report, a named station sends an Object with a
+    // timestamp and an Item without one.
     std::string_view name;
+    bool timestamp = false;
 };
 
 // The views are borrowed only for the duration of each call.

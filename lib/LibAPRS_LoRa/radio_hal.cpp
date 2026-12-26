@@ -780,31 +780,31 @@ int16_t RadioHal<SX1282>::forceLDRO(bool enable)
 
 template<>
 int16_t RadioHal<SX1279>::fixedPacketLengthMode(uint8_t len)
-{   if (len>64) len=64;
+{
     return radio->fixedPacketLengthMode(len);
 }
 
 template<>
 int16_t RadioHal<SX1278>::fixedPacketLengthMode(uint8_t len)
-{   if (len>64) len=64;
+{
     return radio->fixedPacketLengthMode(len);
 }
 
 template<>
 int16_t RadioHal<SX1276>::fixedPacketLengthMode(uint8_t len)
-{   if (len>64) len=64;
+{
     return radio->fixedPacketLengthMode(len);
 }
 
 template<>
 int16_t RadioHal<SX1273>::fixedPacketLengthMode(uint8_t len)
-{   if (len>64) len=64;
+{
     return radio->fixedPacketLengthMode(len);
 }
 
 template<>
 int16_t RadioHal<SX1272>::fixedPacketLengthMode(uint8_t len)
-{   if (len>64) len=64;
+{
     return radio->fixedPacketLengthMode(len);
 }
 

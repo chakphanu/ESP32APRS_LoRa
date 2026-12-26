@@ -24,6 +24,9 @@ struct LiveGroups
 };
 LiveGroups liveGroups();
 
+// Whether the text at this byte offset in Configuration is a server name.
+bool isHostField(size_t offset);
+
 // Whether the board has wired what this field stands for; see config/wiring.h.
 bool isWired(const LiveGroup &in, unsigned index, unsigned row);
 
