@@ -8,35 +8,30 @@
 
 template <class Display> static void drawSmall(Display &display, const fw::sensor::Monitor &monitor)
 {
-    uint k = 0;
-    int i;
-    int x;
-    int y;
+    constexpr int rowHeight = 8;
+    int y = rowHeight;
     String str;
 
     display.clearDisplay();
-    display.fillRect(0, 0, 72, 9, WHITE);
+    display.fillRect(0, 0, SCREEN_WIDTH, rowHeight, WHITE);
     display.setTextColor(BLACK);
-    display.setCursor(18, 1);
+    display.setCursor(18, 0);
     display.print("SENSOR");
     display.setTextColor(WHITE);
-    for (i = 0; i < SENSOR_NUMBER; i++)
+    for (int i = 0; i < SENSOR_NUMBER && y + rowHeight <= SCREEN_HEIGHT; ++i)
     {
         if (monitor.labels[i].enabled || (!monitor.labelsAvailable && i == 0))
         {
-            y = 12 + (k * 9);
-            if (++k > 5)
-                break;
-            display.setTextColor(WHITE);
             display.setCursor(0, y);
             display.printf("%i:", i + 1);
             if (monitor.sampleValid(i))
                 str = String(monitor.snapshot.value.sample[i], monitor.labels[i].digits) + String(monitor.labels[i].unit);
             else
                 str = "--";
-            x = str.length() * 6;
-            display.setCursor(71 - x, y);
+            const int x = str.length() * 6;
+            display.setCursor(SCREEN_WIDTH - 1 - x, y);
             display.print(str);
+            y += rowHeight;
         }
     }
 }

@@ -128,14 +128,13 @@ std::string renderDisplay()
 }
 
 #if defined(SSD1306_72x40)
-constexpr int displayedRows = 5;
+constexpr int displayedRows = 4;
 const char *expectedDisplay =
-    "18,1 [SENSOR]\n"
-    "0,12 [1:]\n29,12 [10.25u0]\n"
-    "0,21 [2:]\n29,21 [11.25u1]\n"
-    "0,30 [3:]\n23,30 [12.250u2]\n"
-    "0,39 [4:]\n59,39 [--]\n"
-    "0,48 [6:]\n29,48 [15.25u5]\n"
+    "18,0 [SENSOR]\n"
+    "0,8 [1:]\n29,8 [10.25u0]\n"
+    "0,16 [2:]\n29,16 [11.25u1]\n"
+    "0,24 [3:]\n23,24 [12.250u2]\n"
+    "0,32 [4:]\n59,32 [--]\n"
     "flush\n";
 #elif defined(OLED)
 constexpr int displayedRows = 5;
@@ -343,6 +342,8 @@ ReadStatus copyLatest(SensorSnapshot &out, uint32_t version)
 
 void DisplayMock::setCursor(int x, int y)
 {
+    if (smallPanel)
+        assert(y >= 0 && y + 8 <= SCREEN_HEIGHT);
     cursorX = x;
     cursorY = y;
 }
