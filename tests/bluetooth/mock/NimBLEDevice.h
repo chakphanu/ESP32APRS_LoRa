@@ -38,8 +38,8 @@ struct NimBLEServerCallbacks
 // counters go back to zero. The entries have to go before their memory does.
 struct MockGatt
 {
-    unsigned reserved = 0;
-    bool entries = false;
+    unsigned reserved = 0, registrations = 0, removals = 0, resets = 0;
+    bool entries = false, failRegister = false, failRemove = false, busy = false;
 };
 inline MockGatt gatt;
 struct NimBLEServer
@@ -51,13 +51,23 @@ struct NimBLEServer
     // A stopped service stays until a start without a connected peer.
     bool present = false, removed = false;
     void advertiseOnDisconnect(bool on) { advertiseAgain = on; }
+    uint8_t getConnectedCount() const { return mtus.size(); }
     bool start()
     {
+        gatt.entries = true;
         if (removed && mtus.empty())
         {
+            ++gatt.removals;
+            if (gatt.failRemove)
+                return false;
             present = removed = false;
+        }
+        if (present)
+        {
+            ++gatt.registrations;
             ++gatt.reserved;
-            gatt.entries = true;
+            if (gatt.failRegister)
+                return false;
         }
         return true;
     }
@@ -146,7 +156,8 @@ struct NimBLEDevice
 };
 inline int ble_gatts_reset()
 {
-    if (NimBLEDevice::advertising || !NimBLEDevice::server->mtus.empty())
+    ++gatt.resets;
+    if (gatt.busy || NimBLEDevice::advertising || !NimBLEDevice::server->mtus.empty())
         return 15; // BLE_HS_EBUSY
     gatt.entries = false;
     return 0;

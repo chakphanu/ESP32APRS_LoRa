@@ -1,6 +1,7 @@
 // The schedules of taskAPRS (src/aprs/task.cpp without the reception) on a simulated
 // 32 bit millis(). Host only; the stage writes the parts of task.cpp.
 #include "millis_timer.h"
+#include <radio_policy.h>
 #include <assert.h>
 #include <atomic>
 #include <stdint.h>
@@ -115,7 +116,16 @@ struct StationPosition
     float lat, lon, alt;
 };
 
+static unsigned wxRefusals, wxLogs, wxSamples, wxDisplays, wxGeneration;
+static uint8_t wxChannels = 1;
+static bool wxOversize;
+static std::vector<uint64_t> wxAttempts;
+static std::vector<std::string> wxPackets;
+
 namespace fw {
+namespace settings {
+static uint32_t generation() { return wxGeneration; }
+} // namespace settings
 namespace board {
 struct
 {
@@ -129,7 +139,7 @@ namespace signed_at {
 static void service() {}
 } // namespace signed_at
 namespace display {
-constexpr bool oled = false, present = false;
+constexpr bool oled = true, present = false;
 } // namespace display
 namespace power {
 static void noteStandbyActivity(unsigned long = 0) {}
@@ -175,8 +185,9 @@ struct ReportFrame
         uint8_t channels = 1;
     } plan;
     int sensors, station;
-    char text[32] = "weather";
+    char text[500]{};
 };
+static ReportFrame frame;
 } // namespace wx
 namespace aprs {
 struct HistoryWorkspace
@@ -210,10 +221,19 @@ struct WeatherAttempt
 };
 static WeatherAttempt prepareWeatherReport()
 {
-    static fw::wx::ReportFrame frame;
+    auto &frame = fw::wx::frame;
     frame.plan.interval = weatherInterval();
-    note(Weather);
-    return {&frame, true, false, 0, 7};
+    frame.plan.channels = wxChannels;
+    frame.plan.log = true;
+    strcpy(frame.plan.mycall, "WX");
+    note(Weather); // One new reading and history advance.
+    snprintf(frame.text, sizeof(frame.text), "WX>A:%u", unsigned(fired[Weather].size()));
+    if (wxOversize)
+    {
+        memset(frame.text + 5, 'x', sizeof(txQueueType::Info) - 5);
+        frame.text[sizeof(txQueueType::Info)] = 0;
+    }
+    return {&frame, true, true, 0, strlen(frame.text)};
 }
 static uint8_t trackerChannels() { return 1; }
 static uint8_t igateChannels() { return 1; }
@@ -228,9 +248,32 @@ static size_t trackerReport(const fw::position::PositionData &, std::string_view
 static size_t fixedTrackerReport(std::string_view, char *, size_t) { return note(Tracker), 1; }
 static size_t igateReport(const StationPosition &, std::string_view, char *, size_t) { return note(Igate), 1; }
 static size_t digiReport(const StationPosition &, std::string_view, char *, size_t) { return note(Digi), 1; }
-static bool pkgTxPush(const char *, size_t, int, uint8_t, const DigiKey * = nullptr) { return true; }
-static void pushTxDisp(uint8_t, const char *, char *) {}
-static void logWeather(const fw::storage::WeatherLog &) {}
+static bool pkgTxPush(const char *text, size_t length, int, uint8_t channels, const DigiKey * = nullptr)
+{
+    if (length == 1) // Position mocks.
+        return true;
+    assert(channels && channels == wxChannels && length == strlen(text));
+    wxAttempts.push_back(elapsed);
+    wxPackets.emplace_back(text, length);
+    if (length >= sizeof(txQueueType::Info))
+    {
+        ++status.dropCount;
+        return false;
+    }
+    if (!wxRefusals)
+        return true;
+    --wxRefusals;
+    return false;
+}
+static void pushTxDisp(uint8_t, const char *title, char *text)
+{
+    if (!strcmp(title, "WX REPORT"))
+    {
+        assert(strstr(text, "WX\nDelay: "));
+        ++wxDisplays;
+    }
+}
+static void logWeather(const fw::storage::WeatherLog &) { ++wxLogs; }
 static void logTracker(const fw::position::PositionData &) {}
 static void logIGate(const fw::position::PositionData &) {}
 static void logDigi(const fw::position::PositionData &) {}
@@ -257,8 +300,19 @@ void reportAgain(uint8_t reports);
 
 #include "task_head.inc"
 namespace {
-void publishWeather(fw::wx::ReportFrame &) {}
-bool publishWeatherAverage() { return note(Average), true; }
+void publishWeather(fw::wx::ReportFrame &frame)
+{
+    ++wxSamples;
+    strcpy(frame.text, "MQTT sample");
+}
+bool publishWeatherAverage()
+{
+    note(Average);
+    strcpy(fw::wx::frame.text, "MQTT average");
+    strcpy(fw::wx::frame.plan.mycall, "OTHER");
+    fw::wx::frame.plan.channels = 0;
+    return true;
+}
 #include "task_body.inc"
 
 // Seconds. Statuses must be more than 10.
@@ -283,6 +337,11 @@ static void settings()
 
 static void run(uint32_t start, void (*steps)())
 {
+    wxLogs = wxSamples = wxDisplays = wxGeneration = 0;
+    wxAttempts.clear();
+    wxPackets.clear();
+    status = {};
+    Sleep_Activate = ACTIVATE_WX;
     boot = start;
     elapsed = 0;
     for (auto &list : fired)
@@ -423,8 +482,103 @@ static void checkSwitchedOn(uint32_t start)
     }
 }
 
+static void queuePressure()
+{
+    if (elapsed == 120010)
+    {
+        assert(wxAttempts.size() == 1 && !wxDisplays && status.dropCount == 1);
+        assert((Sleep_Activate & ACTIVATE_WX) && wxLogs == 1 && wxSamples == 1);
+    }
+    if (elapsed == 130010)
+    {
+        assert(wxDisplays == 1 && !(Sleep_Activate & ACTIVATE_WX));
+        assert(wxLogs == 1 && wxSamples == 1 && fired[Weather].size() == 1);
+    }
+    if (elapsed > 250000)
+        throw Finished{};
+}
+
+static void rejectAlongsideAverage()
+{
+    if (elapsed == 600000)
+    {
+        wxRefusals = 2;
+        Sleep_Activate |= ACTIVATE_WX;
+    }
+    if (elapsed == 610010)
+        assert(wxDisplays == 4 && (Sleep_Activate & ACTIVATE_WX));
+    if (elapsed > 620000)
+        throw Finished{};
+}
+
+static void changeRoute()
+{
+    if (elapsed == 125000)
+    {
+        ++wxGeneration;
+        wxChannels = 2;
+    }
+    if (elapsed > 130000)
+        throw Finished{};
+}
+
+static void disableWeather()
+{
+    if (elapsed == 125000)
+        config.wx_en = false;
+    if (elapsed == 129000)
+        config.wx_en = true;
+    if (elapsed > 130000)
+        throw Finished{};
+}
+
+static void checkWeatherQueue()
+{
+    wxRefusals = 1;
+    run(0u - 125000, queuePressure);
+    assert((wxAttempts == std::vector<uint64_t>{120000, 130000, 250000}));
+    assert((wxPackets == std::vector<std::string>{"WX>A:1", "WX>A:1", "WX>A:2"}));
+    assert(wxDisplays == 2 && status.dropCount == 1 && wxSamples == 2 && wxLogs == 2);
+
+    run(0, rejectAlongsideAverage);
+    assert(fired[Average].size() == 1 && fired[Weather].size() == 5);
+    assert(wxAttempts.size() == 7 && wxAttempts.back() == 620000);
+    assert(wxPackets[4] == "WX>A:5" && wxPackets[5] == wxPackets[4] && wxPackets[6] == wxPackets[4]);
+    assert(wxDisplays == 5 && status.dropCount == 2 && wxSamples == 5 && wxLogs == 5);
+
+    // A local-only report completes without pretending a transmission occurred.
+    wxChannels = 0;
+    window = 241000;
+    run(0, steady);
+    assert(wxAttempts.empty() && !wxDisplays && !status.dropCount && !(Sleep_Activate & ACTIVATE_WX));
+    assert(fired[Weather].size() == 2 && wxLogs == 2 && wxSamples == 2);
+
+    wxChannels = 1;
+    wxOversize = true;
+    window = 141000;
+    run(0, steady);
+    assert(wxAttempts.size() == 1 && !wxDisplays && status.dropCount == 1 && (Sleep_Activate & ACTIVATE_WX));
+    assert(wxLogs == 1 && wxSamples == 1);
+    wxOversize = false;
+
+    for (auto change : {changeRoute, disableWeather})
+    {
+        wxChannels = 1;
+        wxRefusals = 1;
+        run(0, change);
+        assert((wxPackets == std::vector<std::string>{"WX>A:1", "WX>A:2"}));
+        assert(wxDisplays == 1 && wxLogs == 2 && wxSamples == 2);
+    }
+    wxRefusals = 7;
+    window = 191000;
+    run(0, steady);
+    assert(wxAttempts.size() == 8 && wxPackets[6] == "WX>A:1" && wxPackets[7] == "WX>A:2");
+    assert(wxLogs == 2 && wxSamples == 2 && wxDisplays == 1 && status.dropCount == 7);
+}
+
 int main()
 {
+    checkWeatherQueue();
     checkStart();
     checkChanges(0);
 

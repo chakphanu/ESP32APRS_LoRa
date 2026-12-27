@@ -670,6 +670,87 @@ static void failedAdvertising(bool changePin)
     assert(waitpid(child, &status, 0) == child && status == 0);
 }
 
+static void failedGatt()
+{
+    const pid_t child = fork();
+    assert(child >= 0);
+    if (!child)
+    {
+        config.bt_master = true;
+        config.bt_pin = 0;
+        clockMs = UINT32_MAX - 100;
+        gatt.failRegister = true;
+        assert(!bluetooth_init());
+        assert(nus.registrationPending() && gatt.registrations == 1 && !nus.attempts);
+        for (unsigned attempt = 2; attempt <= 4; ++attempt)
+        {
+            clockMs += 4999;
+            assert(!bluetooth_init() && gatt.registrations == attempt - 1);
+            ++clockMs;
+            assert(!bluetooth_init() && gatt.registrations == attempt);
+            assert(gatt.reserved == 1 && nus.starts == 1 && !nus.attempts);
+        }
+        gatt.failRegister = false;
+        clockMs += 5000;
+        assert(bluetooth_init() && gatt.reserved == 1 && nus.attempts == 1);
+
+        // A failed GAP start keeps its registration. A second edit must
+        // back off even if the failure is now in the removal restart.
+        config.bt_pin = 123456;
+        nus.advertiseOk = false;
+        pass();
+        assert(nus.advertisingPending() && !nus.registrationPending());
+        config.bt_pin = 654321;
+        nus.advertiseOk = true;
+        gatt.failRemove = true;
+        const unsigned removals = gatt.removals;
+        clockMs += 4999;
+        pass();
+        assert(gatt.removals == removals);
+        ++clockMs;
+        for (int i = 0; i < 100; ++i)
+            pass();
+        assert(gatt.removals == removals + 1 && !NimBLEDevice::advertising);
+
+        // The new service fails registration, then is superseded as well.
+        gatt.failRemove = false;
+        gatt.failRegister = true;
+        clockMs += 5000;
+        pass();
+        assert(nus.registrationPending() && gatt.reserved == 1);
+        config.bt_pin = 111111;
+        const unsigned registrations = gatt.registrations;
+        const unsigned resets = gatt.resets;
+        NimBLEDevice::server->mtus = {23};
+        clockMs += 5000;
+        pass();
+        assert(gatt.resets == resets && gatt.reserved == 1);
+        NimBLEDevice::server->mtus.clear();
+        gatt.busy = true;
+        clockMs += 5000;
+        pass();
+        assert(gatt.resets == resets + 1 && gatt.reserved == 1);
+        gatt.busy = false;
+        clockMs += 4999;
+        pass();
+        assert(gatt.registrations == registrations);
+        ++clockMs;
+        for (int i = 0; i < 100; ++i)
+            pass();
+        assert(gatt.registrations == registrations + 1 && gatt.reserved == 1);
+        assert(nus.attempts == 2 && !NimBLEDevice::advertising);
+
+        gatt.failRegister = false;
+        clockMs += 5000;
+        pass();
+        assert(nus.attempts == 3 && gatt.reserved == 1);
+        assert(NimBLEDevice::advertising && NimBLEDevice::passkey == 111111);
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child && status == 0);
+}
+
 // A PIN asks a phone to pair, and sizes what is sent by the phones that have paired.
 static void pairing()
 {
@@ -777,6 +858,7 @@ int main()
     failedStart(true);
     failedAdvertising(false);
     failedAdvertising(true);
+    failedGatt();
     pinOverRestarts();
     pairing();
     // Nobody is connected: nothing is taken and nothing written.

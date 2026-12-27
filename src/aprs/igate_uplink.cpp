@@ -1,4 +1,5 @@
 #include "igate_uplink.h"
+#include "internet_marker.h"
 #include "aprs/line.h"
 #include "aprs/uplink.h"
 #include <strings.h>
@@ -6,11 +7,6 @@
 
 // Check address tokens only. A payload may legitimately mention these words.
 // https://www.aprs-is.net/IGateDetails.aspx
-static bool internetMarker(const char *call, size_t len)
-{
-    return len == 5 && (!strncasecmp(call, "TCPIP", len) || !strncasecmp(call, "TCPXX", len));
-}
-
 static bool blockedHop(const char *call, size_t len, bool repeated)
 {
     // Only the matching satellite hop can satisfy the repeat requirement.
@@ -22,16 +18,14 @@ static bool blockedHop(const char *call, size_t len, bool repeated)
             if (hop.compare(0, satellite.size(), satellite) == 0)
                 return true;
     }
-    return internetMarker(call, len) ||
+    return fw::aprs::internetHop({call, len}) ||
            (len == 6 && (!strncasecmp(call, "RFONLY", len) || !strncasecmp(call, "NOGATE", len))) ||
-           (len == 3 && !strncasecmp(call, "qA", 2)) ||
            (len == 1 && (call[0] == 'I' || call[0] == 'i'));
 }
 
 static bool gatePathAllowed(const AX25Msg &packet)
 {
-    if (internetMarker(packet.src.call, strlen(packet.src.call)) ||
-        internetMarker(packet.dst.call, strlen(packet.dst.call)))
+    if (fw::aprs::internetMarker(packet.src.call) || fw::aprs::internetMarker(packet.dst.call))
         return false;
 
     for (int i = 0; i < packet.rpt_count; ++i)
@@ -68,7 +62,7 @@ static bool validAddress(const char *begin, const char *end, bool source, bool h
     const size_t len = baseEnd - begin;
     if (len < (source ? 3u : 1u))
         return false;
-    return hop ? !blockedHop(begin, len, repeated) : !internetMarker(begin, len);
+    return hop ? !blockedHop(begin, len, repeated) : !fw::aprs::internetMarker({begin, len});
 }
 
 static bool validHeader(const char *begin, const char *end)

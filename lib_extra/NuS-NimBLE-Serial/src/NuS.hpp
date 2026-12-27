@@ -168,7 +168,10 @@ public:
   void start(bool autoAdvertising = true);
   // Retry a failed advertisement without creating the UUID service again.
   bool start_uuid(const char *uuid, const char *uuid_tx, const char *uuid_rx, bool autoAdvertising = true);
-  bool advertisingPending() const { return pendingAdvertisement; }
+  bool advertisingPending() const { return pending != Pending::None; }
+  bool registrationPending() const { return pending == Pending::Registration; }
+  // Removal also needs a valid handle, without advertising the old service.
+  bool registerPendingService();
 
   /**
    * @brief Stop and remove the Nordic UART Service
@@ -224,7 +227,8 @@ protected:
 
 private:
   NimBLEService *pNus = nullptr;
-  bool pendingAdvertisement = false;
+  enum class Pending : uint8_t { None, Registration, Advertisement };
+  Pending pending = Pending::None;
   NimBLECharacteristic *pTxCharacteristic = nullptr;
   binary_semaphore peerConnected{0};
   std::atomic<uint32_t> _subscriberCount{0};

@@ -1,5 +1,6 @@
 #include "downlink_rules.h"
 #include "igate_identity.h"
+#include "internet_marker.h"
 #include <algorithm>
 #include <cstring>
 #include <strings.h>
@@ -13,7 +14,7 @@ bool sameCall(std::string_view a, std::string_view b)
     return a.size() == b.size() && !strncasecmp(a.data(), b.data(), a.size());
 }
 
-bool fromInternet(const AX25Call &call) { return !strcasecmp(call.call, "TCPIP") || !strcasecmp(call.call, "TCPXX"); }
+bool fromInternet(const AX25Call &call) { return internetMarker(call.call); }
 
 // Bulletins, announcements and those of the National Weather Service (APRS101 chapter 14)
 // name no station.

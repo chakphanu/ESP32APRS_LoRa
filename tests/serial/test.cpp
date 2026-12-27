@@ -716,7 +716,7 @@ static void powerDiagnostic(int channel)
     const std::string response = "POWERFSM state=Awake event=Init reason=None outcome=Unchanged since_ms=0 retry=0";
     for (bool enabled : {false, true})
     {
-        for (const auto &line : {query + "\n", " \t" + query + "\r\n", query})
+        for (const auto &line : {query + "\n", " \t" + query + "\r\n", query + "\r"})
         {
             run(0, channel, {{line}}, {}, 0, true, channel, enabled);
             checkOutput(channel, response + "\r\n");
@@ -729,14 +729,23 @@ static void powerDiagnostic(int channel)
     }
 
     for (const auto &bad : {query + "X", query.substr(0, query.size() - 1),
-                           std::string("at+powerfsm?"), std::string("AT+POWERFSM=1"),
-                           query + std::string("\0x", 2), query + std::string("\0", 1),
-                           std::string("AT+POWER\0FSM?", 13)})
+                           std::string("at+powerfsm?"), std::string("AT+POWERFSM=1")})
     {
         run(0, channel, {{bad + "\n"}}, {"AT:" + std::string(bad.c_str())}, 0, true);
         checkOutput(channel, "OK\r\n");
         assert(settingsReads == 0 && snapshotReads == 0);
         assert(inputPort->writes == 1);
+    }
+
+    // Only a complete, uncut command can reach either handler.
+    run(0, channel, {{query}}, {}, 0, true);
+    checkOutput(channel, "");
+    for (const auto &bad : {query + std::string("\0x", 2), query + std::string("\0", 1),
+                           std::string("AT+POWER\0FSM?", 13)})
+    {
+        run(0, channel, {{bad + "\n"}}, {}, 0, true);
+        checkOutput(channel, "");
+        assert(settingsReads == 0 && snapshotReads == 0);
     }
 
     Step longest{query + "\n"};
@@ -760,7 +769,7 @@ static void powerDiagnostic(int channel)
         const std::string packet = "N0CALL>APRS:>Ready";
         if (portFor(atChannel) == portFor(channel))
         {
-            for (int mode : {1, 2, 3})
+            for (int mode : {1, 3})
             {
                 run(mode, channel, {{query + "\r"}}, {}, 0, false, atChannel);
                 checkOutput(channel, "");
@@ -768,6 +777,9 @@ static void powerDiagnostic(int channel)
                 if (mode == 1)
                     assert(inputPort->consumed == query + "\r");
             }
+            run(2, channel, {{query + "\r"}}, {"AT:" + query}, 0, false, atChannel);
+            assert(!snapshotReads);
+            checkOutput(channel, "OK\r\n");
             run(2, channel, {{packet + "\r" + query + "\n"}},
                 {historyEvent("N0CALL", FILTER_STATUS, packet), "write:" + packet, "AT:" + query},
                 1, false, atChannel);
@@ -812,6 +824,87 @@ static void atReplies(int channel)
         checkOutput(channel, longReply.substr(0, taken) + std::string("\r\n").substr(0, taken));
         assert(inputPort->writes == 2);
     }
+}
+
+static void boundedAt()
+{
+    const std::string full = "AT+" + std::string(509, 'x');
+    run(0, 1, {{full.substr(0, 500)}, {full.substr(500) + "\r\nAT\n"}, {""}},
+        {"AT:" + full, "AT:AT"}, 0, true);
+    checkOutput(1, "OK\r\nOK\r\n");
+    run(0, 1, {{full + "x\nAT+NEXT\r"}}, {"AT:AT+NEXT"}, 0, true);
+    run(0, 1, {{"AT+TEST"}}, {}, 0, true);
+    run(0, 1, {{"AT+NEW\n"}}, {"AT:AT+NEW"}, 0, true);
+
+    const std::string noise(16384, 'x');
+    run(0, 1, {{noise}}, {}, 0, true);
+    assert(inputPort->consumed.size() == 1024);
+    std::vector<Step> burst(17);
+    burst[0].input = noise + "AT+TAIL\nAT+NEW\n";
+    run(0, 1, burst, {"AT:AT+NEW"}, 0, true);
+    assert(inputPort->input.empty());
+
+    // Interrupted and slow lines both discard their suffix up to the next delimiter.
+    Step gap{"AT+TAIL\rAT+NEW\n"};
+    gap.before = +[] { mockTime += 1000; };
+    run(0, 1, {{"AT+"}, gap}, {"AT:AT+NEW"}, 0, true);
+    Step slow{"x"};
+    slow.before = +[] { mockTime += 850; };
+    Step end = slow;
+    end.input = "AT+TAIL\nAT+NEW\r";
+    run(0, 1, {{"AT+"}, slow, slow, slow, slow, slow, end}, {"AT:AT+NEW"}, 0, true);
+    mockTime = UINT32_MAX - 10;
+    Step across{"TEST\n"};
+    across.before = +[] { mockTime += 25; };
+    run(0, 1, {{"AT+"}, across}, {"AT:AT+TEST"}, 0, true);
+
+    Step moved{""};
+    moved.before = +[] {
+        config.at_cmd_uart = 2;
+        Serial1.input = "AT+NEW\n";
+    };
+    run(0, 1, {{"AT+OLD"}, moved}, {"AT:AT+NEW"}, 0, true);
+    checkOutput(2, "OK\r\n");
+    run(0, 1, {{"AT+OLD\n", true, 0, true, "", true, +[] { config.at_cmd_uart = 2; }}}, {}, 0, true);
+    checkOutput(1, "");
+}
+
+static void sharedTerminal()
+{
+    const std::string a = "N0CALL>APRS:>first", b = "AT1ABC>APRS:>second ";
+    const std::string first = historyEvent("N0CALL", FILTER_STATUS, a);
+    const std::string second = historyEvent("AT1ABC", FILTER_STATUS, b);
+    const std::vector<std::string> both{first, "write:" + a, second, "write:" + b};
+    for (int channel = 1; channel <= 4; ++channel)
+    {
+        if (!portFor(channel))
+            continue;
+        for (int atChannel = 1; atChannel <= 4; ++atChannel)
+        {
+            if (portFor(channel) != portFor(atChannel))
+                continue;
+            run(2, channel, {{a + "\r" + b + "\r"}, {""}}, both, 2, false, atChannel);
+            checkOutput(channel, "");
+            run(2, channel, {{a + "\r\n AT+"}, {"TEST \r\n" + b + "\n"}, {""}},
+                {first, "write:" + a, "AT:AT+TEST", second, "write:" + b}, 2, false, atChannel);
+            checkOutput(channel, "OK\r\n");
+            run(2, channel, {{"AT\n" + a + "\r"}, {""}},
+                {"AT:AT", first, "write:" + a}, 1, false, atChannel);
+            run(2, channel, {{std::string(1024, 'x') + "AT+TAIL\n" + a + "\n"}, {""}},
+                {first, "write:" + a}, 1, false, atChannel);
+        }
+    }
+
+    // Noisy AT on another physical port must leave a turn for each packet.
+    run(2, 2, {{a + "\r" + b + "\r", true, 0, true, std::string(4096, 'x')}, {""}},
+        both, 2, false, 1);
+    assert(Serial0.consumed.size() == 2048);
+    // No second reader on binary or two-line Yaesu streams.
+    run(1, 1, {{std::string(1024, 'x') + "AT+TEST\n"}}, {}, 0, false, 1);
+    assert(inputPort->input == "AT+TEST\n");
+    run(3, 1, {{"N0CALL>APRS [x]>:\rAT+TEST\r"}}, {
+        historyEvent("N0CALL", pkgType("AT+TEST", 7), "N0CALL>APRS:AT+TEST"),
+        "write:N0CALL>APRS:AT+TEST"}, 1, false, 1);
 }
 
 static void revalidateDiagnostic()
@@ -1185,6 +1278,8 @@ int main()
             atReplies(channel);
             powerDiagnostic(channel);
         }
+    boundedAt();
+    sharedTerminal();
     revalidateDiagnostic();
     abandonedLines();
     lineLimits();

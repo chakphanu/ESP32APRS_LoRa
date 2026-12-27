@@ -172,6 +172,7 @@ struct SentenceFields
 {
     uint8_t term = 0;
     uint8_t width = 0;
+    uint16_t nonempty = 0;
     bool digits = true;
     bool utc = false;
     bool date = false;
@@ -187,6 +188,8 @@ struct SentenceFields
             return;
         if (c == ',' || c == '*')
         {
+            if (width)
+                nonempty |= uint16_t(1u << term);
             if (term == 1)
                 utc = digits && (width == 6 || width >= 8);
             if (term == 9)
@@ -201,9 +204,9 @@ struct SentenceFields
             const bool decimalPoint = term == 1 && width == 6;
             if (decimalPoint ? c != '.' : (c < '0' || c > '9'))
                 digits = false;
-            if (++width == 0)
-                digits = false;
         }
+        if (++width == 0)
+            digits = false;
     }
 
     bool validClock(const tmElements_t &value) const
@@ -225,14 +228,15 @@ inline void encodeGnssByte(char c, SentenceFields &fields, tmElements_t &receive
     fields.observe(c);
     if (!gps.encode(c))
         return;
-    fw::gnss::updatePosition(gps);
     // Only RMC commits a date. Consume its update immediately, before a GGA
     // can replace the time (possibly with the next day's time).
-    if (gps.date.isUpdated() && gps.time.isUpdated())
+    const bool rmc = gps.date.isUpdated() && gps.time.isUpdated();
+    if (rmc)
     {
         const auto candidate = receiverTime();
         receivedUtc = fields.validClock(candidate) ? candidate : tmElements_t{};
     }
+    fw::gnss::updatePosition(gps, {fields.nonempty, rmc});
 }
 
 // Bound the entire pass, including discarded input before the first '$'.
@@ -354,10 +358,10 @@ void taskGPS(void *pvParameters)
                     resetFraming();
                     IPAddress ip;
                     ip.fromString(peer.host);
-                    if (!gnssClient.connect(ip, peer.port, 5000))
-                        tcpRetry.restart(millis(), 5000);
-                    else
-                        tcpRetry = {};
+                    gnssClient.connect(ip, peer.port, 5000);
+                    // Rate-limit attempts even if the peer accepts and
+                    // immediately closes. A live stream bypasses this timer.
+                    tcpRetry.restart(millis(), 5000);
                     log_d("GNSS TCP ReConnect to %s:%d", peer.host, peer.port);
                 }
             }

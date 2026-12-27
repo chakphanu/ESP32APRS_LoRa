@@ -70,5 +70,5 @@ build activity -pthread -I../power_lifecycle/mock activity.cpp "$source/src/app/
 build rows -I"$source/src/sensors" rows.cpp "$source/src/sensors/rows.cpp"
 build gnss gnss.cpp
 # The extracted task is production code: no -Werror on it.
-"${CXX:-c++}" -std=gnu++17 -Os -I"$tmp" -I"$source/include" -I"$source/src" aprs_task.cpp -o "$tmp/aprs_task"
+"${CXX:-c++}" -std=gnu++17 -Os -I"$tmp" -I"$source/include" -I"$source/src" -I"$source/lib/LibAPRS_LoRa" aprs_task.cpp -o "$tmp/aprs_task"
 "$tmp/aprs_task"

@@ -208,7 +208,7 @@ public:
 static TinyGPSPlus gps;
 static fw::gnss::FixQuality gpsQuality{};
 fw::gnss::FixQuality fw::gnss::fixQuality() { return gpsQuality; }
-void fw::gnss::updatePosition(TinyGPSPlus &parser)
+void fw::gnss::updatePosition(TinyGPSPlus &parser, SentenceTerms)
 {
     gpsQuality = {parser.satellites.value(), parser.hdop.value()};
 }
@@ -1158,6 +1158,83 @@ static void testGnssQuality()
     gnssClient.input += clockFrame("000010", "290228");
     runGps(1);
     assert(clockSyncs == syncs + 3 && synced.Month == 2 && synced.Day == 29);
+
+    // A truncated frame has staged course, time and date before checksum.
+    // Keep the good publication during reconnect. Never commit those terms
+    // when the new connection supplies empty fields.
+    currentMillis += 10000;
+    gnssClient.input += tcp;
+    runGps(1);
+    const auto previous = copyPosition();
+    const auto previousSyncs = clockSyncs;
+    pass = 0;
+    beforeBurst = [&] {
+        switch (++pass)
+        {
+        case 1: gnssClient.input += "$GPRMC,211100,A,4807.038,N,01131.000,E,13.0,321.0,251226,"; break;
+        case 2: gnssClient.online = false; break;
+        case 3:
+            assert(gnssClient.online && copyPosition().revision == previous.revision);
+            assert(copyPosition().value.valid);
+            gnssClient.input += clockFrame("", "");
+            break;
+        case 4:
+            assert(!copyPosition().value.timeValid && !copyPosition().value.dateValid);
+            assert(clockSyncs == previousSyncs);
+            gnssClient.input += nmeaFrame("GPRMC,123620,A,4807.038,N,01131.000,E,0.0,,271226,,,A");
+            break;
+        case 5:
+            assert(copyPosition().value.valid && !copyPosition().value.motionValid);
+            assert(copyPosition().value.courseDeg == 0);
+            gnssClient.input += rmc;
+            break;
+        }
+    };
+    runGps(5);
+    beforeBurst = {};
+    assert(copyPosition().value.motionValid && copyPosition().value.courseDeg == 84.4);
+    assert(copyPosition().value.locationSeq == previous.value.locationSeq + 2);
+    gnssClient.input += nmeaFrame("GPGGA,123622,,,,,1,,,,M,46.9,M,,");
+    runGps(1);
+    const auto incomplete = copyPosition();
+    assert(!incomplete.value.valid && !incomplete.value.qualityValid && !incomplete.value.altitudeValid);
+    gnssClient.input += tcp;
+    runGps(1);
+    assert(copyPosition().value.valid && copyPosition().value.qualityValid && copyPosition().value.altitudeValid);
+
+    // A successful handshake followed by immediate EOF must respect the
+    // same cooldown as a failure. A connected stream is readable at once.
+    const auto attempts = gnssClient.connections.size();
+    const auto sequence = copyPosition().value.locationSeq;
+    constexpr uint32_t connectAt = UINT32_MAX - 2500;
+    pass = 0;
+    beforeBurst = [&] {
+        ++pass;
+        if (pass <= 100)
+        {
+            currentMillis = connectAt + (pass - 1) * 10;
+            gnssClient.online = false;
+        }
+        else if (pass == 101)
+        {
+            assert(gnssClient.connections.size() == attempts + 1);
+            currentMillis = connectAt + 4999;
+        }
+        else if (pass == 102)
+        {
+            assert(gnssClient.connections.size() == attempts + 1);
+            currentMillis = connectAt + 5000;
+        }
+        else
+        {
+            assert(gnssClient.online && gnssClient.connections.size() == attempts + 2);
+            currentMillis = connectAt + 5010;
+            gnssClient.input += tcp;
+        }
+    };
+    runGps(103);
+    beforeBurst = {};
+    assert(copyPosition().value.locationSeq == sequence + 1);
 }
 #endif
 

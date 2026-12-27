@@ -98,8 +98,14 @@ static void retryAdvertising()
     NimBLEServer server;
     NimBLEDevice::server = &server;
     Port port;
+    server.registerOk = false;
+    assert(!port.start_uuid("service", "tx", "rx"));
+    assert(port.registrationPending() && port.advertisingPending());
+    assert(server.registrations == 1 && server.attempts == 0);
+    server.registerOk = true;
     server.advertiseOk = false;
     assert(!port.start_uuid("service", "tx", "rx"));
+    assert(!port.registrationPending() && server.registrations == 2);
     assert(port.advertisingPending() && server.attempts == 1);
     assert(server.service.characteristics.size() == 2);
     server.advertiseOk = true;
@@ -107,6 +113,7 @@ static void retryAdvertising()
     assert(!port.advertisingPending() && server.attempts == 2);
     assert(port.start_uuid("service", "tx", "rx"));
     assert(server.attempts == 2 && server.service.characteristics.size() == 2);
+    assert(server.registrations == 2);
 }
 
 int main()

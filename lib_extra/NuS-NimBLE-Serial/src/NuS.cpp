@@ -135,7 +135,7 @@ void NordicUARTService::deinit()
    pServer->removeService(pNus, true);
    // At this point, the pNus pointer is invalid
    pNus = nullptr;
-   pendingAdvertisement = false;
+   pending = Pending::None;
    pTxCharacteristic = nullptr;
    _subscriberCount = 0;
    if (wasAdvertising)
@@ -167,12 +167,25 @@ bool NordicUARTService::start_uuid(const char *uuid, const char *uuid_tx, const 
       if (autoAdvertising)
       {
          pNus->getServer()->advertiseOnDisconnect(true);
-         pendingAdvertisement = true;
+         pending = Pending::Registration;
       }
    }
-   if (autoAdvertising && pendingAdvertisement)
-      pendingAdvertisement = !pNus->getServer()->startAdvertising();
-   return !pendingAdvertisement;
+   if (autoAdvertising && advertisingPending() && registerPendingService() &&
+       pNus->getServer()->startAdvertising())
+      pending = Pending::None;
+   return !advertisingPending();
+}
+
+bool NordicUARTService::registerPendingService()
+{
+   // A GAP retry must preserve an already registered GATT service.
+   if (registrationPending())
+   {
+      if (!pNus->getServer()->start())
+         return false;
+      pending = Pending::Advertisement;
+   }
+   return true;
 }
 
 void NordicUARTService::stop()

@@ -82,7 +82,7 @@ int main()
     config.inet2rfFilter = FILTER_MESSAGE;
 
     // Inspect every path hop and every third-party layer, never payload text.
-    for (const char *marker : {"RFONLY", "NOGATE", "TCPIP", "TCPXX", "qAR", "qAO", "qAC", "I"})
+    for (const char *marker : {"RFONLY", "NOGATE", "TCPIP", "tcpip", "TCPXX", "TcpXx", "qAR", "QAR", "qaO", "qAO", "qAC", "I"})
     {
         p.rpt_count = 1;
         strcpy(p.rpt_list[0].call, marker);
@@ -93,6 +93,14 @@ int main()
         check(p, std::string("}ORIGIN>APRS,WIDE1-1,") + marker + "*,GATE:>hello");
         check(p, std::string("}RELAYS>APRS:}ORIGIN>APRS,") + marker + ":>hello");
     }
+    for (const char *hop : {"TCP", "TCPIPX", "TCPXX1", "qA", "qAR1"})
+    {
+        p.rpt_count = 1;
+        p.rpt_flags = 0;
+        strcpy(p.rpt_list[0].call, hop);
+        check(p, ">hello", std::string("HS1ABC-1>APRS,") + hop + ",qAR,HS5TQA-12:>hello");
+    }
+    p.rpt_count = 0;
     check(p, "}ORIGIN>APRS:?IGATE?");
     check(p, "}ORIGIN>TCPXX:>hello");
     check(p, "}TCPIP>APRS:>hello");

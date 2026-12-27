@@ -2,7 +2,8 @@
 
 #include <Arduino.h>
 #include <KISS.h>
-#include <cstring>
+#include <string_view>
+#include <utility>
 #include "app/power_status.h"
 #include "aprs/history.h"
 #include "aprs/packet_type.h"
@@ -21,14 +22,14 @@ unsigned long timerSerial;
 unsigned long timerSerial_old;
 
 static constexpr size_t kExternalTncLineCapacity = 300; // Includes the terminating NUL.
-static constexpr int kExternalTncBytesPerPass = 1024;
+static constexpr int kSerialBytesPerPass = 1024;
 
 // Takes what has arrived, without waiting, up to the end of one line. The rest stays in
 // the driver until the next pass, so that AT and the other tasks get their turn.
 static bool readTncLine(Stream &port, fw::tnc::LineAssembler &line, bool yaesu)
 {
     const uint32_t now = millis();
-    for (int left = kExternalTncBytesPerPass; left > 0; --left)
+    for (int left = kSerialBytesPerPass; left > 0; --left)
     {
         const int c = port.read();
         if (c < 0)
@@ -42,13 +43,12 @@ static bool readTncLine(Stream &port, fw::tnc::LineAssembler &line, bool yaesu)
     return false;
 }
 
-static void acceptExternalTncPacket(const String &raw, bool yaesu)
+static void acceptExternalTncPacket(const char *line, size_t length, bool yaesu)
 {
-    if (raw.length() >= kExternalTncLineCapacity)
+    if (length >= kExternalTncLineCapacity)
         return;
     // Both consumers read a C string and finish before this returns, so the header
     // must be whole up to the first NUL.
-    const char *line = raw.c_str();
     fw::aprs::Tnc2Payload payload;
     char call[10];
     if (!fw::tnc::tncPacket(line, payload, call))
@@ -62,7 +62,7 @@ static void acceptExternalTncPacket(const String &raw, bool yaesu)
     if (!config.rf2inet || !aprsUplinkActive())
         return;
     // Keep the original line in history, but never forward a prefix cut at a NUL.
-    const bool allowed = payload.end == line + raw.length() &&
+    const bool allowed = payload.end == line + length &&
                          fw::aprs::uplinkWanted(config.rf2inetFilter, type) &&
                          fw::aprs::acceptTncUplink(payload);
     ++(allowed && aprsWriteLine(line) ? status.rf2inet : status.dropCount);
@@ -117,15 +117,16 @@ static void printPowerStatus(Stream &port)
     }
 }
 
-static void serviceLocalAt(Stream &port, fw::bus::SerialEndpoint endpoint)
+static fw::bus::SerialPort localAtPort(const fw::settings::SerialSettings &selected)
 {
-    if (!port.available())
-        return;
-    String cmd = port.readStringUntil('\n');
-    cmd.trim();
-    static constexpr char query[] = "AT+POWERFSM?";
-    if (cmd.length() == sizeof(query) - 1 &&
-        std::memcmp(cmd.c_str(), query, sizeof(query) - 1) == 0)
+    if (!selected.atChannel)
+        return {};
+    return fw::bus::serialPort(selected, fw::bus::SerialRole::At, fw::bus::UartDirection::RxTx);
+}
+
+static void answerLocalAt(Stream &port, fw::bus::SerialEndpoint endpoint, std::string_view text)
+{
+    if (text == "AT+POWERFSM?")
     {
         switch (powerQueryRoute(endpoint))
         {
@@ -138,7 +139,13 @@ static void serviceLocalAt(Stream &port, fw::bus::SerialEndpoint endpoint)
             break;
         }
     }
-    String ret = handleATCommand(String((char *)cmd.c_str()), AtSource::Serial);
+    const auto current = localAtPort(fw::settings::serialSettings());
+    if (!current || current.endpoint != endpoint)
+        return;
+    String cmd(text.data(), text.size());
+    if (cmd.length() != text.size())
+        return;
+    String ret = handleATCommand(std::move(cmd), AtSource::Serial);
     if (ret == "")
         return;
     if (ret.concat("\r\n"))
@@ -147,10 +154,97 @@ static void serviceLocalAt(Stream &port, fw::bus::SerialEndpoint endpoint)
         port.println(ret); // No memory to join them.
 }
 
+namespace {
+
+// Only taskSerial. A local command fits the same 512 bytes as Bluetooth AT.
+// At 1200 baud a full line takes just over four seconds.
+struct TerminalInput
+{
+    static constexpr size_t capacity = 512;
+    char text[capacity + 1];
+    size_t length = 0;
+    uint32_t first = 0, last = 0;
+    bool discard = false;
+
+    void reset()
+    {
+        length = 0;
+        discard = false;
+    }
+
+    void expire(uint32_t now)
+    {
+        if (length && (now - first >= 5000 || now - last >= 1000))
+            discard = true;
+    }
+
+    // A cut line stays cut until CR or LF. A timeout never commits a prefix.
+    std::string_view feed(int c, uint32_t now)
+    {
+        if (c == '\r' || c == '\n')
+        {
+            const size_t size = discard ? 0 : length;
+            reset();
+            text[size] = 0;
+            return {text, size};
+        }
+        if (!c || length == capacity)
+            discard = true;
+        if (!discard)
+        {
+            if (!length)
+                first = now;
+            last = now;
+            text[length++] = static_cast<char>(c);
+        }
+        return {};
+    }
+};
+
+// On a shared endpoint there is one reader. Keep the original TNC2 bytes,
+// including spaces and callsigns beginning with AT. Stop after a command
+// since it can change the routing of the next line.
+void serviceTerminal(const fw::bus::SerialPort &at, TerminalInput &input, bool shared)
+{
+    uint32_t now = millis();
+    input.expire(now);
+    unsigned packets = 0;
+    for (int left = kSerialBytesPerPass; left > 0; --left)
+    {
+        const int c = at.stream->read();
+        if (c < 0)
+            return;
+        if (c == '\r' || c == '\n')
+            input.expire(millis());
+        const auto line = input.feed(c, now);
+        if (line.empty())
+            continue;
+        const size_t start = line.find_first_not_of(" \t\v\f");
+        if (start == std::string_view::npos)
+            continue;
+        const auto command = line.substr(start, line.find_last_not_of(" \t\v\f") - start + 1);
+        if (!shared || command == "AT" || command.substr(0, 3) == "AT+")
+        {
+            answerLocalAt(*at.stream, at.endpoint, command);
+            return;
+        }
+        acceptExternalTncPacket(line.data(), line.size(), false);
+        if (++packets == 2)
+            return;
+        now = millis();
+    }
+}
+
+} // namespace
+
 void taskSerial(void *pvParameters)
 {
     static KissParser serialKiss;
     static fw::tnc::LineAssembler serialLine;
+    static TerminalInput terminal;
+    terminal.reset();
+    auto atEndpoint = fw::bus::SerialEndpoint::Disabled;
+    bool wasShared = false;
     String raw;
     auto kissEndpoint = fw::bus::SerialEndpoint::Disabled;
     auto lineEndpoint = fw::bus::SerialEndpoint::Disabled;
@@ -174,7 +268,12 @@ void taskSerial(void *pvParameters)
             serialKiss.discardPartialFrame();
             kissEndpoint = currentKiss;
         }
-        const int currentMode = tnc && selected.tncMode > 1 ? selected.tncMode : 0;
+        fw::bus::SerialPort at;
+        if (tnc && selected.tncMode == 2 &&
+            fw::bus::sameLocalPort(selected.tncChannel, selected.atChannel, fw::bus::kSerialTarget))
+            at = localAtPort(selected);
+        const bool shared = at && at.endpoint == tnc.endpoint;
+        const int currentMode = tnc && !shared && selected.tncMode > 1 ? selected.tncMode : 0;
         const auto currentLine = currentMode ? tnc.endpoint : fw::bus::SerialEndpoint::Disabled;
         if (currentLine != lineEndpoint || currentMode != lineMode)
         {
@@ -183,12 +282,12 @@ void taskSerial(void *pvParameters)
             lineMode = currentMode;
         }
 
-        if (tnc)
+        if (tnc && !shared)
         {
             Stream &port = *tnc.stream;
             if (selected.tncMode == 1)
             { // KISS
-                while (port.available())
+                for (int left = kSerialBytesPerPass; left > 0 && port.available(); --left)
                 {
                     const int c = port.read();
                     if (c < 0)
@@ -205,7 +304,7 @@ void taskSerial(void *pvParameters)
                 raw.concat(serialLine.data(), serialLine.size());
 
                 log_d("Ext TNC2RAW RX:%s", raw.c_str());
-                acceptExternalTncPacket(raw, false);
+                acceptExternalTncPacket(raw.c_str(), raw.length(), false);
             }
             else if (selected.tncMode == 3)
             { // YAESU FTM-350,FTM-400
@@ -242,21 +341,30 @@ void taskSerial(void *pvParameters)
                         if (ed > st)
                         {
                             raw += ":" + info.substring(st, ed);
-                            acceptExternalTncPacket(raw, true);
+                            acceptExternalTncPacket(raw.c_str(), raw.length(), true);
                         }
                     }
                 }
             }
         }
 
-        // The TNC work may have taken a while. Read the current route for the next command.
-        const auto atSettings = fw::settings::serialSettings();
-        if (atSettings.atChannel > 0)
+        // KISS and Yaesu own their streams. Never consume their tails as AT.
+        // Recheck the route after work on a separate TNC port.
+        if (!shared)
         {
-            const auto at = fw::bus::serialPort(atSettings, fw::bus::SerialRole::At, fw::bus::UartDirection::RxTx);
-            if (at)
-                serviceLocalAt(*at.stream, at.endpoint);
+            at = localAtPort(fw::settings::serialSettings());
+            if (tnc && at.endpoint == tnc.endpoint)
+                at = {};
         }
+        const auto currentAt = at ? at.endpoint : fw::bus::SerialEndpoint::Disabled;
+        if (currentAt != atEndpoint || wasShared != shared)
+        {
+            terminal.reset();
+            atEndpoint = currentAt;
+            wasShared = shared;
+        }
+        if (at)
+            serviceTerminal(at, terminal, shared);
     }
 }
 

@@ -217,6 +217,11 @@ are still decided at boot or at first use by the owner of the resource. Shared b
 are allowed. Saving a setting checks only that the pin works with the chip and is not a pin that the board has
 hard-wired. The web page says who uses a pin but does not reject it. The AT command does not say.
 
+Local AT accepts up to 512 bytes per line followed by CR or LF. A one-second idle gap, a five-second
+total duration or excess input discards the line through its terminator. On a shared TNC2 port,
+taskSerial reads each line once and routes AT and AT+ commands separately from packets.
+Use a different endpoint for AT when KISS or Yaesu owns the stream.
+
 ## Health of the uplink
 
 `taskNetwork` is the only owner of ping and reconnect attempts. The rules are in `src/network/uplink_policy.h`.

@@ -180,15 +180,36 @@ void applyPower()
         log_w("Bluetooth keeps its transmit power");
 }
 
-uint32_t lastAdvertisingFailure;
+bool retryPending = false;
+uint32_t lastServiceFailure;
+
+bool deferService()
+{
+    retryPending = true;
+    lastServiceFailure = millis();
+    return false;
+}
+
+// NimBLE 2.6 adds to the table sizes on every registration attempt, even
+// failed ones. Reset detaches the entries and checks for active GAP users.
+// Only after that may stop free the storage and zero the resource counts.
+bool clearGatt(NimBLEServer *server)
+{
+    if (server->getConnectedCount() || ble_gatts_reset() != 0)
+        return false;
+    ble_gatts_stop();
+    return true;
+}
 
 bool advertiseService()
 {
     if (NuSerial.begin_uuid(offered.uuid, offered.send, offered.receive, 115200))
         return true;
-    lastAdvertisingFailure = millis();
-    log_w("BLE advertising failed");
-    return false;
+    if (NuSerial.registrationPending())
+        log_w("BLE GATT registration failed");
+    else
+        log_w("BLE advertising failed");
+    return deferService();
 }
 
 // Offers the service, protected if there is a PIN. No phone may be connected.
@@ -235,17 +256,27 @@ bool initializePort()
 // A changed PIN also supersedes an advertisement waiting for a retry.
 bool refreshService()
 {
+    if (retryPending)
+    {
+        if (uint32_t(millis() - lastServiceFailure) < 5000)
+            return false;
+        retryPending = false;
+    }
+
+    // Recover a failed registration first. Even when the PIN has changed
+    // NimBLE needs a handle to remove the service. Do not advertise it yet.
+    if (NuSerial.registrationPending() &&
+        (!clearGatt(NimBLEDevice::getServer()) || !NuSerial.registerPendingService()))
+        return deferService();
+
     if (config.bt_pin == offered.pin && !reopening)
         return !NuSerial.advertisingPending() || advertiseService();
     reopening = true; // Finish removing the service even if the old PIN returns.
     NimBLEServer *server = NimBLEDevice::getServer();
-    // An advertisement may have failed before GATT assigned service handles.
-    // NimBLE needs a registered handle to remove the old service.
-    if (NuSerial.advertisingPending() && !server->start())
-        return false;
     server->advertiseOnDisconnect(false);
-    NimBLEDevice::stopAdvertising();
-    if (!server->getPeerDevices().empty())
+    if (!NimBLEDevice::stopAdvertising())
+        return deferService();
+    if (server->getConnectedCount())
     {
         NuSerial.disconnect();
         return false; // They are gone on a later pass.
@@ -258,14 +289,9 @@ bool refreshService()
         next = serviceSettings();
     }
     NuSerial.stop();
-    // The stack makes its table larger at every start, unless it is given up. The entries first:
-    // they lie in the memory that the second call frees.
-    if (ble_gatts_reset() != 0)
-        return false;
-    ble_gatts_stop();
     // Only a start without a connected phone forgets the old service.
-    if (!server->start() || server->getServiceByUUID(offered.uuid))
-        return false;
+    if (!clearGatt(server) || !server->start() || server->getServiceByUUID(offered.uuid))
+        return deferService();
     reopening = false;
     return openService(next);
 }
@@ -287,9 +313,6 @@ void servicePort()
         return;
     if (config.bt_power != powerInUse)
         applyPower();
-    // Runtime reconfiguration belongs to taskAPRS. Do not retry every pass.
-    if (NuSerial.advertisingPending() && uint32_t(millis() - lastAdvertisingFailure) < 5000)
-        return;
     refreshService();
 }
 #endif

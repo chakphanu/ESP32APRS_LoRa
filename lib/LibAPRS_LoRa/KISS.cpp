@@ -33,8 +33,9 @@ void KissParser::feed(uint8_t byte)
 {
     if (byte == FEND)
     {
-        const bool complete = inFrame && command == CMD_DATA;
-        inFrame = !complete;
+        // FEND also starts the next frame, even after a dangling escape.
+        const bool complete = inFrame && command == CMD_DATA && !escaped;
+        inFrame = true;
         escaped = false;
         command = CMD_UNKNOWN;
         const size_t bytes = length;

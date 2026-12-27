@@ -14,7 +14,7 @@ static AX25Msg packet(uint8_t dstSsid, unsigned hops, const char *first, uint8_t
     std::strcpy(msg.src.call, "W1AW");
     std::strcpy(msg.dst.call, "APRS");
     msg.dst.ssid = dstSsid;
-    msg.len = 10;
+    msg.len = 5;
     msg.rpt_count = hops;
     for (unsigned i = 0; i < hops; ++i)
     {
@@ -45,27 +45,85 @@ static void inserted(AX25Msg &msg, unsigned hops)
     assert(!std::strcmp(reinterpret_cast<char *>(msg.info), "hello"));
 }
 
-// A full path cannot take one more: the frame is dropped.
+// Refusing a trace must leave the original path and hop budget intact.
 static void dropped(AX25Msg &msg)
 {
+    const AX25Msg original = msg;
     const unsigned before = digiLog.DropRx;
-    assert(digiProcess(msg) == 0);
-    assert(digiLog.DropRx == before + 1 && msg.rpt_count == AX25_MAX_RPT && !msg.rpt_flags);
+    assert(digiProcess(msg) == 0 && digiLog.DropRx == before + 1);
+    assert(msg.dst.ssid == original.dst.ssid && msg.rpt_count == original.rpt_count);
+    assert(msg.rpt_flags == original.rpt_flags);
+    assert(!std::memcmp(msg.rpt_list, original.rpt_list, sizeof(msg.rpt_list)));
     assert(!std::strcmp(reinterpret_cast<char *>(msg.info), "hello"));
+}
+
+static void destinationTrace()
+{
+    AX25Msg msg = packet(3, 0, nullptr, 0);
+    for (unsigned station = 1; station <= 3; ++station)
+    {
+        config.digi_ssid = station;
+        assert(digiProcess(msg) == 2);
+        assert(msg.dst.ssid == 3 - station && msg.rpt_count == station);
+        assert(msg.rpt_flags == (1u << station) - 1);
+        for (unsigned i = 0; i < station; ++i)
+        {
+            assert(!std::strcmp(msg.rpt_list[i].call, "N0CALL"));
+            assert(msg.rpt_list[i].ssid == i + 1);
+        }
+        if (station == 2)
+        {
+            config.digi_ssid = 1;
+            dropped(msg);
+        }
+    }
+    assert(digiProcess(msg) == 0 && msg.dst.ssid == 0 && msg.rpt_count == 3);
+
+    // Append to a used prefix and refuse another station when all slots are used.
+    msg = packet(2, 7, nullptr, 0);
+    msg.rpt_flags = 0x7f;
+    assert(digiProcess(msg) == 2 && msg.dst.ssid == 1 && msg.rpt_count == 8);
+    assert(msg.rpt_flags == 0xff && !std::strcmp(msg.rpt_list[7].call, "N0CALL"));
+    config.digi_ssid = 4;
+    dropped(msg);
+    config.digi_ssid = 3;
+
+    // A direct request needs no extra slot, even on a full path.
+    msg = packet(2, 8, nullptr, 0);
+    msg.rpt_flags = 0x7f;
+    msg.rpt_list[7] = {"N0CALL", 3};
+    assert(digiProcess(msg) == 1 && msg.dst.ssid == 1 && msg.rpt_count == 8 && msg.rpt_flags == 0xff);
+    dropped(msg);
+
+    // Insert between used and pending hops without losing any pending address.
+    msg = packet(2, 3, nullptr, 0);
+    msg.rpt_flags = 1;
+    assert(digiProcess(msg) == 2 && msg.dst.ssid == 1 && msg.rpt_count == 4 && msg.rpt_flags == 3);
+    assert(!std::strcmp(msg.rpt_list[0].call, "HOP0") && !std::strcmp(msg.rpt_list[1].call, "N0CALL"));
+    assert(!std::strcmp(msg.rpt_list[2].call, "HOP1") && !std::strcmp(msg.rpt_list[3].call, "HOP2"));
+    dropped(msg);
 }
 
 int main()
 {
-    for (const char *hop : {"TCPIP", "TCPXX", "qAR"})
+    destinationTrace();
+    for (const char *hop : {"TCPIP", "tcpip", "TCPXX", "TcpXx", "qAR", "QAR", "qaO"})
         for (unsigned ssid = 0; ssid <= 7; ++ssid)
         {
             AX25Msg blocked = packet(ssid, 2, "WIDE1", 1);
             std::strcpy(blocked.rpt_list[1].call, hop);
-            const unsigned before = digiLog.DropRx;
-            assert(digiProcess(blocked) == 0 && digiLog.DropRx == before + 1);
-            assert(blocked.dst.ssid == ssid && !blocked.rpt_flags && blocked.rpt_count == 2);
-            assert(!std::strcmp(blocked.rpt_list[0].call, "WIDE1"));
+            dropped(blocked);
+            blocked.rpt_flags = 3;
+            dropped(blocked);
         }
+
+    // Similar calls and markers specific to the IGate do not bar an RF trace.
+    for (const char *hop : {"TCP", "TCPIPX", "TCPXX1", "qA", "qAR1", "RFONLY", "NOGATE", "I", "RS0ISS"})
+    {
+        AX25Msg trace = packet(1, 1, hop, 0);
+        inserted(trace, 1);
+        assert(!std::strcmp(trace.rpt_list[1].call, hop));
+    }
 
     for (unsigned ssid = 0; ssid <= 8; ++ssid)
         for (unsigned hops : {0u, 1u})

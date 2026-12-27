@@ -179,6 +179,31 @@ static void checkKissSize()
     check(maximum + "y", maximum);
 }
 
+static void checkKissDelimiters()
+{
+    for (bool shared : {true, false})
+    {
+        Bytes next = wire(body(">Next"));
+        if (shared)
+            next.erase(next.begin());
+
+        // One delimiter can end a valid frame and start the next one.
+        feed(uart, wire(body(">First")));
+        feed(uart, next);
+        check(">First", ">First", 0);
+        check(">Next", ">Next", 0);
+
+        // The prefix (including its optional FCS) is otherwise valid.
+        Bytes cut = wire(body(">Cut"));
+        cut.insert(cut.end() - 1, FESC);
+        feed(uart, cut);
+        assert(records.empty());
+        feed(uart, next);
+        check(">Next", ">Next", 0);
+        assert(records.empty());
+    }
+}
+
 static void checkCommands()
 {
     const unsigned before = status.allCount;
@@ -274,6 +299,7 @@ int main()
     receive(fallback);
     check(fallback, fallback);
     checkKissSize();
+    checkKissDelimiters();
     checkCommands();
     checkInterleaved();
     for (int i = 0; i < 1000; ++i)

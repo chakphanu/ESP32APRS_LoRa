@@ -37,6 +37,14 @@ struct MockNus : MockSerial
     bool advertiseOk = true, pending = false;
     unsigned attempts = 0;
     bool advertisingPending() const { return pending; }
+    bool registration = false;
+    bool registrationPending() const { return registration; }
+    bool registerPendingService()
+    {
+        if (registration)
+            registration = !NimBLEDevice::server->start();
+        return !registration;
+    }
     bool begin_uuid(const char *, const char *, const char *, unsigned long)
     {
         assert(!settingsHeld); // Not under the lock of the settings.
@@ -47,7 +55,10 @@ struct MockNus : MockSerial
             NimBLEDevice::server->advertiseAgain = true;
             ++starts;
             protectedService = NordicUARTService::requireAuthentication;
+            pending = registration = true;
         }
+        if (!registerPendingService())
+            return false;
         ++attempts;
         pending = !advertiseOk;
         NimBLEDevice::advertising = advertiseOk;
@@ -58,8 +69,10 @@ struct MockNus : MockSerial
     void disconnect() { ++disconnects; }
     void stop()
     {
+        assert(!registration);
         pending = false;
-        NimBLEDevice::server->removed = true;
+        if (NimBLEDevice::server->present)
+            NimBLEDevice::server->removed = true;
     }
 
     std::vector<std::string> parts; // What each notification carried.

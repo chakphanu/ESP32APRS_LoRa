@@ -26,7 +26,13 @@ struct NimBLEServer
         return &one;
     }
     void advertiseOnDisconnect(bool) {}
-    unsigned attempts = 0;
+    unsigned attempts = 0, registrations = 0;
+    bool registerOk = true;
+    bool start()
+    {
+        ++registrations;
+        return registerOk;
+    }
     bool advertiseOk = true;
     bool startAdvertising()
     {

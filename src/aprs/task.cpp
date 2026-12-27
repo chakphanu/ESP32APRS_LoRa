@@ -8,6 +8,7 @@
 #include "board/profile.h"
 #include "app/power_activity.h"
 #include "commands/bt.h"
+#include "config_persistence.h"
 #include "display/queue.h"
 #include "display/present.h"
 #include "digirepeater.h"
@@ -35,6 +36,7 @@
 #include "web/events.h"
 #include <KISS.h>
 #include <LibAPRSesp.h>
+#include <radio_policy.h>
 #include <atomic>
 #include "core/features.h"
 
@@ -108,10 +110,65 @@ bool publishWeatherAverage()
     return true;
 }
 
-// One scheduled WX attempt. Every output is rendered from one frame: one plan,
-// one sensor snapshot, one position and the summary of at most one advance.
-void weatherCycle(char *sts)
+// One scheduled WX attempt. The sample and average MQTT renderers reuse
+// frame.text. Only taskAPRS owns the one rejected line waiting for a slot.
+struct WeatherRetry
 {
+    char text[sizeof(txQueueType::Info)];
+    char mycall[sizeof(fw::wx::ReportFrame::plan.mycall)];
+    uint8_t channels;
+    size_t length;
+    uint32_t intervalMs;
+    uint32_t startedMs;
+    uint32_t generation;
+};
+
+void finishWeather(uint32_t intervalMs)
+{
+    weatherTimer.restart(millis(), intervalMs);
+    Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_WX), std::memory_order_relaxed);
+}
+
+bool queueWeather(const char *text, size_t length, uint8_t channels, const char *mycall,
+                  uint32_t intervalMs, char *sts)
+{
+    if (!pkgTxPush(text, length, 0, channels))
+    {
+        // The queue already counts an oversized line.
+        if (length < sizeof(txQueueType::Info))
+            ++status.dropCount;
+        weatherTimer.restart(millis(), 10000);
+        return false;
+    }
+    finishWeather(intervalMs);
+    fw::power::noteStandbyActivity(5000);
+    log_d("WX_REPORT: %s", text);
+    if constexpr (fw::display::oled)
+    {
+        sprintf(sts, "--src call--\n%s\nDelay: %ums.", mycall, unsigned(intervalMs));
+        pushTxDisp(TXCH_RF, "WX REPORT", sts);
+    }
+    return true;
+}
+
+void weatherCycle(char *sts, WeatherRetry &retry)
+{
+    const uint32_t generation = fw::settings::generation();
+    if (retry.length)
+    {
+        // Never transmit a cached route after a settings change, or keep
+        // an old observation beyond the next sample or the TX age limit.
+        const uint32_t now = millis();
+        if (retry.generation == generation && now - retry.startedMs <= retry.intervalMs &&
+            !fw::radio::txExpired(now, retry.startedMs))
+        {
+            if (queueWeather(retry.text, retry.length, retry.channels, retry.mycall, retry.intervalMs, sts))
+                retry.length = 0;
+            return;
+        }
+        retry.length = 0;
+    }
+
     const auto attempt = fw::aprs::prepareWeatherReport();
     if (!attempt.sensorsReady())
     {
@@ -126,17 +183,30 @@ void weatherCycle(char *sts)
                                              fw::wx::fieldCount, plan.columns};
         logWeather(report);
     }
-    if (attempt.length)
+    const uint32_t intervalMs = uint32_t(plan.interval) * 1000;
+    if (attempt.positioned && !plan.channels)
     {
-        weatherTimer.restart(millis(), plan.interval * 1000);
-        Sleep_Activate.fetch_and(static_cast<uint8_t>(~ACTIVATE_WX), std::memory_order_relaxed);
-        fw::power::noteStandbyActivity(5000);
-        log_d("WX_REPORT: %s", frame->text);
-        pkgTxPush(frame->text, attempt.length, 0, plan.channels);
-        if constexpr (fw::display::oled) // Never on a colour display.
+        // Local logging and MQTT need no queue slot or TX notification.
+        finishWeather(intervalMs);
+    }
+    else if (attempt.length && !queueWeather(frame->text, attempt.length, plan.channels,
+                                             plan.mycall, intervalMs, sts))
+    {
+        if (attempt.length < sizeof(retry.text))
         {
-            sprintf(sts, "--src call--\n%s\nDelay: %dms.", plan.mycall, (plan.interval * 1000));
-            pushTxDisp(TXCH_RF, "WX REPORT", sts);
+            memcpy(retry.text, frame->text, attempt.length + 1);
+            memcpy(retry.mycall, plan.mycall, sizeof(retry.mycall));
+            retry.channels = plan.channels;
+            retry.length = attempt.length;
+            retry.intervalMs = intervalMs;
+            retry.startedMs = millis();
+            retry.generation = generation;
+        }
+        else
+        {
+            // A line that can never fit has already been dropped. Do not
+            // sample and log it again every ten seconds.
+            weatherTimer.restart(millis(), intervalMs);
         }
     }
     // On every attempt with a snapshot. The text buffer is reused for it.
@@ -251,6 +321,8 @@ void reportAgain(uint8_t reports) { reportRequests |= reports; }
 void taskAPRS(void *pvParameters)
 {
     char sts[50];
+    static WeatherRetry weatherRetry;
+    weatherRetry.length = 0;
     MillisTimer tickTimer, igateTimer, digiTimer;
     MillisTimer igateStatusTimer, digiStatusTimer, trackerStatusTimer;
     MillisTimer messageTimer, telemetryNamesTimer, telemetryTimer;
@@ -757,13 +829,15 @@ void taskAPRS(void *pvParameters)
         }
 
         // Weather
-        if (config.wx_en)
+        if (!config.wx_en)
+            weatherRetry.length = 0;
+        else
         {
             if (weatherTimer.due(millis()))
             {
-                // Retry in 10 s unless a report was queued.
+                // Retry transient failures after 10 s.
                 weatherTimer.restart(millis(), 10 * 1000);
-                weatherCycle(sts);
+                weatherCycle(sts, weatherRetry);
             }
             if (weatherAverageTimer.due(millis()))
             {

@@ -125,8 +125,13 @@ It does not call `advance`.
 | Value older than the read period plus 30 s (`sampleOverdue`) | The web page still shows it and says that it is old. The display shows `--`. APRS, position telemetry, MQTT and log treat the row as not valid. If no value is left, the report goes out as if there is no valid sensor. A new value brings the row back by itself. The period used is the period at the time the value was read. If the gap is longer than the averaging window, the earlier values do not take part in the average. Rain keeps its total |
 | The rain history cannot be allocated | Rain is not counted in that cycle; allocation is tried again |
 
-A rejected read does not touch the old frame. Every retry is a new cycle that captures a new plan and
-snapshot.
+A failed read leaves the previous frame untouched. The next read captures a fresh plan and snapshot.
+
+When the transmit queue is full, taskAPRS retains one TNC2 line before reusing frame.text for MQTT.
+It retries the enqueue after 10 seconds without advancing history, logging or publishing MQTT again.
+A settings change, disabling WX or exceeding the report interval or TX age limit discards the pending line.
+Only a successful enqueue triggers the TX display. A station with no transmit channels keeps its normal
+log and MQTT schedule.
 
 ## Rain and gust
 

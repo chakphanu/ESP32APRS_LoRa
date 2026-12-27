@@ -4,6 +4,7 @@
 #include "rtos/latest.h"
 #include <TinyGPS++.h>
 #include <cstring>
+#include <new>
 #include <type_traits>
 
 namespace fw::gnss {
@@ -52,10 +53,23 @@ Freshness live{};
 Freshness publishedFreshness{};
 bool published = false;
 
+// TinyGPS++ leaves staged values in place across '$' and even across
+// rejected checksums. Reset a field only when the parser committed it
+// without input. A reconnect alone never withdraws the last good snapshot.
+template <class Field>
+void discardField(Field &field)
+{
+    static_assert(std::is_trivially_destructible_v<Field>);
+    field.~Field();
+    void *storage = &field;
+    std::memset(storage, 0, sizeof(Field));
+    ::new (storage) Field;
+}
+
 // TinyGPS++ 1.1.0 commits SAT/HDOP on every GGA. Their flags are ours
 // to consume in readParser(). A location commit with no GGA is an RMC.
 // Values, ages and sticky location/speed flags cannot identify a new fix.
-void noteSentence(const TinyGPSPlus &gps)
+void noteSentence(TinyGPSPlus &gps, SentenceTerms terms)
 {
     // A checksum counter wrapping through zero also reaches one.
     static uint32_t lastAccepted = 0;
@@ -69,18 +83,42 @@ void noteSentence(const TinyGPSPlus &gps)
     }
     lastAccepted = accepted;
     const bool gga = gps.satellites.isUpdated();
+    if ((gga || terms.rmc) && !terms.has(1))
+        discardField(gps.time);
+    if (terms.rmc && !terms.has(9))
+        discardField(gps.date);
     if (gga)
+    {
+        if (!terms.has(7))
+            discardField(gps.satellites);
+        if (!terms.has(8))
+            discardField(gps.hdop);
         live.quality = true;
+    }
     const uint32_t fixes = gps.sentencesWithFix();
     if (fixes == parserFixSentences)
         return;
     parserFixSentences = fixes;
     ++locationSeq;
+    // Latitude, hemisphere, longitude and hemisphere must travel together.
+    const unsigned first = gga ? 2 : 3;
+    if (!terms.has(first) || !terms.has(first + 1) || !terms.has(first + 2) || !terms.has(first + 3))
+        discardField(gps.location);
     live.location = true;
     if (gga)
+    {
+        if (!terms.has(9))
+            discardField(gps.altitude);
         live.altitude = true;
+    }
     else
+    {
+        if (!terms.has(7))
+            discardField(gps.speed);
+        if (!terms.has(8))
+            discardField(gps.course);
         live.motion = true;
+    }
 }
 
 // isValid() and age() are const and leave the parser update flags alone.
@@ -233,10 +271,10 @@ void invalidatePosition()
     published = true;
 }
 
-void updatePosition(TinyGPSPlus &gps)
+void updatePosition(TinyGPSPlus &gps, SentenceTerms terms)
 {
     // Count every commit even when the bounded publication times out.
-    noteSentence(gps);
+    noteSentence(gps, terms);
     expireFields(gps);
     publishPosition(gps);
 }
