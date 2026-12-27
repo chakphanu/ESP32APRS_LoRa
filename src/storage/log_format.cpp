@@ -9,8 +9,6 @@
 namespace fw::storage {
 namespace {
 
-using fw::position::PositionData;
-
 constexpr char commonHeader[] = "dd/mm/yyyy h:m:s,Latitude,Longitude,Speed(kph),Course(\302\260)";
 
 // Appends text to a caller's buffer. The first text that does not fit clears
@@ -77,13 +75,6 @@ public:
     }
 };
 
-// A fixed station does not move. A receiver row has motion only while its
-// speed/course is a current reading.
-bool motionKnown(const PositionData &row)
-{
-    return row.source == fw::position::Source::Fixed || row.motionValid;
-}
-
 // Unknown motion leaves the speed and course cells empty; the column count
 // stays the same.
 void appendBase(Text &text, const RowBase &base)
@@ -92,8 +83,10 @@ void appendBase(Text &text, const RowBase &base)
     text.append("%d-%02d-%02d %02d:%02d:%02d,%0.5f,%0.5f,", time.tm_year + 1900, time.tm_mon + 1,
                 time.tm_mday, time.tm_hour, time.tm_min, time.tm_sec,
                 double(base.position.latitude), double(base.position.longitude));
-    if (motionKnown(base.position))
-        text.append("%0.2f,%d", base.speed, (int)base.course);
+    if (base.position.source == fw::position::Source::Fixed)
+        text.append("0.00,0");
+    else if (base.position.motionValid)
+        text.append("%0.2f,%d", base.position.speedKmh(), (int)base.position.courseDeg);
     else
         text.append(",");
 }

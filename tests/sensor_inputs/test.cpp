@@ -724,11 +724,11 @@ bool readingBoundary() {
     offer(0, false, [](const Reading &reading) { return reading.publish(0, Measured::volt(3)); });
     offer(0, true, [](const Reading &reading) { return reading.publish(0, Measured::celsius(-7.5)); });
     ok &= sen[0].sample == -7.5;
-    // A chip that fails gives NaN and calls it a measurement.
-    addressedMock.temperature = NAN;
+    // A failed register burst must not replace the last good sample.
+    addressedMock.bmeBurstOk = false;
     sampleRow(0);
     ok &= sen[0].sample == -7.5 && sen[0].timeTick == millis() + 30000;
-    addressedMock.temperature = 25;
+    addressedMock.bmeBurstOk = true;
     ok &= sampleRow(0) && sen[0].sample == 25;
     // Every temperature is one, wherever it is measured.
     for (const uint16_t type : {SENSOR_SOIL_TEMPERATURE, SENSOR_WATER_TEMPERATURE})
@@ -1123,6 +1123,14 @@ bool ccsRecoveryTest()
     ccsError = true;
     ok &= !sampleRow(0) && count("ccs.offset", 0) == 3 && count("ccs.begin", 0) == 4;
     ok &= sampleRow(0) && count("ccs.begin", 0) == 4 && count("ccs.read", 0) == 2;
+    // A mode mismatch must leave the slot eligible for another begin.
+    ++fw::bus::owners[0].generation;
+    const auto previous = sen[0].timeSample;
+    addressedMock.ccsMode = 0;
+    ok &= !sampleRow(0) && count("ccs.begin", 0) == 5 && count("ccs.read", 0) == 2 &&
+          sen[0].timeSample == previous;
+    addressedMock.ccsMode = 0x10;
+    ok &= sampleRow(0) && count("ccs.begin", 0) == 6 && count("ccs.read", 0) == 3;
     return ok && addressedMock.allocations[2] == SOC_I2C_NUM && releaseAddressedRows() &&
            !unlocked("ccs.offset") && !unlocked("ccs.read") && !unlocked("ccs.begin");
 }

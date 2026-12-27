@@ -178,20 +178,9 @@ inline void encodeGnssByte(char c, tmElements_t &receivedUtc)
         receivedUtc = receiverTime();
 }
 
-// A sentence already in progress belongs to its original source. Skip a new
-// source's partial sentence before feeding TinyGPS++ or the NMEA terminal.
-int firstGnssByte(Stream &stream, bool &awaitSentenceStart)
-{
-    int c = stream.available() ? stream.read() : -1;
-    if (awaitSentenceStart)
-    {
-        while (c >= 0 && c != '$')
-            c = stream.available() ? stream.read() : -1;
-        if (c == '$')
-            awaitSentenceStart = false;
-    }
-    return c;
-}
+// Bound the entire pass, including discarded input before the first '$'.
+// At 115200 baud, 8N1 delivers about 116 bytes per 10 ms task interval.
+constexpr unsigned gnssBurstLimit = 1024;
 
 } // namespace
 
@@ -233,7 +222,6 @@ void blinkOnFix()
 
 void taskGPS(void *pvParameters)
 {
-    int c;
     static MillisTimer gnssStatusTimer;
     log_d("GNSS Init");
     announceFixLed();
@@ -247,7 +235,14 @@ void taskGPS(void *pvParameters)
     bool startupPending = advanceGnssStartup(startupCommandSent);
     SerialEndpoint previousSource = SerialEndpoint::Disabled;
     TcpPeer peer;
+    MillisTimer tcpRetry;
     bool awaitSentenceStart = false;
+    const auto resetFraming = [&] {
+        nmea_idx = 0;
+        memset(nmea, 0, sizeof(nmea));
+        // The first '$' also resets TinyGPS++ sentence and checksum state.
+        awaitSentenceStart = true;
+    };
     for (;;)
     {
         timerGPS = micros() - timerGPS_old;
@@ -257,6 +252,7 @@ void taskGPS(void *pvParameters)
         if (startupPending)
             startupPending = advanceGnssStartup(startupCommandSent);
 
+        const uint32_t generation = fw::settings::generation();
         auto settings = fw::settings::serialSettings();
         admitGnssUart(settings);
         const int channel = settings.gnssChannel;
@@ -277,11 +273,10 @@ void taskGPS(void *pvParameters)
         {
             if (previousSource == SerialEndpoint::Tcp)
                 gnssClient.stop();
-            nmea_idx = 0;
-            memset(nmea, 0, sizeof(nmea));
+            tcpRetry = {};
+            resetFraming();
             if (previousSource != SerialEndpoint::Disabled)
                 resetReceiver();
-            awaitSentenceStart = true;
             previousSource = source;
         }
 
@@ -289,87 +284,65 @@ void taskGPS(void *pvParameters)
         {
             // No RMC from an earlier pass may survive until the timer is due.
             tmElements_t receivedUtc{};
-            if (port)
+            Stream *stream = port.stream;
+            if (source == SerialEndpoint::Tcp && WiFi.isConnected())
             {
-                Stream &stream = *port.stream;
-                for (c = firstGnssByte(stream, awaitSentenceStart);
-                     c >= 0; c = stream.available() ? stream.read() : -1)
+                if (gnssClient.connected())
+                    stream = &gnssClient;
+                else if (tcpRetry.due(millis()))
                 {
-                    encodeGnssByte((char)c, receivedUtc);
-                    // Only build/forward NMEA lines while somebody is
-                    // watching the GNSS terminal. The old webServiceBegin
-                    // gate kept the terminal empty whenever the web service
-                    // had not been started yet.
-                    if (fw::web::someoneWatches(fw::web::Live::Nmea))
-                    {
-                        if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
-                        {
-                            nmea_idx = 0;
-                            memset(nmea, 0, sizeof(nmea));
-                        }
-                        else
-                        {
-                            nmea[nmea_idx++] = (char)c;
-                            if ((char)c == '\r' || (char)c == '\n')
-                            {
-                                if (nmea_idx > 10)
-                                {
-                                    fw::web::showLive(fw::web::Live::Nmea, nmea, nmea_idx);
-                                    gnssNmeaSent++;
-                                }
-                                nmea_idx = 0;
-                                memset(nmea, 0, sizeof(nmea));
-                                vTaskDelay(1 / portTICK_PERIOD_MS);
-                                break;
-                            }
-                        }
-                    }
+                    // A new session cannot finish a pending line, even for
+                    // the same peer. Keep completed fixes until they expire.
+                    resetFraming();
+                    IPAddress ip;
+                    ip.fromString(peer.host);
+                    if (!gnssClient.connect(ip, peer.port, 5000))
+                        tcpRetry.restart(millis(), 5000);
+                    else
+                        tcpRetry = {};
+                    log_d("GNSS TCP ReConnect to %s:%d", peer.host, peer.port);
                 }
             }
-            else if (channel == 4)
-            { // TCP
-                if (WiFi.isConnected())
+
+            // A UART reservation covers one burst. Recheck settings while
+            // seeking a sentence and throughout TCP input, including noise.
+            const uint32_t selected = port ? generation : peer.generation;
+            for (unsigned count = 0; stream && count < gnssBurstLimit; ++count)
+            {
+                if ((!port || awaitSentenceStart) && fw::settings::generation() != selected)
+                    break;
+                const int c = stream->available() ? stream->read() : -1;
+                if (c < 0)
+                    break;
+                if (awaitSentenceStart)
                 {
-                    if (!gnssClient.connected())
-                    {
-                        IPAddress ip;
-                        ip.fromString(peer.host);
-                        gnssClient.connect(ip, peer.port, 5000);
-                        log_d("GNSS TCP ReConnect to %s:%d", peer.host, peer.port);
-                        delay(5000);
-                    }
-                    else
-                    {
-                        // Do not let a continuously readable stream hide a settings change.
-                        for (c = firstGnssByte(gnssClient, awaitSentenceStart);
-                             c >= 0; c = fw::settings::generation() == peer.generation && gnssClient.available()
-                                            ? gnssClient.read() : -1)
-                        {
-                            encodeGnssByte(c, receivedUtc);
-                            if (fw::web::someoneWatches(fw::web::Live::Nmea))
-                            {
-                                if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
-                                {
-                                    nmea_idx = 0;
-                                    memset(nmea, 0, sizeof(nmea));
-                                }
-                                else
-                                {
-                                    nmea[nmea_idx++] = c;
-                                    if (c == '\r' || c == '\n')
-                                    {
-                                        if (nmea_idx > 10)
-                                        {
-                                            fw::web::showLive(fw::web::Live::Nmea, nmea, nmea_idx);
-                                            gnssNmeaSent++;
-                                        }
-                                        nmea_idx = 0;
-                                        memset(nmea, 0, sizeof(nmea));
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    if (c != '$')
+                        continue;
+                    awaitSentenceStart = false;
+                }
+                encodeGnssByte(static_cast<char>(c), receivedUtc);
+                if (!fw::web::someoneWatches(fw::web::Live::Nmea))
+                    continue;
+                if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
+                {
+                    nmea_idx = 0;
+                    memset(nmea, 0, sizeof(nmea));
+                    continue;
+                }
+                nmea[nmea_idx++] = static_cast<char>(c);
+                if (c != '\r' && c != '\n')
+                    continue;
+                if (nmea_idx > 10)
+                {
+                    fw::web::showLive(fw::web::Live::Nmea, nmea, nmea_idx);
+                    gnssNmeaSent++;
+                }
+                nmea_idx = 0;
+                memset(nmea, 0, sizeof(nmea));
+                if (port)
+                {
+                    vTaskDelay(1 / portTICK_PERIOD_MS);
+                    break;
                 }
             }
 

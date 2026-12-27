@@ -135,6 +135,7 @@ void NordicUARTService::deinit()
    pServer->removeService(pNus, true);
    // At this point, the pNus pointer is invalid
    pNus = nullptr;
+   pendingAdvertisement = false;
    pTxCharacteristic = nullptr;
    _subscriberCount = 0;
    if (wasAdvertising)
@@ -158,7 +159,7 @@ void NordicUARTService::start(bool autoAdvertising)
    }
 }
 
-void NordicUARTService::start_uuid(const char *uuid, const char *uuid_tx, const char *uuid_rx, bool autoAdvertising)
+bool NordicUARTService::start_uuid(const char *uuid, const char *uuid_tx, const char *uuid_rx, bool autoAdvertising)
 {
    if (!pNus)
    {
@@ -166,9 +167,12 @@ void NordicUARTService::start_uuid(const char *uuid, const char *uuid_tx, const 
       if (autoAdvertising)
       {
          pNus->getServer()->advertiseOnDisconnect(true);
-         pNus->getServer()->startAdvertising();
+         pendingAdvertisement = true;
       }
    }
+   if (autoAdvertising && pendingAdvertisement)
+      pendingAdvertisement = !pNus->getServer()->startAdvertising();
+   return !pendingAdvertisement;
 }
 
 void NordicUARTService::stop()

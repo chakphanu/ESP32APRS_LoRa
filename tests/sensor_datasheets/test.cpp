@@ -166,19 +166,61 @@ void testBme280()
     Wire.nack = -1;
     Wire.polls = 0;
     Wire.busy = 2;
-    // Bosch compensation example: T1=27504, T2=26435, T3=-1000, adc_T=519888.
-    const uint8_t coefficients[] = {0x70, 0x6b, 0x43, 0x67, 0x18, 0xfc};
+    // Bosch compensation example for temperature and pressure.
+    const uint8_t coefficients[] = {
+        0x70, 0x6b, 0x43, 0x67, 0x18, 0xfc, 0x7d, 0x8e, 0x43, 0xd6, 0xd0, 0x0b,
+        0x27, 0x0b, 0x8c, 0x00, 0xf9, 0xff, 0x8c, 0x3c, 0xf8, 0xc6, 0x70, 0x17
+    };
     std::memcpy(Wire.regs + 0x88, coefficients, sizeof(coefficients));
-    Wire.regs[0xfa] = 0x7e;
-    Wire.regs[0xfb] = 0xed;
+    Wire.regs[0xe2] = 1; // H2 = 256
+    Wire.regs[0xe4] = 0xff;
+    Wire.regs[0xe5] = 0x0f; // H4 = -1, H5 = 0
+    // adc_P = 415148, adc_T = 519888, adc_H = 12736 (50 percent).
+    const uint8_t frame[] = {0x65, 0x5a, 0xc0, 0x7e, 0xed, 0, 0x31, 0xc0};
+    std::memcpy(Wire.regs + 0xf7, frame, sizeof(frame));
     assert(start() && !Wire.held && Wire.polls == 3);
     assert(Wire.regs[0xf4] == 0xb7 && Wire.regs[0xf2] == 5);
-    Fixture fixture(PORT_BME280_I2C0, 0x76, {SENSOR_TEMPERATURE});
-    assert(fixture.read([&](const Reading &reading) {
-        const fw::bus::I2cVendorLease lease(device, 0);
-        return driver.read(reading, node, 0, lease) == ReadOutcome::Succeeded;
-    }));
-    fixture.expect({25.08});
+    Fixture fixture(PORT_BME280_I2C0, 0x76, {SENSOR_TEMPERATURE, SENSOR_PRESSURE, SENSOR_HUMIDITY});
+    const auto read = [&] {
+        return fixture.read([&](const Reading &reading) {
+            const fw::bus::I2cVendorLease lease(device, 0);
+            return driver.read(reading, node, 0, lease) == ReadOutcome::Succeeded;
+        });
+    };
+    Wire.measuring = 2;
+    assert(read() && !Wire.held && Wire.bmeBursts == 1 && Wire.measuring == 0);
+    fixture.expect({25.08, 1006.5325, 50});
+    assert(Wire.regs[0xf4] == 0x4c && Wire.regs[0xf2] == 2 && Wire.regs[0xf5] == 0x10);
+    const SensorData previous[] = {fixture.rows[0], fixture.rows[1], fixture.rows[2]};
+    const auto rejected = [&] {
+        assert(!read() && !Wire.held);
+        for (int i = 0; i < 3; ++i) {
+            const auto &row = fixture.rows[i];
+            assert(row.timeSample == previous[i].timeSample && row.sample == previous[i].sample);
+            assert(row.counter == previous[i].counter && row.sum == previous[i].sum &&
+                   row.timeAvg == previous[i].timeAvg && row.average == previous[i].average);
+        }
+    };
+    Wire.nackForced = true;
+    rejected();
+    Wire.nackForced = false;
+    for (int reg : {0xf4, 0xf2, 0xf5, 0xf3, 0xf7}) {
+        Wire.nack = reg;
+        rejected();
+    }
+    Wire.nack = -1;
+    for (int reg : {0xf3, 0xf4, 0xf7}) {
+        Wire.shortRead = reg;
+        rejected();
+    }
+    Wire.shortRead = -1;
+    Wire.measuring = 200;
+    rejected();
+    assert(Wire.measuring > 0 && Wire.bmeBursts == 2);
+    Wire.measuring = 0;
+    Wire.regs[0xfd] = 0x32;
+    assert(read() && !Wire.held && Wire.bmeBursts == 3);
+    fixture.expect({25.08, 1006.5325, 51});
     driver.destroy(node);
     Wire = {};
 }
@@ -194,7 +236,13 @@ void testCcs811()
     {
         const fw::bus::I2cVendorLease lease(device, 0);
         node = driver.create(lease);
-        assert(node && driver.begin(node, lease));
+        Wire.nackDrive = true;
+        assert(node && !driver.begin(node, lease) && Wire.regs[1] == 0);
+        Wire.nackDrive = false;
+        Wire.shortRead = 1;
+        assert(!driver.begin(node, lease) && Wire.regs[1] == 0x10);
+        Wire.shortRead = -1;
+        assert(driver.begin(node, lease) && Wire.regs[1] == 0x10);
     }
     int statusReads = Wire.statusReads;
     Fixture fixture(PORT_CCS811_I2C0, 0x5a, {SENSOR_CO2, SENSOR_TVOC});

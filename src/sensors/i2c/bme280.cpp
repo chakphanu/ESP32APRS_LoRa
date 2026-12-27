@@ -18,9 +18,14 @@
 namespace fw::sensor::bme280 {
 namespace {
 
-// The vendor init polls im_update without a deadline, even on a failed
-// transfer. Keep its compensation and measurement code, but check every
-// startup transfer before allowing addressed.cpp to cache this generation.
+struct Sample {
+    float celsius;
+    float humidity;
+    float pascal;
+};
+
+// The vendor API discards transfer failures. Keep the register definitions
+// and calibration layout but use checked BusIO transfers for every phase.
 class Device final : public Adafruit_BME280 {
 public:
     bool start(const fw::bus::I2cVendorLease &lease)
@@ -49,7 +54,6 @@ public:
                 continue;
 
             // Default sampling after reset: x16, filter off, normal mode.
-            // The first measurement calls setSampling for forced mode.
             constexpr uint8_t normal = (SAMPLING_X16 << 5) | (SAMPLING_X16 << 2) | MODE_NORMAL;
             if (!loadCalibration() || !put(BME280_REGISTER_CONTROL, MODE_SLEEP) ||
                 !put(BME280_REGISTER_CONTROLHUMID, SAMPLING_X16) ||
@@ -62,7 +66,45 @@ public:
         return false;
     }
 
+    bool measure(Sample &sample)
+    {
+        // A normal-mode conversion can still be running when sleep is
+        // requested. Wait for it before changing the oversampling settings.
+        constexpr uint8_t forced = (SAMPLING_X2 << 5) | (SAMPLING_X4 << 2) | MODE_FORCED;
+        if (!put(BME280_REGISTER_CONTROL, MODE_SLEEP) || !waitIdle() ||
+            !put(BME280_REGISTER_CONTROLHUMID, SAMPLING_X2) ||
+            !put(BME280_REGISTER_CONFIG, FILTER_X16 << 2) ||
+            !put(BME280_REGISTER_CONTROL, forced))
+            return false;
+
+        // Wait for conversion startup before polling. Read all channels
+        // from one shadowed register bank, without publishing partial data.
+        delay(2);
+        uint8_t control;
+        uint8_t frame[8];
+        return waitIdle() && get(BME280_REGISTER_CONTROL, &control, 1) &&
+               control == (forced & 0xfc) &&
+               get(BME280_REGISTER_PRESSUREDATA, frame, sizeof(frame)) && compensate(frame, sample);
+    }
+
 private:
+    bool waitIdle()
+    {
+        // Even a preceding x16 conversion takes at most 113 ms. Bound
+        // both elapsed time and attempts if the clock stops advancing.
+        const uint32_t startMs = millis();
+        for (int attempt = 0; attempt < 75; ++attempt) {
+            uint8_t status;
+            if (!get(BME280_REGISTER_STATUS, &status, 1) ||
+                uint32_t(millis() - startMs) > 150 || (status & 0x01))
+                return false;
+            if (!(status & 0x08))
+                return true;
+            delay(2);
+        }
+        return false;
+    }
+
     bool get(uint8_t reg, uint8_t *data, size_t length)
     {
         return i2c_dev->write_then_read(&reg, 1, data, length);
@@ -108,38 +150,69 @@ private:
         c.dig_H6 = int8_t(h[6]);
         return true;
     }
-};
 
-bool read(const Reading &reading, Adafruit_BME280 &node)
-{
-    bool result;
-    node.setSampling(Adafruit_BME280::MODE_FORCED,
-                     Adafruit_BME280::SAMPLING_X2, // temperature
-                     Adafruit_BME280::SAMPLING_X4, // pressure
-                     Adafruit_BME280::SAMPLING_X2, // humidity
-                     Adafruit_BME280::FILTER_X16);
-    result = node.takeForcedMeasurement(); // has no effect in normal mode
-    if (result)
+    // Bosch BME280 compensation. Keep integer truncation for temperature
+    // and humidity and widen the intermediate products before multiplying.
+    bool compensate(const uint8_t *frame, Sample &sample) const
     {
-        for (int i = 0; i < SENSOR_NUMBER; i++)
-        {
-            if (!reading.accepts(i)) continue;
-            if (reading.inputs.sensor[i].type == SENSOR_TEMPERATURE)
-            {
-                reading.publish(i, Measured::celsius(node.readTemperature()));
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_HUMIDITY)
-            {
-                reading.publish(i, Measured::relativeHumidity(node.readHumidity()));
-            }
-            else if (reading.inputs.sensor[i].type == SENSOR_PRESSURE)
-            {
-                reading.publish(i, Measured::pascal(node.readPressure()));
-            }
-        }
+        const auto adc20 = [](const uint8_t *p) {
+            return (int32_t(p[0]) << 12) | (int32_t(p[1]) << 4) | (p[2] >> 4);
+        };
+        const int32_t pressure = adc20(frame);
+        const int32_t temperature = adc20(frame + 3);
+        const int32_t humidity = (int32_t(frame[6]) << 8) | frame[7];
+        // Reject a reset image without discarding a real midscale reading.
+        if (pressure == 0x80000 && temperature == 0x80000 && humidity == 0x8000)
+            return false;
+
+        const auto &c = _bme280_calib;
+        const int64_t dt = temperature / 16 - c.dig_T1;
+        const int64_t fine = (temperature / 8 - 2LL * c.dig_T1) * c.dig_T2 / 2048 +
+                             (dt * dt / 4096) * c.dig_T3 / 16384;
+        sample.celsius = float((fine * 5 + 128) / 256) / 100;
+
+        // Bosch's floating-point pressure equation avoids overflow for
+        // extreme trimming values. The caller converts Pa to hPa once.
+        const double x = fine / 2.0 - 64000;
+        const double bias = x * x * c.dig_P6 / 131072 + x * c.dig_P5 / 2 + c.dig_P4 * 65536.0;
+        const double gain = (1 + (x * x * c.dig_P3 / 524288 + x * c.dig_P2) /
+                                  524288 / 32768) * c.dig_P1;
+        if (gain <= 0)
+            return false;
+        const double pa = (1048576 - pressure - bias / 4096) * 6250 / gain;
+        sample.pascal = pa + (pa * pa * c.dig_P9 / 2147483648.0 +
+                              pa * c.dig_P8 / 32768 + c.dig_P7) / 16;
+
+        const int64_t dh = fine - 76800;
+        const int64_t base = (humidity * 16384LL - c.dig_H4 * 1048576LL -
+                              c.dig_H5 * dh + 16384) / 32768;
+        const int64_t factor = (dh * c.dig_H6 / 1024) * (dh * c.dig_H3 / 2048 + 32768) / 1024;
+        const int64_t h = base * (((factor + 2097152) * c.dig_H2 + 8192) / 16384);
+        // Reject corrupt trims outside the signed 32-bit humidity domain
+        // before squaring the normalized value.
+        if (h < INT32_MIN || h > INT32_MAX)
+            return false;
+        const int64_t corrected = h - ((h / 32768) * (h / 32768) / 128) * c.dig_H1 / 16;
+        sample.humidity = corrected <= 0 ? 0 : corrected >= 419430400 ? 100 :
+                          float(corrected / 4096) / 1024;
         return true;
     }
-    return false;
+};
+
+bool read(const Reading &reading, Device &node)
+{
+    Sample sample;
+    if (!node.measure(sample))
+        return false;
+    for (int i = 0; i < SENSOR_NUMBER; ++i) {
+        if (!reading.accepts(i)) continue;
+        switch (reading.inputs.sensor[i].type) {
+        case SENSOR_TEMPERATURE: reading.publish(i, Measured::celsius(sample.celsius)); break;
+        case SENSOR_HUMIDITY: reading.publish(i, Measured::relativeHumidity(sample.humidity)); break;
+        case SENSOR_PRESSURE: reading.publish(i, Measured::pascal(sample.pascal)); break;
+        }
+    }
+    return true;
 }
 
 } // namespace

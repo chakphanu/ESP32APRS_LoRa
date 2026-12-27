@@ -3,15 +3,10 @@
 
 #include <Arduino.h>
 #include "main.h"
-#include "aprs/position.h"
 #include "config_persistence.h"
 #include "log_format.h"
-#include "parse_aprs.h"
-#include "position/gnss.h"
 #include "storage/log_store.h"
-#include <TinyGPS++.h>
 #include <LITTLEFS.h>
-#include <nvs.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -26,38 +21,6 @@ using fw::position::PositionData;
 using fw::sensor::SensorSnapshot;
 using fw::storage::LogKind;
 using fw::storage::TelemetryColumns;
-
-// Without a current speed/course reading (motionValid false) the receiver
-// gives no motion: speed and course keep the caller's values. The position
-// history advances either way.
-void updateMotion(const PositionData &gnss, time_t nowTime,
-                  double &speed, double &course)
-{
-    if (lastTimeStamp == 0)
-        lastTimeStamp = nowTime;
-    time_t tdiff = nowTime - lastTimeStamp;
-    const double spd = gnss.speedKmh();
-    if (gnss.motionValid && spd < 5)
-    {
-        double dist = TinyGPSPlus::distanceBetween(LastLng, LastLat, gnss.longitude, gnss.latitude);
-        course = aprsParse.direction(LastLng, LastLat, gnss.longitude, gnss.latitude);
-        if (dist > 50.0F)
-            dist = 0;
-        if (tdiff > 10 && (nowTime > lastTimeStamp))
-            speed = dist / ((double)tdiff / 3600);
-        else
-            speed = 0.0F;
-
-        if (speed > 5)
-        {
-            speed = spd;
-            course = gnss.courseDeg;
-        }
-    }
-    LastLat = gnss.latitude;
-    LastLng = gnss.longitude;
-    lastTimeStamp = nowTime;
-}
 
 // The last column plan captured for one log file. Each role owns one; all
 // writers run in taskAPRS.
@@ -107,7 +70,13 @@ bool flashSelected()
     return selected;
 }
 
-constexpr char nvsSpace[] = "log";
+// taskAPRS is the sole appender. Trust the last write only on this boot
+// and while the file has the expected size. No persistent second owner.
+struct LastHeader {
+    size_t expectedSize;
+    uint32_t hash;
+};
+LastHeader lastHeaders[fw::storage::logKindCount]{};
 
 // Of the file name and the header, so that a file of another month is another one.
 uint32_t hashOf(const char *name, const char *header, size_t length)
@@ -121,51 +90,52 @@ uint32_t hashOf(const char *name, const char *header, size_t length)
     return hash;
 }
 
-bool startsWith(const char *name, const char *header, size_t length)
+// A monthly file can be large. Compare the last complete header in a
+// bounded suffix, byte for byte. A row starts with a year. Any other line
+// supersedes the previous header. If uncertain, repeat the header.
+bool underHeader(const char *name, size_t size, const char *header, size_t length)
 {
     File file = LITTLEFS.open(name, "r");
-    if (!file)
+    if (!file || file.size() != size)
         return false;
-    char part[64];
-    for (size_t at = 0; at < length;)
+    constexpr size_t limit = fw::storage::logHeaderCapacity + 2 * fw::storage::logRowCapacity;
+    const size_t start = size > limit ? size - limit : 0;
+    if (start && !file.seek(start))
+        return false;
+    bool lineStart = start == 0; // Ignore the first partial line.
+    bool comparing = false;
+    bool matched = false;
+    size_t compared = 0;
+    uint8_t block[128];
+    for (size_t at = start; at < size;)
     {
-        const size_t size = std::min(sizeof(part), length - at);
-        if (file.read(reinterpret_cast<uint8_t *>(part), size) != size || std::memcmp(part, header + at, size))
+        const size_t count = std::min(sizeof(block), size - at);
+        if (file.read(block, count) != count)
             return false;
-        at += size;
+        for (size_t i = 0; i < count; ++i)
+        {
+            const char c = static_cast<char>(block[i]);
+            if (lineStart)
+            {
+                comparing = c < '0' || c > '9';
+                if (comparing)
+                {
+                    matched = true;
+                    compared = 0;
+                }
+            }
+            if (comparing)
+            {
+                matched = matched && compared < length && header[compared] == c;
+                ++compared;
+                if (c == '\n' && compared != length)
+                    matched = false;
+            }
+            lineStart = c == '\n';
+        }
+        at += count;
     }
-    return true;
-}
-
-// Whether the last header in the file is this one, so that a row can follow. NVS has the hash
-// of the last header of each kind: the file of a month is too long to search it, and the RAM
-// does not outlast a deep sleep. An older version wrote a header only at the top.
-bool underHeader(const char *name, LogKind kind, const char *header, size_t length)
-{
-    nvs_handle_t flash;
-    uint32_t last;
-    if (nvs_open(nvsSpace, NVS_READONLY, &flash) == ESP_OK)
-    {
-        const bool known = nvs_get_u32(flash, fw::storage::logName(kind), &last) == ESP_OK;
-        nvs_close(flash);
-        if (known)
-            return last == hashOf(name, header, length);
-    }
-    return startsWith(name, header, length);
-}
-
-// After the header is in the file: without power in between there is one header too many.
-void rememberHeader(const char *name, LogKind kind, const char *header, size_t length)
-{
-    nvs_handle_t flash;
-    if (nvs_open(nvsSpace, NVS_READWRITE, &flash) != ESP_OK)
-        return;
-    const uint32_t hash = hashOf(name, header, length);
-    uint32_t last;
-    if ((nvs_get_u32(flash, fw::storage::logName(kind), &last) != ESP_OK || last != hash) &&
-        nvs_set_u32(flash, fw::storage::logName(kind), hash) == ESP_OK)
-        nvs_commit(flash);
-    nvs_close(flash);
+    return lineStart && matched;
 }
 
 // An interrupted append can leave part of a line, including after a reset.
@@ -214,8 +184,11 @@ void appendFile(const char *name, LogKind kind, const Workspace &lines, size_t h
     bool repaired = false;
     if (LITTLEFS.exists(name) && !recoverLogEnd(name, before, repaired))
         return;
-    // After recovery the previous writer might not have committed its header to NVS.
-    const bool header = !before || repaired || !underHeader(name, kind, lines.header, headerLength);
+    LastHeader &last = lastHeaders[size_t(kind)];
+    const uint32_t hash = hashOf(name, lines.header, headerLength);
+    const bool header = !before || repaired ||
+        (last.expectedSize == before ? last.hash != hash : !underHeader(name, before, lines.header, headerLength));
+    last = {}; // Recheck the file after an open, write or recovery failure.
     File f = LITTLEFS.open(name, "a");
     if (!f || f.size() != before)
         return;
@@ -231,8 +204,11 @@ void appendFile(const char *name, LogKind kind, const Workspace &lines, size_t h
         if (!recoverLogEnd(name, end, repaired))
             return;
         if (header && ready && end >= before + headerLength)
-            rememberHeader(name, kind, lines.header, headerLength);
+            last = {end, hash};
+        return;
     }
+    // A short buffered write at close changes the size on the next pass.
+    last = {before + rowLength, hash};
 }
 
 // Without memory for the store the row is dropped there, and the caller goes
@@ -291,25 +267,8 @@ void logTelemetry(TelemetryPlan &plan, LogKind kind,
 
     SensorSnapshot snapshot;
     const bool available = fw::sensor::copyCurrent(snapshot, plan.inputsVersion) == ReadStatus::Ok;
-    fw::position::PositionSnapshot gnss{};
-    auto gnssStatus = ReadStatus::Ok;
-    const PositionData *fix = &row;
-    if (row.source != fw::position::Source::Gnss)
-    {
-        gnssStatus = fw::gnss::copyLatest(gnss);
-        fix = &gnss.value;
-    }
-    const time_t nowTime = time(nullptr);
-
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
-
-    // Before the first GNSS publication the parser's committed values are zero.
-    // A contended read, however, must not overwrite an existing motion history.
-    double speed = row.speedKmh();
-    double course = row.courseDeg;
-    if (gnssStatus == ReadStatus::Ok || gnssStatus == ReadStatus::Empty)
-        updateMotion(*fix, nowTime, speed, course);
 
     Workspace *lines = workspace();
     if (!lines)
@@ -317,7 +276,7 @@ void logTelemetry(TelemetryPlan &plan, LogKind kind,
     const size_t headerLength =
         fw::storage::formatTelemetryHeader(lines->header, sizeof(lines->header), columns);
     const size_t rowLength = fw::storage::formatTelemetryRow(
-        lines->row, sizeof(lines->row), {tmstruct, row, speed, course}, columns,
+        lines->row, sizeof(lines->row), {tmstruct, row}, columns,
         available ? &snapshot.value : nullptr);
     keepRow(kind, tmstruct, *lines, headerLength, rowLength);
 }
@@ -344,14 +303,8 @@ void logDigi(const fw::position::PositionData &row)
 
 void logWeather(const fw::storage::WeatherLog &report)
 {
-    const time_t nowTime = time(nullptr);
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
-
-    double speed = report.station.speedKmh();
-    double course = report.station.courseDeg;
-    if (!report.gnssBusy)
-        updateMotion(report.gnss, nowTime, speed, course);
 
     Workspace *lines = workspace();
     if (!lines)
@@ -359,6 +312,6 @@ void logWeather(const fw::storage::WeatherLog &report)
     const size_t headerLength =
         fw::storage::formatWeatherHeader(lines->header, sizeof(lines->header), report);
     const size_t rowLength = fw::storage::formatWeatherRow(
-        lines->row, sizeof(lines->row), {tmstruct, report.station, speed, course}, report);
+        lines->row, sizeof(lines->row), {tmstruct, report.station}, report);
     keepRow(LogKind::Weather, tmstruct, *lines, headerLength, rowLength);
 }

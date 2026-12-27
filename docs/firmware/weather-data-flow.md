@@ -138,9 +138,10 @@ snapshot.
 - The first source after a new `History` starts counts from 0, by the old rule.
 - `advance` does not use `wx_interval`, so the total is not counted twice at the interval edge. The field `r`
   is still the raw row value.
-- gust is the maximum of five cycles that really advanced. Busy cycles and renders do not count.
-- `project` shows gust and rain from `Summary` only when `summary.matches(input)`,
-  and clamps humidity to 99 only in the APRS view.
+- Gust is the peak of five completed cycles. Busy cycles and renders do not count.
+  Changing the channel, averaging mode or sourceEpoch of the gust row starts a new window.
+- APRS uses gust and rain from `Summary` for the same revision and inputsVersion.
+  Live can use a later revision when the inputsVersion and gust source still match.
 
 ## Logger
 

@@ -205,6 +205,51 @@ static bool keepAbsentKeys(const char *filename, JsonDocument &doc)
     return false;
 }
 
+namespace
+{
+enum class FileState : uint8_t { Loaded, Missing, Damaged, NoMemory, Unreadable };
+
+FileState readSettings(const char *filename, JsonDocument &doc, size_t &fileSize)
+{
+    fileSize = 0;
+    if (!LITTLEFS.exists(filename))
+    {
+        log_d("File %s not found.", filename);
+        return FileState::Missing;
+    }
+    File f = LITTLEFS.open(filename);
+    if (!f)
+    {
+        log_e("Can't open %s", filename);
+        return FileState::Unreadable;
+    }
+    fileSize = f.size();
+    log_d("Loading %s file. Size=%d", filename, fileSize);
+
+    const DeserializationError error = deserializeJson(doc, f);
+    // A read error looks like the end of the file, and so does a 0 in a damaged one.
+    uint8_t next;
+    const bool unreadable = error && f.available() > 0 && f.read(&next, 1) != 1;
+    f.close();
+    if (error == DeserializationError::NoMemory)
+    {
+        log_e("No memory to load %s", filename);
+        return FileState::NoMemory;
+    }
+    if (unreadable)
+    {
+        log_e("Can't read %s", filename);
+        return FileState::Unreadable;
+    }
+    if (error || !fw::settings::isSettingsFile(doc))
+    {
+        log_e("%s is no settings file", filename);
+        return FileState::Damaged;
+    }
+    return FileState::Loaded;
+}
+} // namespace
+
 // Saves the configuration to a file
 bool saveConfiguration(const char *filename, const Configuration &config)
 {
@@ -269,9 +314,19 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         }
         else
         {
-            // Without this file, or with a part of it, the next start uses the copy,
-            // which is verified. It uses the old file if that is still there.
-            saved = LITTLEFS.remove(filename) || !verifyConfigFile(filename);
+            // Only report success when boot will choose the verified backup.
+            // Reuse the staging document. An I/O failure proves nothing about
+            // the contents of an older primary, even if it could not be removed.
+            if (strcmp(filename, fw::config_paths::backupFile) != 0)
+            {
+                saved = LITTLEFS.remove(filename);
+                if (!saved)
+                {
+                    size_t size = 0;
+                    const FileState state = readSettings(filename, doc, size);
+                    saved = state == FileState::Missing || state == FileState::Damaged;
+                }
+            }
             log_e("Failed to update %s, the settings are in %s", filename, fw::config_paths::backupFile);
         }
 
@@ -313,48 +368,13 @@ FileCheck switchOffMessageCommands(const char *filename, bool &wasOn)
 
 namespace
 {
-enum class FileState : uint8_t { Loaded, Missing, Damaged, NoMemory, Unreadable };
-
 FileState loadConfigFile(const char *filename, Configuration &config, size_t &fileSize, LoadResult &result)
 {
-    fileSize = 0;
-    if (!LITTLEFS.exists(filename))
-    {
-        log_d("File %s not found.", filename);
-        return FileState::Missing;
-    }
-    File f = LITTLEFS.open(filename);
-    if (!f)
-    {
-        log_e("Can't open %s", filename);
-        return FileState::Unreadable;
-    }
-    fileSize = f.size();
-    log_d("Loading %s file. Size=%d", filename, fileSize);
-
     JsonDocument doc;
-    const DeserializationError error = deserializeJson(doc, f);
-    // A read error looks like the end of the file, and so does a 0 in a damaged one.
-    uint8_t next;
-    const bool unreadable = error && f.available() > 0 && f.read(&next, 1) != 1;
-    f.close();
-    if (error == DeserializationError::NoMemory)
-    {
-        log_e("No memory to load %s", filename);
-        return FileState::NoMemory;
-    }
-    if (unreadable)
-    {
-        log_e("Can't read %s", filename);
-        return FileState::Unreadable;
-    }
-    if (error || !fw::settings::isSettingsFile(doc))
-    {
-        log_e("%s is no settings file", filename);
-        return FileState::Damaged;
-    }
-    result.converted = fw::settings::fromJson(doc, config, &result.lowered);
-    return FileState::Loaded;
+    const FileState state = readSettings(filename, doc, fileSize);
+    if (state == FileState::Loaded)
+        result.converted = fw::settings::fromJson(doc, config, &result.lowered);
+    return state;
 }
 } // namespace
 

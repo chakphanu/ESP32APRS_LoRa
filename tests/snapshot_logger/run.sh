@@ -16,4 +16,5 @@ for rtc in internal external; do
         ../../src/weather/fields.cpp ../../src/weather/rain.cpp ../memory_ledger/stub.cpp -Wl,--wrap=time,--wrap=settimeofday,--wrap=truncate \
         -o "$tmp/test"
     "$tmp/test"
+    "$tmp/test" restart
 done

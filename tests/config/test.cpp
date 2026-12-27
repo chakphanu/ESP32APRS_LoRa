@@ -233,6 +233,29 @@ static void testFailedPrimaryUpdate(const Configuration &first, const Configurat
             assert(LITTLEFS.files.at(backup) == secondBytes);
             assert(LITTLEFS.files.at(primary) == (saved ? secondBytes : firstBytes));
         }
+
+    for (bool openFailure : {false, true})
+    {
+        LITTLEFS = {};
+        assert(saveConfiguration(primary, first));
+        LITTLEFS.failWriteOpen = primary;
+        LITTLEFS.failRemove = true;
+        if (openFailure)
+            LITTLEFS.failReadOpen = primary;
+        else
+            LITTLEFS.readable[primary] = 8;
+        Configuration next = second;
+        next.keep_absent_keys = true;
+        assert(!saveConfiguration(primary, next));
+        rebootFilesystem();
+        assertStoredRevision(primary, first);
+        assertStoredRevision(backup, second);
+    }
+    LITTLEFS = {};
+    LITTLEFS.failWriteOpen = primary;
+    assert(saveConfiguration(primary, second));
+    rebootFilesystem();
+    assertStoredRevision(primary, second);
 }
 
 static void testLegacyAndRecovery()

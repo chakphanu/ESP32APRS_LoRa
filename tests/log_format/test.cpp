@@ -32,7 +32,15 @@ struct tm sampleTime()
 
 const struct tm when = sampleTime();
 const PositionData fixedAt = fw::position::fixed(13.25, -100.5, 0);
-const RowBase base{when, fixedAt, 7.756, 82.9};
+const PositionData fix = [] {
+    auto value = fixedAt;
+    value.source = fw::position::Source::Gnss;
+    value.motionValid = true;
+    value.speedCentiKnots = 419;
+    value.courseDeg = 82.9;
+    return value;
+}();
+const RowBase base{when, fix};
 
 using Format = std::function<size_t(char *, size_t)>;
 
@@ -181,9 +189,10 @@ void telemetryRows()
     assert(telemetryRow(columns, nullptr) == PREFIX "7.76,82,,,,,\r\n");
 
     // A receiver row has motion only while its reading is current.
-    PositionData moving = fixedAt;
-    moving.source = fw::position::Source::Gnss;
-    const RowBase still{when, moving, 7.756, 82.9};
+    assert(telemetryRow(columns, nullptr, {when, fixedAt}) == PREFIX "0.00,0,,,,,\r\n");
+    PositionData moving = fix;
+    moving.motionValid = false;
+    const RowBase still{when, moving};
     assert(telemetryRow(columns, nullptr, still) == PREFIX ",,,,,,\r\n");
     moving.motionValid = true;
     assert(telemetryRow(columns, nullptr, still) == PREFIX "7.76,82,,,,,\r\n");
@@ -199,7 +208,7 @@ void weather()
     WeatherColumns columns{};
     std::memset(columns.units, 'u', sizeof(columns.units));
     fw::wx::Binding fields[WX_SENSOR_NUM + 1]{};
-    WeatherLog report{sensors, fixedAt, fixedAt, fields, WX_SENSOR_NUM, columns};
+    WeatherLog report{sensors, fix, fields, WX_SENSOR_NUM, columns};
     const Format header = [&](char *out, size_t capacity) {
         return formatWeatherHeader(out, capacity, report);
     };
@@ -226,7 +235,7 @@ void weather()
     fields[0].channel = 0;
     fields[1].channel = SENSOR_NUMBER + 1;
     fields[WX_SENSOR_NUM] = {1, false};
-    const WeatherLog wide{sensors, fixedAt, fixedAt, fields, WX_SENSOR_NUM + 1, columns};
+    const WeatherLog wide{sensors, fix, fields, WX_SENSOR_NUM + 1, columns};
     char line[logRowCapacity];
     assert(formatWeatherRow(line, sizeof(line), base, wide) == cells.size() + 2 - 2 * 11);
 

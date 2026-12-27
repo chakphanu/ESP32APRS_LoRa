@@ -175,6 +175,24 @@ static void atLines()
     receive(3, "AT\n");
     assert(command == "AT");
 #ifndef CONFIG_IDF_TARGET_ESP32
+    receive(3, "AT+MSG=foo");
+    nus.changeSession(true);
+    more("", 5000);
+    more("AT\r");
+    more("\nAT\n");
+    assert(command.empty() && port.input == "AT\n");
+    pass();
+    assert(command == "AT");
+    // Even the start of the line may have been lost.
+    nus.changeSession(true);
+    receive(3, "AT\n");
+    assert(command.empty());
+    nus.changeSession(true);
+    more("discard");
+    nus.changeSession(false);
+    more("AT\n");
+    assert(command == "AT");
+
     receive(3, "AT+");
     ++nus.session;
     more("AT\n");
@@ -277,6 +295,21 @@ static void tncLines()
     assert(sent == Lines{a});
 
 #ifndef CONFIG_IDF_TARGET_ESP32
+    // A valid header in the lost line's suffix does not start a packet.
+    receive(1, "N0CALL>APRS:old");
+    nus.changeSession(true);
+    more("", 5000);
+    more(a);
+    more("", 5000);
+    assert(sent.empty());
+    more("\r" + b + "\n");
+    assert(sent == Lines{b});
+    nus.changeSession(true);
+    more("suffix");
+    nus.changeSession(false);
+    receive(1, a + "\n");
+    assert(sent == Lines{a});
+
     // A reconnect between reads must leave the new line for a fresh parser.
     receive(1, "N0CALL>APRS:old");
     onReadByte = [] {
@@ -339,6 +372,14 @@ static void kissFrames()
     assert(sent == Lines{head + ">short"});
 
 #ifndef CONFIG_IDF_TARGET_ESP32
+    receive(2, whole.substr(0, whole.size() - 3));
+    nus.changeSession(true);
+    more(whole.substr(whole.size() - 3));
+    assert(sent.empty());
+    more(frame(">intact"));
+    assert(sent == Lines{head + ">intact"});
+    nus.changeSession(false);
+
     // The first FEND of the new peer must not close an old frame.
     static const std::string fresh = frame(">new");
     receive(2, whole.substr(0, whole.size() - 3));
@@ -585,6 +626,50 @@ static void failedStart(bool partialServer)
     assert(waitpid(child, &status, 0) == child && status == 0);
 }
 
+static void failedAdvertising(bool changePin)
+{
+    const pid_t child = fork();
+    assert(child >= 0);
+    if (!child)
+    {
+        config.bt_master = true;
+        config.bt_pin = 0;
+        nus.advertiseOk = false;
+        assert(!bluetooth_init());
+        assert(nus.starts == 1 && nus.attempts == 1 && !NimBLEDevice::advertising);
+        if (changePin)
+            config.bt_pin = 123456;
+        clockMs += 5000;
+        serviceBluetooth(); // No ownership transfer yet.
+        assert(nus.attempts == 1);
+        nus.advertiseOk = true;
+        assert(bluetooth_init() && bluetooth_init());
+        assert(nus.attempts == 2 && NimBLEDevice::advertising);
+        assert(NimBLEDevice::initCalls == 1 && NimBLEDevice::gapCalls == 1);
+        assert(nus.starts == (changePin ? 2 : 1) && nus.protectedService == changePin);
+
+        // After the handoff taskAPRS retries a failed reopen by itself.
+        clockMs = UINT32_MAX - 100;
+        config.bt_pin = 654321;
+        nus.advertiseOk = false;
+        serviceBluetooth();
+        assert(nus.attempts == 3 && !NimBLEDevice::advertising);
+        const int starts = nus.starts;
+        const int deleted = NimBLEDevice::bondsDeleted;
+        nus.advertiseOk = true;
+        clockMs += 4999;
+        serviceBluetooth();
+        assert(nus.attempts == 3);
+        ++clockMs;
+        serviceBluetooth();
+        assert(nus.attempts == 4 && NimBLEDevice::advertising);
+        assert(nus.starts == starts && NimBLEDevice::bondsDeleted == deleted);
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child && status == 0);
+}
+
 // A PIN asks a phone to pair, and sizes what is sent by the phones that have paired.
 static void pairing()
 {
@@ -690,6 +775,8 @@ int main()
 #ifndef CONFIG_IDF_TARGET_ESP32
     failedStart(false);
     failedStart(true);
+    failedAdvertising(false);
+    failedAdvertising(true);
     pinOverRestarts();
     pairing();
     // Nobody is connected: nothing is taken and nothing written.

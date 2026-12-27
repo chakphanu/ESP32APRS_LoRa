@@ -152,11 +152,10 @@ static PositionData fixed(float, float, float) { return {}; }
 namespace storage {
 struct WeatherLog
 {
-    int sensors, station, gnss;
+    int sensors, station;
     int bindings;
     size_t count;
     int columns;
-    bool busy;
 };
 } // namespace storage
 namespace wx {
@@ -175,8 +174,7 @@ struct ReportFrame
         int columns;
         uint8_t channels = 1;
     } plan;
-    int sensors, station, gnss;
-    bool gnssBusy;
+    int sensors, station;
     char text[32] = "weather";
 };
 } // namespace wx

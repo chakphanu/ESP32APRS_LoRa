@@ -54,9 +54,9 @@ public:
         start();
     };
 
-    void begin_uuid(const char *uuid, const char *uuid_tx, const char *uuid_rx, unsigned long baud, ...)
+    bool begin_uuid(const char *uuid, const char *uuid_tx, const char *uuid_rx, unsigned long baud, ...)
     {
-        start_uuid(uuid, uuid_tx, uuid_rx);
+        return start_uuid(uuid, uuid_tx, uuid_rx);
     };
 
     /**

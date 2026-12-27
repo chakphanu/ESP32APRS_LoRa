@@ -51,8 +51,6 @@ struct ReportFrame {
     ReportPlan plan;
     fw::sensor::SensorSnapshot sensors;
     fw::position::PositionData station; // Position of the report.
-    fw::position::PositionData gnss;    // Latest GNSS publication, for the log clock.
-    bool gnssBusy;                      // The GNSS read for the log was deferred.
     WeatherData view;                   // Scratch projection for one renderer.
     char text[500];                     // One formatted message at a time.
 };

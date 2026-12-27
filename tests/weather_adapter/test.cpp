@@ -528,17 +528,18 @@ void testGnss()
     fw::aprs::prepareWeatherReport();
     assert(mslAltitude == 60.0F);
 
-    // Fixed position: the log still reads the receiver, Busy is flagged.
+    // Fixed logs use the station position without consulting the receiver.
+    positionReads = 0;
     config.wx_gps = false;
     config.wx_alt = 60;
     config.log = 1 << 3;
     positionStatus = ReadStatus::Busy;
     attempt = fw::aprs::prepareWeatherReport();
-    assert(attempt.positioned && attempt.frame->gnssBusy && mslAltitude == 60.0F);
+    assert(attempt.positioned && positionReads == 0 && mslAltitude == 60.0F);
     assert(attempt.frame->station.latitude == 13.0 && attempt.frame->station.speedCentiKnots == 0);
     positionStatus = ReadStatus::Ok;
     attempt = fw::aprs::prepareWeatherReport();
-    assert(!attempt.frame->gnssBusy && attempt.frame->gnss.latitude == -13.25);
+    assert(attempt.positioned && positionReads == 0 && attempt.frame->station.latitude == 13.0);
     config.log = 0;
     positionReads = 0;
     fw::aprs::prepareWeatherReport();

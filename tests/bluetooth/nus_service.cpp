@@ -93,8 +93,25 @@ static void protectedByPin(bool fixedUuids)
     assert(bench.write("abc") == 0);
 }
 
+static void retryAdvertising()
+{
+    NimBLEServer server;
+    NimBLEDevice::server = &server;
+    Port port;
+    server.advertiseOk = false;
+    assert(!port.start_uuid("service", "tx", "rx"));
+    assert(port.advertisingPending() && server.attempts == 1);
+    assert(server.service.characteristics.size() == 2);
+    server.advertiseOk = true;
+    assert(port.start_uuid("service", "tx", "rx"));
+    assert(!port.advertisingPending() && server.attempts == 2);
+    assert(port.start_uuid("service", "tx", "rx"));
+    assert(server.attempts == 2 && server.service.characteristics.size() == 2);
+}
+
 int main()
 {
+    retryAdvertising();
     for (const bool fixedUuids : {false, true})
     {
         open(fixedUuids);

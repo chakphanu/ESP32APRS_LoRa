@@ -17,11 +17,9 @@ struct WeatherColumns {
 struct WeatherLog {
     const fw::sensor::SensorSnapshot &sensors;
     const fw::position::PositionData &station;
-    const fw::position::PositionData &gnss;
     const fw::wx::Binding *fields;
     size_t fieldCount;
     const WeatherColumns &columns;
-    bool gnssBusy = false;
 };
 
 } // namespace fw::storage

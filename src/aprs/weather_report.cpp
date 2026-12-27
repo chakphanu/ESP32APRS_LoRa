@@ -96,30 +96,19 @@ bool fw::aprs::selectWeatherPosition(fw::wx::ReportFrame &frame)
 {
     using fw::data::ReadStatus;
     const auto &plan = frame.plan;
-    frame.gnss = {};
-    frame.gnssBusy = false;
-    fw::position::PositionSnapshot position;
 
     if (!plan.gnss)
     {
         frame.station = fw::position::fixed(plan.lat, plan.lon, plan.alt);
         mslAltitude = plan.alt;
-        if (plan.log)
-        {
-            // The log takes its motion estimate from the receiver.
-            const auto status = fw::gnss::capturePosition(position);
-            if (status == ReadStatus::Ok)
-                frame.gnss = position.value;
-            frame.gnssBusy = status == ReadStatus::Busy;
-        }
         return true;
     }
 
+    fw::position::PositionSnapshot position;
     // Busy, Empty and no fix all defer the report; never reuse an old fix.
     if (fw::gnss::capturePosition(position) != ReadStatus::Ok || !position.value.valid)
         return false;
     frame.station = position.value;
-    frame.gnss = position.value;
     // SAT and HDOP come from the same publication as the coordinates. A
     // placeholder or aged reading keeps the previous altitude.
     const auto &value = position.value;

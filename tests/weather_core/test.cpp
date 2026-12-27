@@ -400,7 +400,7 @@ Plan planFor(const Binding (&fields)[fieldCount])
 
 bool sameHistory(const History &a, const History &b)
 {
-    return std::memcmp(a.gust, b.gust, sizeof(a.gust)) == 0 && a.nextGust == b.nextGust &&
+    return a.gustSource == b.gustSource && std::memcmp(a.gust, b.gust, sizeof(a.gust)) == 0 && a.nextGust == b.nextGust &&
            a.midnightDay == b.midnightDay &&
            a.head == b.head && a.count == b.count && a.total == b.total &&
            a.lastRain == b.lastRain && a.midnightTotal == b.midnightTotal &&
@@ -678,6 +678,41 @@ struct RainStation {
     }
 };
 
+void gustWindowFollowsSource()
+{
+    Plan plan;
+    History history{};
+    Summary summary{};
+    SensorSnapshot input{};
+    input.value.visible = 3;
+    input.value.rows[0].sample = 100;
+    input.value.rows[1].sample = 5;
+    auto step = [&](uint32_t cycle, float expected) {
+        input.revision = cycle;
+        assert(advance(history, summary, plan, input, {cycle, 10 * cycle, 0, nullptr}));
+        WeatherData view;
+        project(view, summary, plan, input, Report::Aprs);
+        assert((view.visable & WX_WIND_GUST) && view.windgust == expected);
+    };
+    plan.fields[2] = {1, false};
+    step(1, 100);
+    ++input.value.inputsVersion;
+    input.value.rows[0].sample = 7;
+    step(2, 100);
+    plan.fields[2] = {2, false};
+    WeatherData live;
+    project(live, summary, plan, input, Report::Live);
+    assert(!(live.visable & WX_WIND_GUST));
+    step(3, 5);
+    ++input.value.rows[1].sourceEpoch;
+    input.value.rows[1].sample = 4;
+    step(4, 4);
+    plan.fields[2].average = true;
+    input.value.averaged = 2;
+    input.value.rows[1].average = 2;
+    step(5, 2);
+}
+
 void sourceEpochRebasesOnlyThatRow()
 {
     RainStation station;
@@ -844,6 +879,7 @@ void liveView()
         summary.cycle = 1;
         summary.revision = 8;
         summary.inputsVersion = 3;
+        summary.gustSource.binding = plan.fields[2];
         summary.gust = 40;
         summary.rain = 50;
         const uint32_t flag = uint32_t{1} << field;
@@ -880,6 +916,7 @@ int main()
     advanceOnceRenderTwice();
     jsonAverageDoesNotAdvance();
     invalidRowsAreAbsent();
+    gustWindowFollowsSource();
     sourceEpochRebasesOnlyThatRow();
     recalibrationKeepsCounts();
     intervalBoundaryDoesNotDuplicate();

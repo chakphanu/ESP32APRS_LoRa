@@ -26,7 +26,13 @@ struct NimBLEServer
         return &one;
     }
     void advertiseOnDisconnect(bool) {}
-    void startAdvertising() {}
+    unsigned attempts = 0;
+    bool advertiseOk = true;
+    bool startAdvertising()
+    {
+        ++attempts;
+        return advertiseOk;
+    }
     void disconnect(uint16_t peer) { peers.erase(peer); }
     std::vector<uint16_t> getPeerDevices() const
     {

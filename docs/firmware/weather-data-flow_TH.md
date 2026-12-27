@@ -133,8 +133,9 @@ revision เดียวกันแปลว่าเป็นภาพที�
 - แหล่งแรกหลังเริ่ม `History` ใหม่นับจาก 0 ตามกฎเดิม
 - `advance` ไม่ใช้ `wx_interval` จึงไม่นับยอดสะสมซ้ำที่ขอบช่วง ฟิลด์ `r` ยังเป็นค่าแถวดิบ
 - gust คือค่าสูงสุดห้ารอบที่ advance จริง รอบที่ Busy และการ render ไม่นับ
-- `project` แสดง gust และฝนจาก `Summary` เมื่อ `summary.matches(input)` เท่านั้น
-  และ clamp ความชื้น 99 เฉพาะมุมมอง APRS
+  เริ่มหน้าต่างใหม่เมื่อเปลี่ยนช่อง โหมดเฉลี่ย หรือ sourceEpoch ของแถวลมกระโชก
+- APRS ใช้ gust และฝนจาก `Summary` เมื่อ revision และ inputsVersion ตรงกัน
+  ส่วน Live ใช้ gust จากรอบล่าสุดได้หาก inputsVersion และแหล่งลมกระโชกยังตรงกัน
 
 ## Logger
 

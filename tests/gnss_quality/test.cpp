@@ -146,7 +146,10 @@ PositionSnapshot checkPublication(const std::string &frame, bool valid, FixQuali
             assert(sameValue(current.value, before.value));
         const auto quality = accepted ? expected : before.value.quality;
         assert(matches(current.value.quality, quality.satellites, quality.hdopHundredths));
-        checkQuality(quality.satellites, quality.hdopHundredths);
+        // The raw reading remains available for diagnostics even when a
+        // time jump before this frame has expired the preceding GGA.
+        const auto reading = current.value.qualityValid ? quality : FixQuality{};
+        checkQuality(reading.satellites, reading.hdopHundredths);
     }
     assert(accepted == unsigned(valid));
     checkQuality(expected.satellites, expected.hdopHundredths);
@@ -226,6 +229,19 @@ void checkBusyAndRetry()
     std::puts("Busy read, timed-out publish and retry passed");
 }
 
+// Feed one frame to a parser without advancing the clock per byte.
+unsigned feed(TinyGPSPlus &parser, const std::string &frame)
+{
+    unsigned accepted = 0;
+    for (char c : frame)
+        if (parser.encode(c))
+        {
+            ++accepted;
+            updatePosition(parser);
+        }
+    return accepted;
+}
+
 void checkConcurrentSnapshots()
 {
     const auto a = gga("GP", 8, "0.90");
@@ -280,11 +296,13 @@ void checkConcurrentSnapshots()
     while (ready.load() != 2)
         std::this_thread::yield();
 
+    // Readers now sample millis() after copying. Keep simulated time fixed
+    // while the threads run so scheduling cannot artificially expire a fix.
     // Wait for both readers to see the first new publication. A timeout can
     // delay a generation, so resend a complete frame until it is visible.
     while (seenNewPair.load() != 2)
     {
-        assert(send(b) == 1);
+        assert(feed(gps, b) == 1);
         std::this_thread::yield();
     }
 
@@ -298,7 +316,7 @@ void checkConcurrentSnapshots()
     }
     assert(status == ReadStatus::Ok);
     for (unsigned i = 0; i < frames; ++i)
-        assert(send(i % 2 == 0 ? b : a) == 1);
+        assert(feed(gps, i % 2 == 0 ? b : a) == 1);
     done = true;
     reader1.join();
     reader2.join();
@@ -403,17 +421,37 @@ void checkRmcOnlyReceiver()
     std::puts("RMC-only receiver validity passed");
 }
 
-// Feed one frame to a parser without advancing the clock per byte.
-unsigned feed(TinyGPSPlus &parser, const std::string &frame)
+void checkReadDeadlines()
 {
-    unsigned accepted = 0;
-    for (char c : frame)
-        if (parser.encode(c))
-        {
-            ++accepted;
-            updatePosition(parser);
-        }
-    return accepted;
+    TinyGPSPlus rx;
+    constexpr uint32_t start = UINT32_MAX - 5000;
+    constexpr uint32_t limit = fw::gnss::kFixMaxAgeMs;
+    nowMs = start;
+    assert(feed(rx, gga("GP", 9, "0.80")) == 1);
+    nowMs = start + 2000;
+    assert(feed(rx, sentence("GPRMC,123600,A,1350.000,S,10030.000,W,10.00,90.00,221226,,,A")) == 1);
+    nowMs = start + 9000;
+    assert(feed(rx, sentence("GPGSV,1,1,00")) == 1);
+    const auto last = latest();
+
+    // No refresh, no new publication. The last GSV renews no groups.
+    nowMs = start + limit;
+    assert(latest().value.altitudeValid && latest().value.qualityValid);
+    checkQuality(9, 80);
+    nowMs = start + limit + 1;
+    PositionSnapshot snapshot{};
+    assert(capturePosition(snapshot) == ReadStatus::Ok);
+    assert(!snapshot.value.altitudeValid && !snapshot.value.qualityValid);
+    assert(snapshot.value.valid && snapshot.value.motionValid);
+    FixQuality untouched{77, 7777};
+    assert(captureFixQuality(untouched) == ReadStatus::Empty && matches(untouched, 77, 7777));
+    nowMs = start + 2000 + limit;
+    assert(latest().value.valid && latest().value.motionValid);
+    nowMs = start + 2000 + limit + 1;
+    snapshot = latest();
+    assert(!snapshot.value.valid && !snapshot.value.motionValid);
+    assert(snapshot.revision == last.revision && snapshot.publishedMs == last.publishedMs);
+    assert(snapshot.value.dateValid && snapshot.value.timeValid);
 }
 
 void checkFullWrap()
@@ -511,8 +549,8 @@ void checkFixAge()
     assert(value.locationSeq == fixSeq + 2);
     assert(cursor.advance(ReadStatus::Ok, value) && !cursor.advance(ReadStatus::Ok, value));
 
-    // 4. The receiver goes silent: no sentence at all. Only the task-loop
-    // refresh can age the publication.
+    // 4. The receiver goes silent. The task-loop refresh must still publish
+    // the expiry even though readers independently check commit ages.
     const auto silentFrom = latest();
     const unsigned long lastCommit = nowMs;
     nowMs = lastCommit + maxAge;
@@ -655,6 +693,7 @@ int main(int argc, char **argv)
     checkParserReset();
     checkRmcOnlyReceiver();
     checkFixAge();
+    checkReadDeadlines();
     checkFullWrap();
     std::puts("GNSS position and quality checks passed");
 }

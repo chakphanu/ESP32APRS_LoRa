@@ -22,9 +22,23 @@ struct RainEntry {
 
 constexpr size_t rainCapacity = 1440;
 
+// A gust window belongs to one binding and one sensor identity. Changes
+// to other rows can bump inputsVersion without changing this window.
+struct GustSource {
+    Binding binding{};
+    uint32_t epoch = 0;
+
+    bool operator==(const GustSource &other) const
+    {
+        return binding.channel == other.binding.channel &&
+               binding.average == other.binding.average && epoch == other.epoch;
+    }
+};
+
 // Weather state that survives between scheduled cycles. Each instance is
 // independent; the caller owns it and the rain ring passed with each cycle.
 struct History {
+    GustSource gustSource{};
     float gust[5]{};
     uint8_t nextGust = 0;
     int midnightDay = -1;
@@ -53,6 +67,7 @@ struct Summary {
     uint32_t cycle = 0; // Zero until the first advance.
     uint32_t revision = 0;
     uint32_t inputsVersion = 0;
+    GustSource gustSource{};
     float gust = 0;         // Peak of the last five cycles.
     float rain = 0;         // Value of the r field: the rain row as read.
     float rain24hr = 0;
@@ -98,7 +113,7 @@ bool advance(History &history, Summary &summary, const Plan &plan,
 // (omitted unless the summary matches the input revision), and clamps the
 // projected humidity to 99. JSON forces sample or average for every field,
 // reads gust directly and never reports rain. Live reads rain directly and takes
-// the gust of a summary with the same inputs version, whatever its revision.
+// the gust of a summary with the same binding, epoch and inputs version, whatever its revision.
 void project(WeatherData &out, const Summary &summary, const Plan &plan,
              const fw::sensor::SensorSnapshot &input, Report report);
 

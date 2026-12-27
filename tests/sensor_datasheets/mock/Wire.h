@@ -33,6 +33,8 @@ struct TwoWire {
     int shortRead = -1;
     int nack = -1;
     int polls = 0;
+    int measuring = 0, bmeBursts = 0;
+    bool nackForced = false, nackDrive = false;
     int statusReads = 0, bursts = 0;
     int busy = 0;
     bool held = false;
@@ -65,6 +67,10 @@ struct TwoWire {
         if (address_ != 0x40) {
             if (size_ && pointer_ == nack)
                 return 2;
+            if (nackForced && pointer_ == 0xf4 && size_ == 2 && (sent_[1] & 3) == 1)
+                return 2;
+            if (nackDrive && address_ == 0x5a && pointer_ == 1 && size_ == 2 && sent_[1] == 0x10)
+                return 2;
             if (address_ == 0x5a && pointer_ == 0xff)
                 return 0; // Software reset sequence, not a register block.
             for (size_t i = 1; i < size_; ++i)
@@ -90,8 +96,20 @@ struct TwoWire {
                 assert(size == 8);
             }
             if (pointer_ == 0xf3) {
-                assert(++polls < 32);
+                assert(++polls < 128);
                 regs[0xf3] = polls <= busy;
+                if ((regs[0xf4] & 3) == 1) {
+                    if (measuring > 0) {
+                        --measuring;
+                        regs[0xf3] |= 8;
+                    } else {
+                        regs[0xf4] &= 0xfc; // Forced mode returns to sleep.
+                    }
+                }
+            }
+            if (pointer_ == 0xf7) {
+                assert(size == 8);
+                ++bmeBursts;
             }
             return pointer_ == shortRead ? size - 1 : size;
         }

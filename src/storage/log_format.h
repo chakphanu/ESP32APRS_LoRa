@@ -21,8 +21,6 @@ struct TelemetryColumns {
 struct RowBase {
     const struct tm &time;
     const fw::position::PositionData &position;
-    double speed;
-    double course;
 };
 
 // Enough for every header with full-width settings, and for any row whose

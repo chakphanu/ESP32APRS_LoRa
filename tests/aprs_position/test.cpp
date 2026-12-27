@@ -250,6 +250,18 @@ static void stableReports()
     assert(lastTimeStamp == nowSec && packets.size() == 1);
     emit("tracker-retained-position");
 
+    // At low speed the logger receives the original motion even after the
+    // tracker has made this fix the new origin for a later estimate.
+    reset();
+    publication.value.speedCentiKnots = 216;
+    publication.value.courseDeg = 81;
+    EVENT_TX_POSITION = 1;
+    trackerTick();
+    assert(packets.size() == 1 && packets[0].find("081/002") != String::npos);
+    assert(logs.size() == 1 && logs[0].motionValid && logs[0].speedCentiKnots == 216);
+    assert(logs[0].courseDeg == 81 && LastLat == logs[0].latitude && LastLng == logs[0].longitude);
+    assert(lastTimeStamp == nowSec);
+
     reset();
     config.trk_compress = true;
     strcpy(config.trk_item, "OBJ");

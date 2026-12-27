@@ -7,11 +7,9 @@
 #include <esp_heap_caps.h>
 #include "position/gnss.h"
 #include "aprs/position.h"
-#include "TinyGPS++.h"
 #include "LITTLEFS.h"
 #include "nvs.h"
 #include <map>
-#include "parse_aprs.h"
 #include "TimeLib.h"
 #include <new>
 #include <vector>
@@ -24,7 +22,6 @@ using fw::position::PositionSnapshot;
 
 Configuration config{};
 MockFS LITTLEFS;
-ParseAPRS aprsParse;
 double LastLat = 0;
 double LastLng = 0;
 time_t lastTimeStamp = 0;
@@ -56,7 +53,7 @@ std::string content; // Of the file, for a reader.
 size_t writeLimit = SIZE_MAX; // A full file system takes no more.
 std::map<std::string, uint32_t> nvs;
 bool nvsBroken = false;
-unsigned nvsWrites = 0;
+unsigned nvsWrites = 0, nvsOpens = 0;
 bool failOpen = false;
 bool failTruncate = false, failRead = false;
 size_t loseOnClose = 0;
@@ -64,7 +61,6 @@ bool headerMutation = false;
 bool closed = false;
 unsigned fileCalls = 0;
 unsigned long fakeMillis = 0;
-double distanceResult = 0;
 time_t fakeNow = 1700000000;
 time_t synced = 0;
 unsigned rtcWrites = 0;
@@ -114,14 +110,13 @@ void reset()
     writeLimit = SIZE_MAX;
     nvs.clear();
     nvsBroken = false;
-    nvsWrites = 0;
+    nvsWrites = nvsOpens = 0;
     fakeNow = 1700000000;
     synced = 0;
     rtcWrites = makeTimeCalls = 0;
     decoded = {};
     LastLat = LastLng = 0;
     lastTimeStamp = 0;
-    distanceResult = 0;
 }
 
 void role(uint8_t (&channels)[5], bool (&averages)[5],
@@ -177,7 +172,6 @@ Role roles[] = {
 
 void call(const Role &entry)
 {
-    // A fixed row: the logger reads the GNSS publication for motion.
     entry.logPosition(fw::position::fixed(13.25, 100.5, 42.5));
     assert(!settingsLocked);
 }
@@ -206,8 +200,8 @@ void checkTelemetry(const Role &entry)
     assert(lines.size() == 2 && closed);
     assert(lines[0] == std::string(header) + ",C1(U1),C2(U2),C3(U3),C4(U4)");
     checkRow("0.00,0,10.25,101.25,12.25,");
-    assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
-    assert(requested == 1 && sensorCopies == 1 && gnssCopies == 1);
+    assert(LastLat == 0 && LastLng == 0 && lastTimeStamp == 0);
+    assert(requested == 1 && sensorCopies == 1 && gnssCopies == 0);
 
     for (auto status : {ReadStatus::Empty, ReadStatus::Busy, ReadStatus::ConfigChanged})
     {
@@ -218,7 +212,7 @@ void checkTelemetry(const Role &entry)
         assert(lines.size() == 2 && closed);
         // Unavailable readings leave every cell empty.
         checkRow("0.00,0,,,,");
-        assert(requested == 1 && sensorCopies == 1 && gnssCopies == 1);
+        assert(requested == 1 && sensorCopies == 1 && gnssCopies == 0);
     }
 
     reset();
@@ -245,7 +239,7 @@ void checkTelemetry(const Role &entry)
     call(entry);
     assert(lines.size() == 2 && lines[0] == std::string(header) + ",C1(U1),C2(U2),C3(U3),C4(U4)");
     checkRow("0.00,0,10.25,101.25,12.25,");
-    assert(requested == 0 && sensorCopies == 1 && gnssCopies == 1);
+    assert(requested == 0 && sensorCopies == 1 && gnssCopies == 0);
     reset();
     role(entry.channels, entry.averages, entry.parameters, entry.units);
     expectedVersion = 3;
@@ -273,7 +267,7 @@ void checkTelemetry(const Role &entry)
     reset();
     failOpen = true;
     call(entry);
-    assert(lines.empty() && !closed && lastTimeStamp == fakeNow);
+    assert(lines.empty() && !closed && lastTimeStamp == 0);
 
     reset();
     call(entry);
@@ -301,8 +295,28 @@ unsigned headersOf(const Role &entry)
     return lines.size() - 1;
 }
 
-// Every row in a file stands below a header with its own units, also after a restart.
-// Nothing here is kept in RAM, so each call is like the first one after a restart.
+// Run in a fresh process, with the file left by an earlier boot. A cached
+// top header is no evidence about the last one.
+void checkRestart(const Role &entry)
+{
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
+    const auto line = std::string(rowPrefix) + "0.00,0,1,2,3,4\r\n";
+    const auto old = std::string(header) + ",C1(mA),C2(U2),C3(U3),C4(U4)\r\n";
+    const auto latest = std::string(header) + ",C1(A),C2(U2),C3(U3),C4(U4)\r\n";
+    content = old + line + latest + line;
+    std::strcpy(config.sensor[0].unit, "mA");
+    assert(headersOf(entry) == 1 && lines[0] + "\r\n" == old);
+    assert(headersOf(entry) == 0);
+
+    // A different file length requires another look. Last header straddles
+    // a read buffer, and the first header disagrees with it.
+    content = latest + line + line + old + line;
+    assert(headersOf(entry) == 0);
+    assert(!nvsOpens);
+}
+
+// Every row in a file stands below a header with its own units.
 void checkHeaders(const Role &entry)
 {
     const auto unit = [](const char *text) { std::strcpy(config.sensor[0].unit, text); };
@@ -314,11 +328,13 @@ void checkHeaders(const Role &entry)
     assert(headersOf(entry) == 0 && nvsWrites == 0);
     unit("A");
     assert(headersOf(entry) == 1 && lines[0] == std::string(header) + ",C1(A),C2(U2),C3(U3),C4(U4)");
-    assert(nvsWrites == 1);
-    assert(headersOf(entry) == 0 && headersOf(entry) == 0 && nvsWrites == 1);
+    const auto calls = fileCalls;
+    assert(headersOf(entry) == 0 && headersOf(entry) == 0);
+    // Only exists, recoverLogEnd and append for each warm write.
+    assert(fileCalls == calls + 6 && !nvsOpens);
     // Back to the header at the top of the file, which is not the last one.
     unit("mA");
-    assert(headersOf(entry) == 1 && headersOf(entry) == 0 && nvsWrites == 2);
+    assert(headersOf(entry) == 1 && headersOf(entry) == 0 && !nvsWrites);
     // One text is the start of the other.
     entry.channels[3] = 0;
     assert(headersOf(entry) == 1 && headersOf(entry) == 0);
@@ -348,7 +364,7 @@ void checkHeaders(const Role &entry)
     lines.clear();
     call(entry);
     assert(lines.size() == 2);
-    nvsWrites = 0;
+    nvsWrites = nvsOpens = 0;
 
     // A header that did not get into the file is written again.
     unit("A");
@@ -357,14 +373,28 @@ void checkHeaders(const Role &entry)
     call(entry);
     assert(lines.size() == 1 && lines.front().rfind(header, 0) == 0 && nvsWrites == 0);
     writeLimit = SIZE_MAX;
-    assert(headersOf(entry) == 1 && nvsWrites == 1);
+    assert(headersOf(entry) == 1 && !nvsWrites);
 
-    // Without NVS one header too many is better than a wrong unit.
-    nvsBroken = true;
-    content = std::string(header) + ",C1(A),C2(U2),C3(U3)\r\n";
-    assert(headersOf(entry) == 0);
+    // NVS fails only on the middle write. Its return must not let the
+    // following mA row inherit the A header.
+    reset();
+    role(entry.channels, entry.averages, entry.parameters, entry.units);
     unit("mA");
-    assert(headersOf(entry) == 1 && headersOf(entry) == 1);
+    assert(headersOf(entry) == 1);
+    const auto first = lines.front();
+    nvsBroken = true;
+    unit("A");
+    assert(headersOf(entry) == 1 && first != lines.front());
+    nvsBroken = false;
+    unit("mA");
+    assert(headersOf(entry) == 1 && lines.front() == first);
+    assert(headersOf(entry) == 0 && !nvsOpens);
+
+    // If the latest header lies outside the search window, repeat it once.
+    const auto row = lines.back() + "\r\n";
+    for (unsigned i = 0; i < 64; ++i)
+        content += row;
+    assert(headersOf(entry) == 1 && headersOf(entry) == 0);
 }
 
 void checkShortWrites(const Role &entry)
@@ -378,7 +408,7 @@ void checkShortWrites(const Role &entry)
     writeLimit = expectedHeader.size() + 5;
     lines.clear();
     call(entry);
-    assert(lines.size() == 2 && content == expectedHeader && nvsWrites == 1);
+    assert(lines.size() == 2 && content == expectedHeader && !nvsWrites);
     writeLimit = SIZE_MAX;
     assert(headersOf(entry) == 0);
     const std::string row = lines.back() + "\r\n";
@@ -409,6 +439,11 @@ void checkShortWrites(const Role &entry)
     call(entry);
     assert(content.empty() && nvsWrites == 0);
     assert(headersOf(entry) == 1 && content == expectedHeader + row);
+
+    // A row that was lost completely on close invalidates the warm size.
+    loseOnClose = row.size();
+    assert(headersOf(entry) == 0 && content == complete);
+    assert(headersOf(entry) == 0 && content == complete + row);
 }
 
 void checkPositionLog(const Role &entry)
@@ -428,42 +463,40 @@ void checkPositionLog(const Role &entry)
     entry.logPosition(fix);
     assert(lines.size() == 2 && closed && filename == entry.filename);
     checkRow("7.76,82,10.25,101.25,12.25,");
-    assert(LastLat == 13.25 && LastLng == 100.5 && lastTimeStamp == fakeNow);
+    assert(LastLat == 0 && LastLng == 0 && lastTimeStamp == 0);
     assert(requested == 1 && sensorCopies == 1 && gnssCopies == 0);
 
+    // The tracker already advanced its history to this fix. Do not infer
+    // a second speed from two identical points with zero elapsed time.
     reset();
     fix = positionSource.value;
-    fix.speedCentiKnots = 54;
-    gnssStatus = ReadStatus::Busy;
-    distanceResult = 0.02;
-    lastTimeStamp = fakeNow - 20;
+    fix.speedCentiKnots = 216;
+    fix.courseDeg = 81;
+    LastLat = fix.latitude;
+    LastLng = fix.longitude;
+    lastTimeStamp = fakeNow;
     entry.logPosition(fix);
-    assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,3.60,33");
-    assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
+    assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,4.00,81");
     assert(gnssCopies == 0);
 
-    // No current motion reading: empty speed and course cells, same column
-    // count, and the position history still advances.
-    reset();
-    fix = positionSource.value;
-    fix.speedCentiKnots = 54;
-    fix.motionValid = false;
-    distanceResult = 0.02;
+    // Logging another role must leave the previous tracker report intact.
+    LastLat = 13.0998;
     lastTimeStamp = fakeNow - 20;
     entry.logPosition(fix);
-    assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,,");
-    assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
+    assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,4.00,81");
+    assert(LastLat == 13.0998 && LastLng == 100.2 && lastTimeStamp == fakeNow - 20);
 
-    // A fixed row keeps its zero motion when the receiver has none, instead
-    // of the speed and course derived from the receiver.
+    fix.motionValid = false;
+    entry.logPosition(fix);
+    assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,,");
+    assert(LastLat == 13.0998 && LastLng == 100.2 && lastTimeStamp == fakeNow - 20);
+
+    // A fixed station stays still even while the receiver moves.
     reset();
     positionSource.value.speedCentiKnots = 54;
-    positionSource.value.motionValid = false;
-    distanceResult = 0.02;
-    lastTimeStamp = fakeNow - 20;
     call(entry);
     checkRow("0.00,0");
-    assert(LastLat == 13.1 && LastLng == 100.2 && lastTimeStamp == fakeNow);
+    assert(gnssCopies == 0 && lastTimeStamp == 0);
 
     reset();
     fix = positionSource.value;
@@ -508,11 +541,12 @@ void checkWeather()
     columns.shortAverage = 1 << 1;
 
     auto samples = published;
-    auto gnss = positionSource.value;
-    auto station = fw::position::fixed(13.25, 100.5, 0);
+    auto station = positionSource.value;
+    station.latitude = 13.25;
+    station.longitude = 100.5;
     station.speedCentiKnots = 419;
     station.courseDeg = 82.9;
-    fw::storage::WeatherLog report{samples, station, gnss, fields, WX_SENSOR_NUM, columns};
+    fw::storage::WeatherLog report{samples, station, fields, WX_SENSOR_NUM, columns};
     headerMutation = true;
     mutateMetadata();
     logWeather(report);
@@ -520,7 +554,7 @@ void checkWeather()
     assert(lines.size() == 2 && closed);
     assert(lines[0] == std::string(header) + ",Wind Course(u0),Wind Speed(u0),Wind Gust(u1),Temperature(u1),Rain 1hr(u2),Rain 24hr(u2),Rain Midnight(u5),Humidity(u3),Barometric(u4),Luminosity(u5)");
     checkRow("7.76,82,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
-    assert(LastLat == 13.1 && LastLng == 100.2);
+    assert(LastLat == 0 && LastLng == 0 && lastTimeStamp == 0);
     assert(requested == 0 && sensorCopies == 0 && gnssCopies == 0);
 
     reset();
@@ -538,38 +572,17 @@ void checkWeather()
     samples = published;
 
     reset();
-    gnss.speedCentiKnots = 54;
-    distanceResult = 0.02;
-    lastTimeStamp = fakeNow - 20;
-    logWeather(report);
-    checkRow("3.60,33,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
-
-    reset();
-    distanceResult = 60;
-    lastTimeStamp = fakeNow - 20;
-    logWeather(report);
-    checkRow("0.00,33,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
-
-    reset();
-    distanceResult = 0.1;
-    lastTimeStamp = fakeNow - 20;
-    logWeather(report);
-    checkRow("1.00,90,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
-
-    reset();
-    report.gnssBusy = true;
+    station.speedCentiKnots = 216;
+    station.courseDeg = 81;
     LastLat = 3;
     LastLng = 4;
     lastTimeStamp = 5;
     logWeather(report);
-    checkRow("7.76,82,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
+    checkRow("4.00,81,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
     assert(LastLat == 3 && LastLng == 4 && lastTimeStamp == 5);
 
     reset();
-    report.gnssBusy = false;
-    gnss.speedCentiKnots = 540;
-    station.speedCentiKnots = 0;
-    station.courseDeg = 0;
+    station = fw::position::fixed(13.25, 100.5, 0);
     logWeather(report);
     checkRow("0.00,0,100.25,100.25,11.25,101.25,12.25,12.25,105.25,,104.25,105.25");
 
@@ -578,17 +591,18 @@ void checkWeather()
     reset();
     auto moving = positionSource.value;
     moving.motionValid = false;
-    const fw::storage::WeatherLog unknown{samples, moving, moving, fields, WX_SENSOR_NUM, columns};
+    const fw::storage::WeatherLog unknown{samples, moving, fields, WX_SENSOR_NUM, columns};
     logWeather(unknown);
     assert(lines.back() == "2023-11-14 22:13:20,13.10000,100.20000,,,100.25,100.25,11.25,101.25,"
                            "12.25,12.25,105.25,,104.25,105.25");
-    assert(LastLat == 13.1 && LastLng == 100.2);
+    assert(LastLat == 0 && LastLng == 0 && lastTimeStamp == 0);
 
     reset();
-    gnss.timeValid = gnss.dateValid = true;
-    gnss.valid = gnss.motionValid = false;
-    gnss.date = 141123;
-    gnss.time = 22150012;
+    station = positionSource.value;
+    station.timeValid = station.dateValid = true;
+    station.valid = station.motionValid = false;
+    station.date = 141123;
+    station.time = 22150012;
     fakeNow = 1700000160;
     logWeather(report);
     assert(lines.back().rfind("2023-11-14 22:16:00,", 0) == 0);
@@ -600,7 +614,7 @@ void simpleWeather()
     const fw::wx::Binding fields[WX_SENSOR_NUM] = {{1, false}, {2, true}};
     const fw::storage::WeatherColumns columns{};
     const auto station = fw::position::fixed(13.25, 100.5, 0);
-    logWeather({published, station, positionSource.value, fields, WX_SENSOR_NUM, columns});
+    logWeather({published, station, fields, WX_SENSOR_NUM, columns});
 }
 
 // Without LOG_FLASH, the default, the same lines go to the RAM store only.
@@ -658,8 +672,7 @@ void checkRamOnly()
     assert(logErrors == 0);
 }
 
-// No memory for the store: the call returns as usual, reports it once, keeps
-// the motion history and still writes a selected file.
+// No memory for the store: report it once and still write a selected file.
 void checkNoMemory()
 {
     // No memory for the text of the line: neither store nor file, but counted.
@@ -677,7 +690,7 @@ void checkNoMemory()
             config.log = 0;
         simpleWeather();
         assert(lines.size() == (i ? 0 : 2) && logErrors == 1);
-        assert(LastLat == 13.1 && lastTimeStamp == fakeNow);
+        assert(LastLat == 0 && lastTimeStamp == 0);
     }
     assert(heapMock.internalCalls == 1 && fw::storage::logStore().stats().unallocated == 4);
 
@@ -788,18 +801,6 @@ bool fw::board::keepTime()
 }
 #endif
 
-double TinyGPSPlus::distanceBetween(double, double, double longitude, double latitude)
-{
-    assert(!settingsLocked && longitude == 100.2 && latitude == 13.1);
-    return distanceResult;
-}
-
-double ParseAPRS::direction(double, double, double longitude, double latitude)
-{
-    assert(!settingsLocked && longitude == 100.2 && latitude == 13.1);
-    return 33;
-}
-
 unsigned long millis() { return fakeMillis; }
 
 bool MockFS::exists(const char *path)
@@ -852,6 +853,7 @@ size_t File::read(uint8_t *data, size_t size)
 esp_err_t nvs_open(const char *space, nvs_open_mode_t, nvs_handle_t *out)
 {
     assert(!settingsLocked && !std::strcmp(space, "log"));
+    ++nvsOpens;
     *out = 1;
     return nvsBroken ? -1 : ESP_OK;
 }
@@ -908,8 +910,14 @@ void File::close()
     closed = true;
 }
 
-int main()
+int main(int argc, char **)
 {
+    if (argc > 1)
+    {
+        for (const auto &entry : roles)
+            checkRestart(entry);
+        return 0;
+    }
     checkNoMemory();
     for (const auto &entry : roles)
     {

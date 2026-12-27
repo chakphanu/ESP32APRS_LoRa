@@ -26,7 +26,12 @@ namespace {
 #ifdef CONFIG_IDF_TARGET_ESP32
 auto &port() { return SerialBT; }
 bool linked() { return true; }
-uint32_t inputSession() { return 0; }
+uint32_t inputSession(bool *afterGap = nullptr)
+{
+    if (afterGap)
+        *afterGap = false;
+    return 0;
+}
 int readForSession(uint32_t) { return SerialBT.read(); }
 size_t replyLimit() { return atReplyLimit; }
 // The library queues the bytes itself.
@@ -38,7 +43,7 @@ void servicePort() {}
 std::atomic<bool> portStarted{false};
 auto &port() { return NuSerial; }
 bool linked() { return portStarted && NuSerial.isConnected(); }
-uint32_t inputSession() { return NuSerial.inputSession(); }
+uint32_t inputSession(bool *afterGap = nullptr) { return NuSerial.inputSession(afterGap); }
 int readForSession(uint32_t session) { return NuSerial.readForSession(session); }
 
 // Bytes that one notification delivers to every peer that is sent to. BLE cuts the rest.
@@ -175,8 +180,19 @@ void applyPower()
         log_w("Bluetooth keeps its transmit power");
 }
 
+uint32_t lastAdvertisingFailure;
+
+bool advertiseService()
+{
+    if (NuSerial.begin_uuid(offered.uuid, offered.send, offered.receive, 115200))
+        return true;
+    lastAdvertisingFailure = millis();
+    log_w("BLE advertising failed");
+    return false;
+}
+
 // Offers the service, protected if there is a PIN. No phone may be connected.
-void openService(const ServiceSettings &next)
+bool openService(const ServiceSettings &next)
 {
     offered = next;
     const bool ask = offered.pin > 0;
@@ -188,14 +204,11 @@ void openService(const ServiceSettings &next)
     else if (ask)
         NimBLEDevice::setSecurityPasskey(offered.pin);
     NordicUARTService::requireAuthentication = ask;
-    NuSerial.begin_uuid(offered.uuid, offered.send, offered.receive, 115200);
+    return advertiseService();
 }
 
-bool startPort()
+bool initializePort()
 {
-    // A light sleep only recreates taskNetwork. The live port belongs to taskAPRS.
-    if (portStarted)
-        return true;
     if (!NimBLEDevice::init(config.bt_name))
     {
         log_w("BLE initialization failed");
@@ -216,49 +229,68 @@ bool startPort()
     advertising->setName(config.bt_name);
     static PairOnConnect pairing;
     server->setCallbacks(&pairing, false);
-    openService(serviceSettings());
-    portStarted = true;
-    return true;
+    return openService(serviceSettings());
 }
 
-// Takes over a new PIN or power without a restart. The PIN decides how the service is made and
-// who may use it, so every phone has to leave first, and those that have paired to pair again.
-void servicePort()
+// A changed PIN also supersedes an advertisement waiting for a retry.
+bool refreshService()
 {
-    if (!portStarted)
-        return;
-    if (config.bt_power != powerInUse)
-        applyPower();
     if (config.bt_pin == offered.pin && !reopening)
-        return;
-    reopening = true; // Until it is offered again, even if the old PIN returns meanwhile.
+        return !NuSerial.advertisingPending() || advertiseService();
+    reopening = true; // Finish removing the service even if the old PIN returns.
     NimBLEServer *server = NimBLEDevice::getServer();
+    // An advertisement may have failed before GATT assigned service handles.
+    // NimBLE needs a registered handle to remove the old service.
+    if (NuSerial.advertisingPending() && !server->start())
+        return false;
     server->advertiseOnDisconnect(false);
     NimBLEDevice::stopAdvertising();
     if (!server->getPeerDevices().empty())
     {
         NuSerial.disconnect();
-        return; // They are gone on a later pass.
+        return false; // They are gone on a later pass.
     }
     ServiceSettings next;
     {
         const fw::settings::Read read;
         if (!read)
-            return; // An edit is under way. Try on the next pass.
+            return false; // An edit is under way. Try on the next pass.
         next = serviceSettings();
     }
     NuSerial.stop();
     // The stack makes its table larger at every start, unless it is given up. The entries first:
     // they lie in the memory that the second call frees.
     if (ble_gatts_reset() != 0)
-        return;
+        return false;
     ble_gatts_stop();
-    server->start(); // Only this forgets the old service, and not while a phone is connected.
-    if (server->getServiceByUUID(offered.uuid))
-        return;
-    openService(next);
+    // Only a start without a connected phone forgets the old service.
+    if (!server->start() || server->getServiceByUUID(offered.uuid))
+        return false;
     reopening = false;
-    log_d("Bluetooth uses the new PIN");
+    return openService(next);
+}
+
+bool startPort()
+{
+    // Only taskNetwork owns startup. A light sleep recreates just this task.
+    if (portStarted)
+        return true;
+    const bool ready = reopening || NuSerial.advertisingPending() ? refreshService() : initializePort();
+    if (ready)
+        portStarted = true; // Transfer ownership to taskAPRS only after advertising.
+    return ready;
+}
+
+void servicePort()
+{
+    if (!portStarted)
+        return;
+    if (config.bt_power != powerInUse)
+        applyPower();
+    // Runtime reconfiguration belongs to taskAPRS. Do not retry every pass.
+    if (NuSerial.advertisingPending() && uint32_t(millis() - lastAdvertisingFailure) < 5000)
+        return;
+    refreshService();
 }
 #endif
 

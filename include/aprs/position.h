@@ -2,6 +2,6 @@
 
 #include <time.h>
 
-// Retained position state shared with the storage logger.
+// Retained position history owned by the tracker report.
 extern double LastLat, LastLng;
 extern time_t lastTimeStamp;

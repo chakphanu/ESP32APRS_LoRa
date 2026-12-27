@@ -67,6 +67,19 @@ int main()
             assert(!std::strcmp(blocked.rpt_list[0].call, "WIDE1"));
         }
 
+    for (unsigned ssid = 0; ssid <= 8; ++ssid)
+        for (unsigned hops : {0u, 1u})
+        {
+            AX25Msg trace = packet(ssid, hops, nullptr, 0);
+            if (ssid && ssid < 8)
+            {
+                inserted(trace, hops);
+                assert(trace.dst.ssid == ssid - 1);
+            }
+            else
+                assert(digiProcess(trace) == 0 && trace.dst.ssid == ssid);
+        }
+
     // Destination SSID trace.
     AX25Msg msg = packet(2, 7, nullptr, 0);
     inserted(msg, 7);

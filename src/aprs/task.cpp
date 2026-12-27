@@ -122,9 +122,8 @@ void weatherCycle(char *sts)
     const auto &plan = frame->plan;
     if (attempt.positioned && plan.log)
     {
-        const fw::storage::WeatherLog report{frame->sensors, frame->station, frame->gnss,
-                                             plan.bindings.fields, fw::wx::fieldCount,
-                                             plan.columns, frame->gnssBusy};
+        const fw::storage::WeatherLog report{frame->sensors, frame->station, plan.bindings.fields,
+                                             fw::wx::fieldCount, plan.columns};
         logWeather(report);
     }
     if (attempt.length)

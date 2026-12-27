@@ -47,15 +47,10 @@ int digiProcess(AX25Msg &Packet)
     // Destination SSID Trace
     if (Packet.dst.ssid > 0)
     {
-        uint8_t ctmp = Packet.dst.ssid & 0x1E; // Check DSSID
-
-        if (ctmp > 15)
-            ctmp = 0;
-        if (ctmp < 8)
-        { // Edit PATH Change to TRACEn-N
-            if (ctmp > 0)
-                ctmp--;
-            Packet.dst.ssid = ctmp;
+        // AX.25 has already decoded the SSID. Values 1..7 count hops.
+        if (Packet.dst.ssid < 8)
+        {
+            --Packet.dst.ssid;
             if (Packet.rpt_count > 0)
             {
                 for (idx = 0; idx < Packet.rpt_count; idx++)

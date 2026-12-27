@@ -54,7 +54,7 @@ void sendFrameToAir(const AX25FrameView &frame)
 }
 
 // Takes what has arrived, without waiting.
-void readTncLines(fw::tnc::LineAssembler &line, uint32_t session)
+void readTncLines(fw::tnc::LineAssembler &line, uint32_t session, bool &discard)
 {
     const uint32_t now = millis();
     for (int left = bytesPerPass; left > 0; --left)
@@ -65,6 +65,12 @@ void readTncLines(fw::tnc::LineAssembler &line, uint32_t session)
             if (line.idle(now) && session == inputSession())
                 sendLineToAir(line.data(), line.size());
             break;
+        }
+        if (discard)
+        {
+            if (c == '\r' || c == '\n')
+                discard = false;
+            continue;
         }
         if (line.feed(static_cast<char>(c), now, false) && session == inputSession())
             sendLineToAir(line.data(), line.size());
@@ -185,18 +191,28 @@ void serviceBluetooth()
     static fw::tnc::LineAssembler line(lineSilenceMs, true);
     static AtLine at;
     static uint32_t previousSession = 0;
+    static bool discardTnc = false;
     servicePort();
-    const uint32_t session = inputSession();
+    bool afterGap;
+    const uint32_t session = inputSession(&afterGap);
     const bool changed = previousSession != session;
     previousSession = session;
     const bool open = config.bt_master && linked();
+    // A lost write can cut a line even when its prefix never reached us.
+    // Wait for a delimiter in that case. A new connection starts clean.
     if (changed || !open || config.bt_mode != 3)
+    {
         at.reset();
+        at.discard = changed && afterGap;
+    }
     if (changed || !open || config.bt_mode != 1)
+    {
         line.reset();
+        discardTnc = changed && afterGap;
+    }
     if (changed || !open || config.bt_mode != 2)
-        kiss.discardPartialFrame();
-    if (changed || !open)
+        kiss.discardPartialFrame(); // Ignores bytes until FEND.
+    if ((changed && !afterGap) || !open)
         lineCut = false; // The next connection owes no line end.
     // Only the modes 1 to 3 read. Without them or without a link the port is emptied: what
     // stays there reaches the next reader, and hangs the host task in the next write.
@@ -209,7 +225,7 @@ void serviceBluetooth()
     }
     if (config.bt_mode == 1)
     { // TNC2RAW MODE
-        readTncLines(line, session);
+        readTncLines(line, session, discardTnc);
         return;
     }
     if (config.bt_mode == 3)

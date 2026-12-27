@@ -198,7 +198,7 @@ vendor = {
     "PubSubClient": (r"PubSubClient\.h", "mqtt", ("src/network/mqtt_link.h",)),  # Under MQTT.
     "wireguard": (r"(wireguard|wireguardif|esp_wireguard)\.h", "vpn", ()),
     "ModbusMaster": (r"ModbusMaster\.h", "modbus", ()),
-    "TinyGPSPlus": (r"TinyGPS\+\+\.h", (), ("src/gnss/", "src/storage/log.cpp")),
+    "TinyGPSPlus": (r"TinyGPS\+\+\.h", (), ("src/gnss/",)),
     "RadioLib": (r"RadioLib\.h", (), ("lib/LibAPRS_LoRa/",)),
     "Adafruit GFX": (r"Adafruit_(GFX\w*|I2CDevice|SSD1306)\.h", "display", ("src/display/",)),
     "Adafruit_ESP32_SH1106": (r"Adafruit_SH1106\.h", "display", ("src/display/",)),

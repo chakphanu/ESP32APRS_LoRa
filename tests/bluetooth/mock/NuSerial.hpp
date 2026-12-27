@@ -16,26 +16,51 @@ struct NordicUARTService
 struct MockNus : MockSerial
 {
     uint32_t session = 0;
-    uint32_t inputSession() const { return session; }
+    bool gap = false;
+    uint32_t inputSession(bool *afterGap = nullptr) const
+    {
+        if (afterGap)
+            *afterGap = gap;
+        return session;
+    }
+    void changeSession(bool afterGap)
+    {
+        ++session;
+        gap = afterGap;
+        input.clear();
+    }
     int readForSession(uint32_t expected) { return session == expected ? read() : -1; }
     bool peer = false;
     bool isConnected() const { return peer; }
     int starts = 0;
     bool protectedService = false; // What the characteristics were made with.
-    void begin_uuid(const char *, const char *, const char *, unsigned long)
+    bool advertiseOk = true, pending = false;
+    unsigned attempts = 0;
+    bool advertisingPending() const { return pending; }
+    bool begin_uuid(const char *, const char *, const char *, unsigned long)
     {
-        // As the library, which throws.
-        assert(!NimBLEDevice::createServer()->present);
-        NimBLEDevice::server->present = true;
-        NimBLEDevice::server->advertiseAgain = NimBLEDevice::advertising = true;
         assert(!settingsHeld); // Not under the lock of the settings.
-        ++starts;
-        protectedService = NordicUARTService::requireAuthentication;
+        if (!pending)
+        {
+            assert(!NimBLEDevice::createServer()->present);
+            NimBLEDevice::server->present = true;
+            NimBLEDevice::server->advertiseAgain = true;
+            ++starts;
+            protectedService = NordicUARTService::requireAuthentication;
+        }
+        ++attempts;
+        pending = !advertiseOk;
+        NimBLEDevice::advertising = advertiseOk;
+        return advertiseOk;
     }
 
     int disconnects = 0;
     void disconnect() { ++disconnects; }
-    void stop() { NimBLEDevice::server->removed = true; }
+    void stop()
+    {
+        pending = false;
+        NimBLEDevice::server->removed = true;
+    }
 
     std::vector<std::string> parts; // What each notification carried.
     unsigned room = ~0u;            // Notifications until the stack has no buffer left.

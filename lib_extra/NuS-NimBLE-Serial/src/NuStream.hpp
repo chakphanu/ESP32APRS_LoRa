@@ -109,19 +109,22 @@ public:
         return NordicUARTService::write(buffer, size);
     };
 
-    // A disconnect can be followed by a new connection between two reads.
-    uint32_t inputSession();
+    // Read the generation and its cause together. After a gap, the same
+    // connection can continue a line that lost bytes before the next read.
+    uint32_t inputSession(bool *afterGap = nullptr);
     // A stale reader gets -1 without consuming the next session's bytes.
     int readForSession(uint32_t expected);
 
 private:
     // One packet at a time. A wait on changed releases the lock.
     int readLocked();
+    void dropInputLocked();
     std::mutex inputMutex;
     std::condition_variable changed;
     uint32_t session = 0;
     NimBLEAttValue incomingPacket;
     bool disconnected = false;
+    bool gap = false;
     size_t unreadByteCount = 0;
 };
 

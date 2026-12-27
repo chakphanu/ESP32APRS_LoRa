@@ -9,7 +9,24 @@
 namespace fw::gnss {
 namespace {
 
-fw::data::Latest<fw::position::PositionData> latestPosition;
+// Keep receiver timestamps private to the store. A GSV or a no-fix GGA
+// advances publishedMs without renewing the previous location.
+struct CommitTimes
+{
+    uint32_t location;
+    uint32_t altitude;
+    uint32_t quality;
+    uint32_t motion;
+};
+
+struct Publication
+{
+    fw::position::PositionData position;
+    CommitTimes commits;
+};
+
+fw::data::Latest<Publication> latestPosition;
+using Snapshot = fw::data::Snapshot<Publication>;
 
 // Producer state, touched only from updatePosition() in taskGPS.
 uint32_t parserFixSentences = 0;
@@ -127,12 +144,39 @@ fw::position::PositionData readParser(TinyGPSPlus &gps)
 
 void publishPosition(TinyGPSPlus &gps)
 {
-    const auto position = readParser(gps);
-    if (latestPosition.publish(position, millis()))
+    // Sample before age() so a tick during sampling can only shorten
+    // validity. TinyGPS++ commits satellites before HDOP, speed before
+    // course. The earlier commit limits each pair.
+    const uint32_t now = millis();
+    const CommitTimes commits{now - gps.location.age(), now - gps.altitude.age(),
+                              now - gps.satellites.age(), now - gps.speed.age()};
+    if (latestPosition.publish({readParser(gps), commits}, now))
     {
         publishedFreshness = live;
         published = true;
     }
+}
+
+// Check freshness after the bounded copy, outside the mutex. The producer
+// may still be in connect() or have timed out publishing an expiration.
+fw::data::ReadStatus readPosition(fw::position::PositionSnapshot &out, TickType_t wait)
+{
+    CommitTimes commits{};
+    const auto status = latestPosition.copyWith([&](const Snapshot &snapshot) {
+        out = {snapshot.value.position, snapshot.revision, snapshot.publishedMs};
+        commits = snapshot.value.commits;
+        return fw::data::ReadStatus::Ok;
+    }, wait);
+    if (status == fw::data::ReadStatus::Ok)
+    {
+        const uint32_t now = millis();
+        auto &position = out.value;
+        position.valid &= now - commits.location <= kFixMaxAgeMs;
+        position.altitudeValid &= now - commits.altitude <= kFixMaxAgeMs;
+        position.qualityValid &= now - commits.quality <= kFixMaxAgeMs;
+        position.motionValid &= now - commits.motion <= kFixMaxAgeMs;
+    }
+    return status;
 }
 
 } // namespace
@@ -144,23 +188,31 @@ bool initializePositions()
 
 fw::data::ReadStatus copyLatest(fw::position::PositionSnapshot &out)
 {
-    return latestPosition.copyLatest(out);
+    return readPosition(out, 0);
 }
 
 fw::data::ReadStatus capturePosition(fw::position::PositionSnapshot &out)
 {
-    return latestPosition.copyLatest(out, kPositionReadWaitTicks);
+    return readPosition(out, kPositionReadWaitTicks);
 }
 
 fw::data::ReadStatus captureFixQuality(FixQuality &out)
 {
-    return latestPosition.copyWith([&out](const fw::position::PositionSnapshot &snapshot) {
-        // Placeholder (no GGA yet) or aged SAT/HDOP is no reading.
-        if (!snapshot.value.qualityValid)
+    FixQuality quality{};
+    uint32_t committed = 0;
+    const auto status = latestPosition.copyWith([&](const Snapshot &snapshot) {
+        if (!snapshot.value.position.qualityValid)
             return fw::data::ReadStatus::Empty;
-        out = snapshot.value.quality;
+        quality = snapshot.value.position.quality;
+        committed = snapshot.value.commits.quality;
         return fw::data::ReadStatus::Ok;
     }, kPositionReadWaitTicks);
+    if (status != fw::data::ReadStatus::Ok)
+        return status;
+    if (static_cast<uint32_t>(millis()) - committed > kFixMaxAgeMs)
+        return fw::data::ReadStatus::Empty;
+    out = quality;
+    return fw::data::ReadStatus::Ok;
 }
 
 FixQuality fixQuality()

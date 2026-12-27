@@ -72,9 +72,19 @@ int main()
     const auto oldSession = port.inputSession();
     peerWrites("unfinished");
     peerWrites("next");
-    assert(!port.available() && port.inputSession() != oldSession);
+    bool gap = false;
+    assert(!port.available() && port.inputSession(&gap) != oldSession && gap);
     peerWrites("recovered");
-    assert(drain() == "recovered");
+    const auto recovered = port.inputSession(&gap);
+    assert(gap && drain() == "recovered");
+
+    // A failed value copy loses input just like a timed-out writer.
+    NimBLECharacteristic bad;
+    NimBLEConnInfo sender;
+    bad.value.bytes = "lost";
+    bad.failCopy = true;
+    port.onWrite(&bad, sender);
+    assert(port.inputSession(&gap) != recovered && gap && !port.available());
 
     // Only the last unsubscribe discards unread bytes.
     const auto before = port.inputSession();
@@ -83,7 +93,7 @@ int main()
     port.onUnsubscribe(1);
     assert(port.peek() == 'l' && port.inputSession() == before);
     port.onUnsubscribe(0);
-    assert(port.inputSession() != before && drain().empty());
+    assert(port.inputSession(&gap) != before && !gap && drain().empty());
     port.onSubscribe(1);
     peerWrites("new");
     assert(port.readForSession(before) == -1 && port.available() == 3);

@@ -22,6 +22,8 @@ inline constexpr uint32_t kFixMaxAgeMs = 10000;
 
 bool initializePositions();
 
+// Reads recheck each group's commit time after copying the snapshot. Validity
+// may expire without a revision change while the producer is blocked.
 // Try once without waiting, for render paths that can skip a frame.
 // On Busy or Empty `out` is left untouched.
 fw::data::ReadStatus copyLatest(fw::position::PositionSnapshot &out);

@@ -39,7 +39,8 @@ struct NimBLECharacteristic
         return !full;
     }
     NimBLEAttValue value; // The host task stores a write here and then calls onWrite().
-    NimBLEAttValue getValue() const { return value; }
+    bool failCopy = false;
+    NimBLEAttValue getValue() const { return failCopy ? NimBLEAttValue{} : value; }
     size_t getLength() const { return value.size(); }
 };
 struct NimBLEServer;

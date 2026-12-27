@@ -245,6 +245,8 @@ struct IPAddress
 static struct : Stream
 {
     bool online = true;
+    bool failConnect = false;
+    std::function<void()> onConnect;
     unsigned stops = 0;
     std::vector<std::string> connections;
     bool connected() { return online; }
@@ -256,11 +258,14 @@ static struct : Stream
         input.clear();
         offset = 0;
     }
-    void connect(const IPAddress &ip, unsigned port, unsigned timeout)
+    int connect(const IPAddress &ip, unsigned port, unsigned timeout)
     {
         assert(!mock::ownsDataLock && !online && timeout == 5000);
         connections.push_back(ip.host + ":" + std::to_string(port));
-        online = true;
+        if (onConnect)
+            onConnect();
+        online = !failConnect;
+        return online;
     }
 } gnssClient;
 static tmElements_t synced{};
@@ -283,7 +288,6 @@ unsigned long millis()
     assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     return currentMillis;
 }
-static void delay(unsigned ms) { assert(!mock::ownsDataLock && ms == 5000); }
 constexpr int portTICK_PERIOD_MS = 1;
 struct StopTask {};
 static int remainingBursts;
@@ -823,6 +827,57 @@ static void testGnssTcpTransition()
     assert(nmeaLines.size() == 1 && nmeaLines[0] == "$TCP,0123456789\r");
 }
 
+static void testGnssBoundedInput()
+{
+    configureUarts();
+    config.gnss_channel = 4;
+    publish();
+    const std::string frame = "$FIX,0123456789\r";
+    gnssClient.input = std::string(100000, 'x') + frame;
+    gnssClient.nextRead = [] {
+        Edit edit;
+        assert(edit);
+        config.gnss_enable = false;
+    };
+    unsigned pass = 0;
+    beforeBurst = [&] {
+        if (++pass == 2)
+            assert(gnssClient.offset == 1 && gnssBytes.empty());
+    };
+    runGps(2);
+    assert(gnssClient.stops == 1 && !gnssClient.online && nmeaLines.empty());
+
+    // A read budget covers both noise and accepted bytes. Continue the
+    // frame next pass without dropping the starting '$' or its prefix.
+    config.gnss_enable = true;
+    publish();
+    gnssClient.online = true;
+    gnssClient.input = std::string(gnssBurstLimit * 2 - 4, 'x') + frame;
+    pass = 0;
+    beforeBurst = [&] {
+        if (++pass == 2)
+            assert(gnssClient.offset == gnssBurstLimit && gnssBytes.empty());
+        if (pass == 3)
+            assert(gnssClient.offset == gnssBurstLimit * 2 && gnssBytes == frame.substr(0, 4));
+    };
+    runGps(3);
+    assert(gnssBytes == frame && nmeaLines.size() == 1 && nmeaLines[0] == frame);
+
+    config.gnss_channel = 2;
+    config.uart1_enable = true;
+    publish();
+    markActive(1);
+    Serial1.input = std::string(gnssBurstLimit + 5, 'x') + frame;
+    pass = 0;
+    beforeBurst = [&] {
+        if (++pass == 2)
+            assert(Serial1.offset == gnssBurstLimit && gnssBytes == frame);
+    };
+    runGps(2);
+    beforeBurst = {};
+    assert(gnssBytes == frame + frame && nmeaLines.size() == 2 && nmeaLines[1] == frame);
+}
+
 static void testGnssTcpPeer()
 {
     configureUarts();
@@ -984,6 +1039,76 @@ static void testGnssQuality()
     gnssClient.input += rmc;
     runGps(1);
     assert(clockSyncs == 3);
+
+    // A new connection to the same host starts mid-line. Neither the parser
+    // nor the terminal may concatenate the fragments across connections.
+    const auto prior = copyPosition();
+    const auto lines = nmeaLines.size();
+    const auto accepted = gps.passedChecksum();
+    unsigned pass = 0;
+    beforeBurst = [&] {
+        switch (++pass)
+        {
+        case 1: gnssClient.input += tcp.substr(0, 45); break;
+        case 2: gnssClient.online = false; break;
+        case 3: gnssClient.input += tcp.substr(45); break;
+        case 4:
+            assert(gnssClient.connections.size() == 1);
+            assert(nmeaLines.size() == lines && gps.passedChecksum() == accepted);
+            assert(copyPosition().revision == prior.revision);
+            gnssClient.input += tcp;
+            break;
+        }
+    };
+    runGps(4);
+    beforeBurst = {};
+    assert(nmeaLines.size() == lines + 1 && nmeaLines.back() == tcp);
+    assert(gps.passedChecksum() == accepted + 1);
+    assert(copyPosition().value.locationSeq == prior.value.locationSeq + 1);
+
+    // Simulate a blocking connect() past the fix deadline, then a failed
+    // connection followed by a five-second retry interval across millis wrap.
+    constexpr uint32_t start = UINT32_MAX - 12000;
+    currentMillis = start;
+    gnssClient.input += tcp;
+    pass = 0;
+    beforeBurst = [&] {
+        switch (++pass)
+        {
+        case 2:
+            currentMillis = start + 9000;
+            gnssClient.online = false;
+            gnssClient.failConnect = true;
+            gnssClient.onConnect = [&] {
+                currentMillis = start + 10000;
+                assert(copyPosition().value.valid);
+                currentMillis = start + 10001;
+                fw::position::PositionSnapshot snapshot{};
+                assert(fw::gnss::capturePosition(snapshot) == fw::data::ReadStatus::Ok);
+                assert(!snapshot.value.valid && !snapshot.value.altitudeValid);
+                assert(!copyPosition().value.qualityValid);
+                assert(fw::gnss::fixQuality().satellites == 0);
+            };
+            break;
+        case 3:
+            gnssClient.onConnect = {};
+            gnssClient.failConnect = false;
+            assert(!copyPosition().value.valid && gnssClient.connections.size() == 2);
+            currentMillis = start + 15000;
+            break;
+        case 4:
+            assert(gnssClient.connections.size() == 2);
+            currentMillis = start + 15001;
+            break;
+        case 5:
+            assert(gnssClient.online && gnssClient.connections.size() == 3);
+            gnssClient.input += tcp;
+            break;
+        }
+    };
+    runGps(5);
+    beforeBurst = {};
+    assert(copyPosition().value.valid);
 }
 #endif
 
@@ -1362,6 +1487,8 @@ int main(int argc, char **argv)
         testGnssContinuousStartRequests();
     else if (mode == "gnss_tcp_transition")
         testGnssTcpTransition();
+    else if (mode == "gnss_bounded_input")
+        testGnssBoundedInput();
     else if (mode == "gnss_tcp_peer")
         testGnssTcpPeer();
 #ifdef GNSS_QUALITY_TEST

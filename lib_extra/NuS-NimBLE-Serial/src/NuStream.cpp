@@ -16,10 +16,20 @@
 // GATT server events
 //-----------------------------------------------------------------------------
 
-uint32_t NordicUARTStream::inputSession()
+uint32_t NordicUARTStream::inputSession(bool *afterGap)
 {
     const std::lock_guard<std::mutex> lock(inputMutex);
+    if (afterGap)
+        *afterGap = gap;
     return session;
+}
+
+void NordicUARTStream::dropInputLocked()
+{
+    ++session;
+    gap = true;
+    unreadByteCount = 0;
+    changed.notify_all();
 }
 
 void NordicUARTStream::onSubscribe(size_t)
@@ -36,6 +46,7 @@ void NordicUARTStream::onUnsubscribe(size_t subscriberCount)
         const std::lock_guard<std::mutex> lock(inputMutex);
         ++session;
         unreadByteCount = 0;
+        gap = false;
         disconnected = true;
     }
     changed.notify_all();
@@ -56,22 +67,21 @@ void NordicUARTStream::onWrite(NimBLECharacteristic *characteristic, NimBLEConnI
     if (!changed.wait_for(lock, std::chrono::seconds(1),
                           [&] { return !unreadByteCount || session != writer; }))
     {
-        ++session;
-        unreadByteCount = 0;
-        lock.unlock();
-        changed.notify_all();
+        dropInputLocked();
         return;
     }
     if (session != writer)
         return;
     lock.unlock();
     auto packet = characteristic->getValue();
-    if (!packet.data() || packet.size() != length)
-        return;
-
     lock.lock();
     if (session != writer)
         return;
+    if (!packet.data() || packet.size() != length)
+    {
+        dropInputLocked();
+        return;
+    }
     incomingPacket = std::move(packet);
     unreadByteCount = length;
     disconnected = false;

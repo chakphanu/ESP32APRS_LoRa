@@ -25,6 +25,11 @@ public:
             return true;
         }
         assert(n == 1 && size == 1);
+        if (*reg == 0x01) {
+            assert(wire_->count);
+            *data = wire_->modes[wire_->count - 1];
+            return true;
+        }
         assert(*reg == 0x20 || *reg == 0x00);
         *data = *reg == 0x20 ? 0x81 : 0x90; // HW_ID or STATUS in app mode.
         return true;

@@ -52,6 +52,13 @@ bool assignField(WeatherData &data, uint32_t flag, double value)
     });
 }
 
+GustSource gustSource(const Plan &plan, const fw::sensor::Readings &input)
+{
+    const Binding field = plan.fields[gustIndex];
+    const unsigned row = field.channel - 1u;
+    return {field, row < SENSOR_NUMBER ? input.rows[row].sourceEpoch : 0};
+}
+
 // Store one cycle's gust in the five-cycle ring and return the peak.
 float pushGust(History &history, float speed)
 {
@@ -104,6 +111,14 @@ bool advance(History &history, Summary &summary, const Plan &plan,
         return false;
     history.cycle = cycle.id;
 
+    summary.gustSource = gustSource(plan, input.value);
+    if (!(history.gustSource == summary.gustSource))
+    {
+        for (float &value : history.gust)
+            value = 0;
+        history.nextGust = 0;
+        history.gustSource = summary.gustSource;
+    }
     float gust = 0.0F;
     if (!readFloat(input.value, plan.fields[gustIndex], gust))
         gust = 0.0F;
@@ -128,11 +143,13 @@ void project(WeatherData &out, const Summary &summary, const Plan &plan,
     const bool aprs = live || report == Report::Aprs;
     const bool matched = live ? summary.cycle != 0 && summary.inputsVersion == input.value.inputsVersion
                               : summary.matches(input);
+    const bool gustMatches = matched && summary.gustSource == gustSource(plan, input.value);
     out = WeatherData{};
     if (matched)
     {
         // Values without visibility bits, as the legacy shared object held them.
-        out.windgust = summary.gust;
+        if (gustMatches)
+            out.windgust = summary.gust;
         out.rain = summary.rain;
         out.rain24hr = summary.rain24hr;
         out.rainmidnight = summary.rainMidnight;
@@ -154,7 +171,7 @@ void project(WeatherData &out, const Summary &summary, const Plan &plan,
         if (aprs && (flag == WX_WIND_GUST || (flag == WX_RAIN && !live)))
         {
             // The row decides visibility; the value comes from the cycle.
-            if (!matched)
+            if (flag == WX_WIND_GUST ? !gustMatches : !matched)
                 visible = false;
             else if (visible)
                 value = flag == WX_WIND_GUST ? summary.gust : summary.rain;

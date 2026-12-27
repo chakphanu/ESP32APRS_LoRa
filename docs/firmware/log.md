@@ -9,15 +9,19 @@ This applies to every env that has `LOG_FILE`. The other envs have no logger.
 A tracker that wakes from deep sleep therefore sees only the rows written since the last wake.
 When the log is full, the oldest rows are dropped first.
 
-Turn on `LOG_FLASH` to also write the monthly files in LittleFS as before, in addition to RAM. The file content
-is byte for byte the same as in the versions before the log in RAM. It also brings back the old cost: the file is
-written in the APRS transmit path of taskAPRS. On a board this was measured at a p95 of about 130 ms and a
-maximum of 156 ms for each tracker row, and it wears the flash.
+Turn on `LOG_FLASH` to write monthly files in LittleFS as well. The write runs in the APRS transmit path
+of taskAPRS and wears the flash. Earlier board measurements gave a p95 of about 130 ms and a maximum
+of 156 ms per tracker row. The revised header check has yet to be timed on hardware.
 
-A file can have more than one header line. When the name or the unit of a column changes in the middle of a
-month, the following rows are below a new header. NVS (`log`) keeps a hash of the file name and the last header
-for each log type, and is written only when the new header is already in the file. The units in the header are
-the units of the sensor rows, like the values in the columns, not the units of the telemetry channels.
+A change to a column name or sensor unit adds a new header before the next row. Each column uses the
+unit of the sensor row. The sole writer, taskAPRS, caches the hash of the filename and header and the
+expected file size in RAM for each log type. On restart or an unexpected size change, it checks for
+the latest header in a bounded suffix of the file. When uncertain, it repeats the header. CSV readers
+should apply the most recent preceding header to each row.
+
+The logger reads the system clock. Only taskGPS adjusts it from GNSS. Speed and course come from
+the same snapshot as the position. Both cells are empty for missing GNSS motion and zero for a
+fixed station.
 
 ## Settings
 

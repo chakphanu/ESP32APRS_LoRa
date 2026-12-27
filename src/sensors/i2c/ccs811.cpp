@@ -42,10 +42,17 @@ bool begin(Device &node, const fw::bus::I2cVendorLease &lease)
 {
     if (!node.begin(lease.address(), lease.wire()))
         return false;
+    // Vendor begin() ignores the MEAS_MODE write result. An idle chip
+    // never becomes ready, so verify DRIVE_MODE before caching this slot.
+    Adafruit_I2CDevice io(lease.address(), lease.wire());
+    const uint8_t modeReg = CCS811_MEAS_MODE;
+    uint8_t mode;
+    if (!io.write_then_read(&modeReg, 1, &mode, 1) ||
+        (mode & 0x70) != (CCS811_DRIVE_MODE_1SEC << 4))
+        return false;
     node.setTempOffset(0);
     // APP 1.0/1.1 can omit DATA_READY from the result block. Check the
     // independent STATUS register on these versions before reading a sample.
-    Adafruit_I2CDevice io(lease.address(), lease.wire());
     const uint8_t reg = CCS811_FW_APP_VERSION;
     uint8_t version[2];
     if (!io.write_then_read(&reg, 1, version, sizeof(version)))

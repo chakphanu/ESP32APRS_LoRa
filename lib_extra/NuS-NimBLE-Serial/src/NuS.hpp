@@ -166,7 +166,9 @@ public:
    * @throws std::runtime_error if the UART service is already created or can not be created
    */
   void start(bool autoAdvertising = true);
-  void start_uuid(const char *uuid,const char *uuid_tx,const char *uuid_rx,bool autoAdvertising = true);
+  // Retry a failed advertisement without creating the UUID service again.
+  bool start_uuid(const char *uuid, const char *uuid_tx, const char *uuid_rx, bool autoAdvertising = true);
+  bool advertisingPending() const { return pendingAdvertisement; }
 
   /**
    * @brief Stop and remove the Nordic UART Service
@@ -222,6 +224,7 @@ protected:
 
 private:
   NimBLEService *pNus = nullptr;
+  bool pendingAdvertisement = false;
   NimBLECharacteristic *pTxCharacteristic = nullptr;
   binary_semaphore peerConnected{0};
   std::atomic<uint32_t> _subscriberCount{0};

@@ -5,7 +5,8 @@
 struct AddressedDriverMock {
     bool distinctValues = false;
     bool beginSucceeds = true;
-    float temperature = 25; // Of a BME280.
+    bool bmeBurstOk = true;
+    uint8_t ccsMode = 0x10;
     int tvoc = 0; // Of a CCS811, in ppb.
     bool failAllocation = false;
     int allocations[3]{};
@@ -43,15 +44,17 @@ struct AddressedAllocation {
     }
 };
 
-// The BME280 adapter uses checked BusIO transfers during startup.
+// The BME280 adapter uses checked BusIO transfers.
 enum {
     BME280_REGISTER_CHIPID = 0xd0, BME280_REGISTER_SOFTRESET = 0xe0,
     BME280_REGISTER_STATUS = 0xf3, BME280_REGISTER_CONTROL = 0xf4,
     BME280_REGISTER_CONTROLHUMID = 0xf2, BME280_REGISTER_CONFIG = 0xf5,
-    BME280_REGISTER_DIG_T1 = 0x88, BME280_REGISTER_DIG_H2 = 0xe1
+    BME280_REGISTER_DIG_T1 = 0x88, BME280_REGISTER_DIG_H2 = 0xe1,
+    BME280_REGISTER_PRESSUREDATA = 0xf7
 };
 
 extern bool ccsError;
+inline constexpr uint8_t CCS811_MEAS_MODE = 0x01, CCS811_DRIVE_MODE_1SEC = 1;
 inline constexpr uint8_t CCS811_ALG_RESULT_DATA = 0x02;
 inline constexpr uint8_t CCS811_FW_APP_VERSION = 0x24, CCS811_ERROR_ID = 0xe0, CCS811_STATUS = 0;
 
@@ -66,6 +69,10 @@ struct Adafruit_I2CDevice {
         return ready = addressedMock.beginSucceeds;
     }
     bool write_then_read(const uint8_t *reg, size_t, uint8_t *data, size_t count) {
+        if (*reg == CCS811_MEAS_MODE && count == 1) {
+            data[0] = addressedMock.ccsMode;
+            return true;
+        }
         if (*reg == CCS811_FW_APP_VERSION && count == 2) {
             data[0] = 0x20;
             data[1] = 0;
@@ -92,6 +99,21 @@ struct Adafruit_I2CDevice {
         }
         for (size_t i = 0; i < count; ++i)
             data[i] = *reg == BME280_REGISTER_CHIPID ? 0x60 : 0;
+        if (*reg == BME280_REGISTER_DIG_T1 && count == 26) {
+            // T2 = 20480 makes the temperature MSB equal whole degrees.
+            data[3] = 0x50;
+            data[7] = 0x80; // P1 = 32768
+        }
+        if (*reg == BME280_REGISTER_CONTROL && count == 1)
+            data[0] = 0x4c; // x2, x4, returned to sleep
+        if (*reg == BME280_REGISTER_PRESSUREDATA && count == 8) {
+            events.push_back({ready ? "bme.read" : "bme.unready", wire->bus,
+                              addressedMock.distinctValues ? address : 0, wire->mutex.held, millis()});
+            ioPoint("bme.read", address);
+            if (!addressedMock.bmeBurstOk) return false;
+            data[0] = 0x40;
+            data[3] = 25 + addressedMock.offset(address, 0x76, wire);
+        }
         return ready;
     }
     bool write(const uint8_t *, size_t) { return ready; }
@@ -109,21 +131,6 @@ struct Adafruit_BME280 : AddressedAllocation {
 
     Adafruit_BME280() { addressedMock.allocate(0); }
     ~Adafruit_BME280() { delete i2c_dev; addressedMock.release(0); }
-
-    int sensorID() { return 0; }
-    void setSampling(int, int, int, int, int) {}
-    bool takeForcedMeasurement() {
-        const auto &wire = i2c_dev->wire;
-        const int address = i2c_dev->address;
-        const bool ready = i2c_dev->ready;
-        events.push_back({ready ? "bme.read" : "bme.unready", wire->bus,
-                          addressedMock.distinctValues ? address : 0, wire->mutex.held, millis()});
-        ioPoint("bme.read", address);
-        return ready;
-    }
-    float readTemperature() { return addressedMock.temperature + addressedMock.offset(i2c_dev->address, 0x76, i2c_dev->wire); }
-    float readHumidity() { return 0; }
-    float readPressure() { return 0; }
 };
 struct Adafruit_BMP280 : AddressedAllocation {
     enum { MODE_FORCED, SAMPLING_X16, FILTER_OFF, STANDBY_MS_1 };
