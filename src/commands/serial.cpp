@@ -178,6 +178,14 @@ struct TerminalInput
             discard = true;
     }
 
+    // Call with nothing waiting. A dropped line that has been quiet this long
+    // was noise or is given up, so the next one is heard.
+    void forget(uint32_t now)
+    {
+        if ((length || discard) && now - last >= 5000)
+            reset();
+    }
+
     // A cut line stays cut until CR or LF. A timeout never commits a prefix.
     std::string_view feed(int c, uint32_t now)
     {
@@ -190,11 +198,11 @@ struct TerminalInput
         }
         if (!c || length == capacity)
             discard = true;
+        last = now;
         if (!discard)
         {
             if (!length)
                 first = now;
-            last = now;
             text[length++] = static_cast<char>(c);
         }
         return {};
@@ -213,7 +221,10 @@ void serviceTerminal(const fw::bus::SerialPort &at, TerminalInput &input, bool s
     {
         const int c = at.stream->read();
         if (c < 0)
+        {
+            input.forget(now);
             return;
+        }
         if (c == '\r' || c == '\n')
             input.expire(millis());
         const auto line = input.feed(c, now);

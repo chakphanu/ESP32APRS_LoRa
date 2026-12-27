@@ -858,6 +858,16 @@ static void boundedAt()
     across.before = +[] { mockTime += 25; };
     run(0, 1, {{"AT+"}, across}, {"AT:AT+TEST"}, 0, true);
 
+    // A cut line is forgotten after five quiet seconds, so that a stray byte
+    // does not take a command that comes much later.
+    Step quiet{""};
+    quiet.before = +[] { mockTime += 5000; };
+    for (const std::string stray : {std::string("x"), std::string(1, '\0')})
+        run(0, 1, {{stray}, quiet, {"AT+NEW\n"}}, {"AT:AT+NEW"}, 0, true);
+    Step soon{"AT+TAIL\nAT+NEW\n"};
+    soon.before = +[] { mockTime += 4999; };
+    run(0, 1, {{"x"}, soon}, {"AT:AT+NEW"}, 0, true);
+
     Step moved{""};
     moved.before = +[] {
         config.at_cmd_uart = 2;
