@@ -39,6 +39,22 @@ def main():
             assert image[offset:offset + len(data)] == data, hex(offset)
         assert set(image[:0x1000]) == {0xFF} and set(image[0x1000 + len(boot):0x8000]) == {0xFF}
 
+        # Exactly filling a partition is valid. Reject overflow even when
+        # the adjacent filesystem has no separate image in flash_images.
+        adjacent = entry(0, 0x10, 0x10000) + entry(1, 0x82, 0x11000) + b"\xff" * 32
+        assert run(folder, [], adjacent, b"a" * 4096).returncode == 0
+        output = folder / "out.bin"
+        previous = output.read_bytes()
+        assert len(previous) == 0x11000 and previous[0x10000:] == b"a" * 4096
+        for invalid in (b"", b"a" * 4097):
+            failed = run(folder, [], adjacent, invalid)
+            assert failed.returncode and "app size" in failed.stderr
+            assert output.read_bytes() == previous
+        for parts in ([("0x1000", boot), ("0x01000", second)], [("0x10000", boot)]):
+            failed = run(folder, parts, adjacent)
+            assert failed.returncode and "duplicate flash offset" in failed.stderr
+            assert output.read_bytes() == previous
+
         # Parts that overlap and a table without an app are refused.
         assert run(folder, [("0x7ff0", b"x" * 64)], table).returncode != 0
         assert run(folder, [("0x1000", boot)], entry(1, 2, 0x9000) + b"\xff" * 32).returncode != 0

@@ -7,7 +7,7 @@ root=../..
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 -B ../../tools/product_sensors.py "$tmp"
-"${CXX:-c++}" -std=c++17 -Os -DOWN_BOARD -DFW_BOARD=own_board -DSOC_I2C_NUM=2 -DARDUINO=10819 -ffunction-sections -fdata-sections \
+"${CXX:-c++}" -std=c++17 -Os -fsanitize=address,undefined -fno-sanitize-recover=all -DOWN_BOARD -DFW_BOARD=own_board -DSOC_I2C_NUM=2 -DARDUINO=10819 -ffunction-sections -fdata-sections \
     -Imock -I../i2c_device/mock -I"$root/include" -I"$root/src" -I"$root/src/sensors" -I"$tmp" -I"$libs/ModbusMaster/src" -I"$libs/Adafruit INA219" -I"$libs/Adafruit BusIO" \
     -I"$libs/Adafruit BME280 Library" -I"$libs/Adafruit Unified Sensor" \
     "$root/src/sensors/i2c/bme280.cpp" "$libs/Adafruit BME280 Library/Adafruit_BME280.cpp" \

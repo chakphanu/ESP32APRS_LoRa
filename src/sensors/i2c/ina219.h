@@ -11,6 +11,7 @@ namespace fw::sensor {
 class Ina219Driver {
 public:
     constexpr Ina219Driver() = default;
+    ~Ina219Driver();
     Ina219Driver(const Ina219Driver &) = delete;
     Ina219Driver &operator=(const Ina219Driver &) = delete;
 

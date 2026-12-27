@@ -47,6 +47,11 @@ bool readBus(const bus::I2cVendorLease &lease, uint16_t &value)
 
 } // namespace
 
+Ina219Driver::~Ina219Driver()
+{
+    delete node_;
+}
+
 InitOutcome Ina219Driver::ensureReady(const bus::I2cVendorLease &lease)
 {
     const uint32_t generation = lease.generation();
