@@ -21,6 +21,7 @@ device. It uses the standard `.conf` file of wg-quick. The hub itself is set up 
 2. Open the page **VPN** and choose **.conf file** under **Setup**.
 3. Choose the file. Its values go into the fields under **VPN settings**, where you can check and change them. As always, the
    private key and the preshared key are masked. A file without a preshared key removes the one that was stored.
+   **Public Client Key** shows the public key of the private key in use. The server must have this one.
 4. Press **Save and restart** and confirm. Wait until the page says that the device is back.
 5. Look at **State** and **Last Handshake**. `Online` with a handshake a few minutes old or less means that the server
    answers.

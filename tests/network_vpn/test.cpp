@@ -63,6 +63,23 @@ bool wireguard_base64_decode(const char *text, uint8_t *out, size_t *length)
     *length = 32;
     return true;
 }
+// The curve is the library's: here the answer only shows what went in.
+int wireguard_x25519(uint8_t *out, const uint8_t *scalar, const uint8_t *point)
+{
+    for (int i = 0; i < 32; ++i)
+        assert(point[i] == (i ? 0 : 9)); // the base point of the curve
+    for (int i = 0; i < 32; ++i)
+        out[i] = scalar[i] + 1;
+    return 0;
+}
+bool wireguard_base64_encode(const uint8_t *in, size_t inlen, char *out, size_t *length)
+{
+    assert(inlen == 32 && *length >= 45);
+    std::memset(out, in[0], 43);
+    std::strcpy(out + 43, "=");
+    *length = 44;
+    return true;
+}
 err_t ip_input(void *, netif *) { return 0; }
 netif *netif_add(netif *n, const ip4_addr_t *, const ip4_addr_t *, const ip4_addr_t *, void *,
                  netif_init_fn, netif_input_fn)
@@ -122,6 +139,12 @@ int main(int argc, char **argv)
         return testServerWishes("10.66.0.1/32", 10u | 66u << 8 | 1u << 24, 0xFFFFFFFFu), 0;
     if (argc > 1)
         return testServerWishes("10.66.0.0/24", 10u | 66u << 8, 0x00FFFFFFu), 0;
+    // The public key that the server must know, from the private one.
+    char own[45];
+    assert(wireguard_public_key((std::string(43, 'a') + "=").c_str(), own) && std::string(own) == std::string(43, 'b') + "=");
+    assert(!wireguard_public_key("", own) && !own[0]);
+    assert(!wireguard_public_key("short", own) && !own[0]);
+
     config.vpn = false;
     vpnClockSet();
     assert(!wireguard_active() && netifs == 0);

@@ -52,7 +52,7 @@ export const text = {
 
   reach: "How to reach the device",
   bluetooth: "Bluetooth Master (BLE)",
-  vpnFree: "Helper: Free VPN Wireguard for Web Service", vpnRegister: "New Register",
+  vpnOwnKey: "Public Client Key", vpnFree: "Helper: Free VPN Wireguard for Web Service", vpnRegister: "New Register",
   vpnAsking: "Asking...",
   vpnSetup: "Setup", vpnConfFile: ".conf file", vpnService: "Free service", vpnManual: "Manual", vpnFields: "Manual fields",
   vpnConfTitle: "WireGuard .conf File", vpnSaveRestart: "Save and restart", vpnSaved: "Will be saved", vpnEmpty: "Left empty", vpnIgnored: "Not used",

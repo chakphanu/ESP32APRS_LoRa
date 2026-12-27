@@ -71,6 +71,12 @@ uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
 static unsigned restarts = 0;
 static unsigned reconnects = 0;
 void wireguard_reconnect() { ++reconnects; }
+bool wireguard_public_key(const char *privateKey, char (&publicKey)[45])
+{
+    // Stands for the curve: the first letter of the key that was asked for.
+    snprintf(publicKey, sizeof(publicKey), "%.1s%s", privateKey, privateKey[0] ? "-public" : "");
+    return privateKey[0];
+}
 static bool answered = false;
 void systemRestart(const char *)
 {
@@ -944,6 +950,13 @@ static void testVpn()
     // Reconnect is for who is logged in.
     assert(talk(request("POST /api/v1/device/vpn", "")).status == 401 && !reconnects);
     assert(talk(request("POST /api/v1/device/vpn", login)).status == 200 && reconnects == 1);
+
+    // The own public key, of the private key in use. The private one is never told.
+    assert(talk(request("GET /api/v1/device/vpn", "")).status == 401);
+    assert(talk(request("GET /api/v1/device/vpn", login)).body == "{\"public_key\":\"\"}");
+    strcpy(config.wg_private_key, "kPrivate");
+    assert(talk(request("GET /api/v1/device/vpn", login)).body == "{\"public_key\":\"k-public\"}");
+    config.wg_private_key[0] = 0;
 
     const std::string path = "/api/v1/device/id";
     assert(talk(request("GET " + path, "")).status == 401);

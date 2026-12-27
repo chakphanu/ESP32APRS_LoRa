@@ -40,6 +40,7 @@ export default {
   vpnFreeHelp: "The service at hs5tqa.ampr.org gives the device a VPN address. It gets the hardware address of the device as its name and knows the private key. The browser needs the Internet for it. Check the values above, save them and restart the device.",
   vpnFilled: "The values are filled in above. They are not saved yet.", vpnFailed: "The service did not give the values.",
   vpnPublic: "This address can be reached from everywhere at {first} {second}",
+  vpnKeyAfterSave: "Shown after saving", vpnOwnKeyHelp: "Give this key to the operator of the server.",
   vpnConfHelp: "Choose the WireGuard .conf file that the operator of the server gave you. It holds one server and one IPv4 network. DNS, MTU and other lines of wg-quick are not used, and commands in the file never run. The private key goes to the device over this connection, so use a network that you trust.",
   vpnImportQuestion: "Replace the VPN settings by those of the file, save them and restart the device?\n\nIf this browser reaches the device through the present VPN, this page is lost. With a wrong value the device can then only be reached in its WiFi network.",
   vpnNoRestart: "The values are saved, but the restart failed. Restart the device under System.",

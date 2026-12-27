@@ -8,6 +8,7 @@ const key = (c) => c.repeat(43) + "=";
 const fresh = { enable: false, server: "", port: 51820, vpn_address: "192.168.1.2", netmask: "255.255.255.0", gateway: "192.168.1.1",
   public_key: "", keepalive: 0, allowed_ips: "" };
 let kept = { ...fresh };
+let own = "";
 let tunnel = { vpn_state: "online", vpn_handshake: 12, vpn_overlap: false };
 // The delay until the device is asked again after a restart.
 const wait = setTimeout;
@@ -30,6 +31,7 @@ globalThis.fetch = async (url, { method, body, headers }) => {
     return new Response(JSON.stringify({ Enpoint: "vpn.example:51822", Address: "10.44.2.17", Gateway: "10.44.2.1", PublicKey: key("p"), PrivateKey: key("s") }));
   }
   if (path === "device/id") return new Response(JSON.stringify({ id: "0ABC0001FE7F" }));
+  if (path === "device/vpn" && method === "GET") return new Response(JSON.stringify({ public_key: own }));
   if (path === "device/vpn" || path === "device/restart") return new Response("{}");
   if (path === "system") return new Response(JSON.stringify({ version: "9.9" }));
   const now = { ...kept, ...sent?.values };
@@ -64,6 +66,14 @@ for (const name of ["server", "port", "vpn_address", "netmask", "gateway", "publ
 }
 assert.equal(byId("vpn-preshared_key").type, "password");
 assert.match(page.textContent, /Preshared Key/);
+
+// The own public key is told, not edited. A new device has none.
+const ownKey = () => byId("vpn-own-key");
+assert.match(page.textContent, /Public Client Key-/);
+own = key("o");
+page = await open();
+assert.equal(ownKey().textContent, own);
+assert.equal(ownKey().tagName, "CODE");
 
 // The state of the tunnel.
 assert.match(page.textContent, /StateOnline/);
@@ -107,11 +117,15 @@ assert.deepEqual(links(page), ["http://hs2.hs5tqa.ampr.org:28017", "http://vpn.n
 assert.match(page.textContent, /uses the change after a restart/);
 assert.equal(fold(page).open, true);
 assert.equal(byId("vpn-setup").value, "service");
+assert.equal(ownKey().textContent, "Shown after saving");
+own = key("n");
 submit(byId("vpn-server"));
 await settle();
-assert.equal(asked.at(-1)[2].values.private_key, key("s"));
+assert.equal(ownKey().textContent, own);
+const patched = () => asked.findLast(([method]) => method === "PATCH")[2].values;
+assert.equal(patched().private_key, key("s"));
 // The service has no preshared key, keepalive or network: old ones are cleared.
-assert.deepEqual(["preshared_key", "keepalive", "allowed_ips"].map((name) => asked.at(-1)[2].values[name]), ["", 0, ""]);
+assert.deepEqual(["preshared_key", "keepalive", "allowed_ips"].map((name) => patched()[name]), ["", 0, ""]);
 
 // The stored values tell which way the device was set up.
 page = await open();
@@ -160,6 +174,8 @@ assert.match(page.textContent, /Left emptyKeepalive/);
 for (const value of ["hub.example.net:4500", "10.9.8.7", "10.9.8.1/32"]) assert.ok(page.textContent.includes(value), value);
 assert.match(page.textContent, /Not usedDNS/);
 none(page.textContent);
+// The key shown belongs to the stored private key, not to the one in the field.
+assert.equal(ownKey().textContent, "Shown after saving");
 const inFields = (...names) => names.map((name) => byId("vpn-" + name).value);
 assert.equal(fold(page).open, true);
 assert.deepEqual(inFields("server", "port", "vpn_address", "netmask", "gateway", "public_key", "private_key", "preshared_key"),
@@ -214,6 +230,7 @@ asked = [];
 button("Save and restart").click();
 await settle();
 await settle();
+assert.equal(ownKey().textContent, own);
 assert.deepEqual(asked.slice(0, 4).map(([method, path]) => method + " " + path), ["GET settings/vpn", "PATCH settings/vpn", "POST device/restart", "GET system"]);
 assert.equal(asked[1][3], '"7"');
 assert.deepEqual(asked[1][2], { values: {

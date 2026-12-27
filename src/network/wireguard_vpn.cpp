@@ -277,6 +277,19 @@ VpnStatus wireguard_status()
 
 void wireguard_reconnect() { reconnectAsked = true; }
 
+bool wireguard_public_key(const char *privateKey, char (&publicKey)[45])
+{
+    static constexpr uint8_t basePoint[32] = {9}; // of curve25519
+    uint8_t scalar[32], point[32];
+    size_t length = sizeof(scalar), written = sizeof(publicKey);
+    const bool good = wireguard_base64_decode(privateKey, scalar, &length) && length == sizeof(scalar) &&
+                      wireguard_x25519(point, scalar, basePoint) == 0 &&
+                      wireguard_base64_encode(point, sizeof(point), publicKey, &written);
+    if (!good)
+        publicKey[0] = 0;
+    return good;
+}
+
 namespace fw::network {
 
 void vpnClockSet()

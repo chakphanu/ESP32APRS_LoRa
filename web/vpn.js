@@ -52,13 +52,30 @@ export default function vpn(page) {
     }
   }
 
+  // The own public key, worked out by the device from the private key in use.
+  const own = h("code", { id: "vpn-own-key" }, "-");
+  let ownKey = "";
+  function drawKey() {
+    // A private key that is not saved yet has another public key.
+    own.textContent = form?.value("private_key") === undefined ? ownKey || "-" : help.vpnKeyAfterSave;
+  }
+  async function loadKey() {
+    try {
+      ownKey = (await get("device/vpn")).public_key || "";
+    } catch (e) {
+      ownKey = "";
+    }
+    drawKey();
+  }
+
   // The settings, and the way to set them up.
   const fold = h("details", null, h("summary", null, text.vpnFields)), links = h("p");
   let chosen = false, hasPeer = false, form;
   const setup = h("select", { id: "vpn-setup", onchange: () => { chosen = true; show(setup.value); } },
     h("option", { value: "conf" }, text.vpnConfFile), h("option", { value: "service" }, text.vpnService), h("option", { value: "manual" }, text.vpnManual));
   const whole = sheet(text.vpnTitle, [row(text.vpnState, state, " ", again, hint, told), row(text.vpnHandshake, since), overlap, "vpn.enable",
-    h("div", { className: "field" }, h("label", { htmlFor: "vpn-setup" }, text.vpnSetup), h("div", null, setup)), fold]);
+    h("div", { className: "field" }, h("label", { htmlFor: "vpn-setup" }, text.vpnSetup), h("div", null, setup)),
+    row(text.vpnOwnKey, own, h("small", null, help.vpnOwnKeyHelp)), fold]);
   fold.append(...manual.map((key) => whole.build("vpn." + key)));
 
   // The .conf file. Its values go into the fields, as those of the free service do.
@@ -181,8 +198,10 @@ export default function vpn(page) {
     onCurrent: (value) => {
       hasPeer = Boolean(value("public_key"));
       if (!chosen) show(setupOf(value));
+      loadKey(); // The private key in use may be another one now.
     },
     onDraw: (value) => {
+      drawKey();
       links.replaceChildren(...publicLinks(value("vpn_address") || ""));
       // A refused value must not hide in the closed part.
       if (manual.some((key) => form.refused(key))) fold.open = true;

@@ -17,6 +17,9 @@ struct VpnStatus
 };
 VpnStatus wireguard_status(); // As wireguard_connected().
 void wireguard_reconnect();   // The network task starts the tunnel over.
+// The public key of a private key, both in base64: what the server must know of
+// this device. False, and an empty text, without a good key.
+bool wireguard_public_key(const char *privateKey, char (&publicKey)[45]);
 
 // For taskNetwork only.
 namespace fw::network {

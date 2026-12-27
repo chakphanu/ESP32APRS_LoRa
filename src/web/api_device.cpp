@@ -56,6 +56,26 @@ void sendNetwork(AsyncWebServerRequest *request)
 
 void sendDone(AsyncWebServerRequest *request) { sendJson(request, 200, "{}"); }
 
+// What the server of the VPN must know of this device. The private key stays here.
+void sendVpnKey(AsyncWebServerRequest *request)
+{
+    char privateKey[sizeof(config.wg_private_key)];
+    {
+        settings::Edit edit; // Only to read a whole key.
+        if (!edit)
+            return sendBusy(request);
+        strlcpy(privateKey, config.wg_private_key, sizeof(privateKey));
+    }
+    char publicKey[45], text[80];
+    wireguard_public_key(privateKey, publicKey);
+    JsonObject json(text);
+    json.text("public_key", publicKey);
+    json.finish();
+    AsyncWebServerResponse *response = request->beginResponse(200, "application/json", text);
+    response->addHeader("Cache-Control", "no-store");
+    request->send(response);
+}
+
 // The library closes the connection after the answer, or when the browser is gone.
 void reconnectVpn(AsyncWebServerRequest *request)
 {
@@ -158,7 +178,10 @@ void registerDeviceApi(AsyncWebServer &server)
     server.on("/api/v1/device/factory", HTTP_POST, withLogin<resetToFactory>);
     server.on("/api/v1/device/reload", HTTP_POST, withLogin<reloadSettings>);
     if constexpr (fw::feature::vpn)
+    {
+        server.on("/api/v1/device/vpn", HTTP_GET, withLogin<sendVpnKey>);
         server.on("/api/v1/device/vpn", HTTP_POST, withLogin<reconnectVpn>);
+    }
     server.on("/api/v1/device/time", HTTP_POST, setTime, nullptr, receiveBody<maxBody>);
 }
 
