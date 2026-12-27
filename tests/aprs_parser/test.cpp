@@ -130,6 +130,25 @@ void checkNmeaFix()
     }
 }
 
+void checkTelemetryFloatRange()
+{
+    pbuf_t frame{};
+    const std::string tooLarge = "1000000000000000000000000000000000000000";
+    assert(load(frame, "N0CALL>APRS:T#003," + tooLarge + ",-" + tooLarge + ",12.5,-4,0,10101010"));
+    assert(ParseAPRS::parse_aprs(&frame));
+    assert(frame.flags & F_TLM);
+    assert(frame.telemetry.valid == 0x1c);
+    assert(frame.telemetry.val[0] == 0 && frame.telemetry.val[1] == 0);
+    assert(frame.telemetry.val[2] == 12.5F && frame.telemetry.val[3] == -4);
+    assert(frame.telemetry.bits_set && frame.telemetry.bits == 0xaa);
+
+    assert(load(frame, "N0CALL>APRS::N0CALL   :EQNS.1e39,-1e39,1e1000,1e-5,-2,3"));
+    assert(ParseAPRS::parse_aprs(&frame));
+    assert(frame.flags & F_EQNS);
+    assert(frame.tlm_eqns.val[0] == 0 && frame.tlm_eqns.val[1] == 0 && frame.tlm_eqns.val[2] == 0);
+    assert(frame.tlm_eqns.val[3] == 1e-5F && frame.tlm_eqns.val[4] == -2 && frame.tlm_eqns.val[5] == 3);
+}
+
 void number(const char *name, double value)
 {
     if (std::isnan(value))
@@ -350,6 +369,7 @@ int main(int argc, char **argv)
     if (argc < 3)
         return 2;
     checkNmeaFix();
+    checkTelemetryFloatRange();
     std::vector<Family> families;
     std::vector<std::string> all;
     std::ifstream input(argv[1]);

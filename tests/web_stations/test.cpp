@@ -98,7 +98,7 @@ static void testList()
     assert(get("/api/v1/stations") == "{\"stations\":[]}");
     receive("N0CALL-1>APRS,WIDE1-1*:!1345.00N/10030.00E-test");
     std::string list = get("/api/v1/stations");
-    assert(has(list, "{\"stations\":[{\"row\":0,\"time\":") && has(list, "\"call\":\"N0CALL-1\",\"killed\":false,\"symbol\":\"/-\",\"path\":\"WIDE1-1*\",\"radio\":1,"
+    assert(has(list, "{\"stations\":[{\"row\":0,\"time\":") && has(list, "\"packet_type\":128,\"call\":\"N0CALL-1\",\"killed\":false,\"symbol\":\"/-\",\"path\":\"WIDE1-1*\",\"radio\":1,"
                      "\"position\":true,\"ambiguity\":0,\"distance\":38.7,\"bearing\":44,\"count\":1,\"rssi\":-120.5,\"freq_error\":-12345,"
                      "\"snr\":-10.0,\"airtime\":null,\"coding_rate\":null}]}"));
     // Only LoRa measures the frequency error, and only a radio measures anything.
@@ -148,7 +148,7 @@ static void testList()
 static void testDetail()
 {
     std::string text = detail(receive("N0CALL-1>APRS,<i>'*:!1345.00N/10030.00E>088/036/A=001234<b>\"x\"</b>"));
-    assert(has(text, "{\"parsed\":true,") && has(text, "\"path\":\"<i>'*\"") && has(text, "\"snr\":-10.0,\"airtime\":null,\"coding_rate\":null,") && has(text, "\"destination\":\"APRS\",\"types\":[\"position\"],\"lat\":13.75000,\"lon\":100.50000,"
+    assert(has(text, "{\"parsed\":true,") && has(text, "\"packet_type\":128,") && has(text, "\"path\":\"<i>'*\"") && has(text, "\"snr\":-10.0,\"airtime\":null,\"coding_rate\":null,") && has(text, "\"destination\":\"APRS\",\"types\":[\"position\"],\"lat\":13.75000,\"lon\":100.50000,"
                      "\"altitude\":376.1,\"speed\":66.7,\"course\":88,\"comment\":\"<b>\\\"x\\\"</b>\",\"signal\":{\"direct\":0,\"digipeated\":1,"));
     text = detail(receive("N0CALL-1>APRS:!1345.00N/10030.00E>.../036"));
     assert(has(text, "\"speed\":66.7,\"course\":null"));

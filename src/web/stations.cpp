@@ -63,6 +63,7 @@ void describe(JsonObject &json, const StationWork &work, const StationView &view
     const pkgListType &packet = work.packet;
     const auto &rf = packet.rf;
     json.number("time", packet.time);
+    json.number("packet_type", packet.type);
     json.text("call", work.source);
     if (hasObject(frame))
         json.text("object", frame.srcname, frame.srcname_len);

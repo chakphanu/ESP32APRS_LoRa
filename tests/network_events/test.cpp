@@ -122,12 +122,12 @@ static void rules()
             case 0:
                 retry.connected();
                 legacy.drops = 0;
-                legacy.disconnecting = false;
+                legacy.disconnecting = legacy.full = legacy.again = false;
                 break;
             case 1:
                 retry.restart();
                 legacy.drops = legacy.attempt = 0;
-                legacy.disconnecting = false;
+                legacy.disconnecting = legacy.full = legacy.again = false;
                 break;
             case 2: case 3: case 4: case 5: case 6: case 7:
             {
@@ -142,6 +142,19 @@ static void rules()
         }
     }
     assert(seen[0] && seen[1] && seen[2]);
+
+    for (bool settingsChanged : {false, true})
+    {
+        StationRetry retry;
+        for (unsigned i = 1; i <= 11; ++i)
+            assert(retry.dropped(i * 6000));
+        if (settingsChanged)
+            retry.restart();
+        else
+            retry.connected();
+        assert(retry.take() == Request::None);
+        assert(retry.dropped(72000) && retry.take() == Request::Reconnect);
+    }
 
     // The five seconds also end across the wrap of the clock.
     StationRetry retry;
@@ -173,7 +186,6 @@ static void handler()
         now += 6000;
         post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
     }
-    takeRequests();
     post(ARDUINO_EVENT_WIFI_STA_CONNECTED);
     auto requests = takeRequests();
     assert(requests.station == Request::None && requests.renewVpn && requests.renewVpnAt == now + 3000);

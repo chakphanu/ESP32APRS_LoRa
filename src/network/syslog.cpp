@@ -84,28 +84,28 @@ bool Sender::open()
 {
     if (sock >= 0)
         return true;
+    if (!settings.server[0] || (failed && millis() - failedMs < retryMs))
+        return false;
     if (!resolved)
     {
-        if (!settings.server[0] || (failed && millis() - failedMs < retryMs))
-            return false;
         addrinfo hints{};
         hints.ai_family = AF_INET;
         hints.ai_socktype = SOCK_DGRAM;
         addrinfo *found = nullptr;
-        if (lwip_getaddrinfo(settings.server, nullptr, &hints, &found) != 0 || !found)
+        if (lwip_getaddrinfo(settings.server, nullptr, &hints, &found) == 0 && found)
         {
-            failed = true;
-            failedMs = millis();
-            return false;
+            memcpy(&address, found->ai_addr, sizeof(address));
+            address.sin_port = htons(settings.port);
+            lwip_freeaddrinfo(found);
+            resolved = true;
         }
-        memcpy(&address, found->ai_addr, sizeof(address));
-        address.sin_port = htons(settings.port);
-        lwip_freeaddrinfo(found);
-        resolved = true;
-        failed = false;
     }
-    sock = lwip_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    return sock >= 0;
+    if (resolved)
+        sock = lwip_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    failed = sock < 0;
+    if (failed)
+        failedMs = millis();
+    return !failed;
 }
 
 void Sender::close()
@@ -177,7 +177,7 @@ void Sender::service(bool linkUp)
     if (!linkUp)
     {
         close();
-        failed = false;
+        resolved = failed = false;
         return;
     }
     if (open())

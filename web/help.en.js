@@ -239,6 +239,7 @@ export default {
     wrong_sender: "Signed for another sender than the message call sign of this device.", wrong_target: "Enter the call sign of the other device, as it is in the batch.",
     not_agreed: "Not changed. Insecure needs your agreement on this page.",
     too_early: "The device has not answered with the new settings yet.",
+    packet_gone: "This packet is no longer there",
   },
 
   trialStates: {

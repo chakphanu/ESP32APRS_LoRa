@@ -79,8 +79,10 @@ export async function showStation(page, station, time) {
   dialog.showModal();
   try {
     const now = await get("station?row=" + station.row);
-    // Another station may have taken the row meanwhile.
-    title.textContent = stationName(now);
+    // A history slot can be reused between the list and the detail request.
+    if (now.call !== station.call || now.object !== station.object ||
+        now.radio !== station.radio || now.packet_type !== station.packet_type)
+      throw new Error(help.problems.packet_gone);
     const { signal } = now;
     const notes = [(signal?.digipeated || (now.radio && now.path.includes("*"))) && help.signalDigi,
       (now.airtime != null || signal?.airtime != null) && help.signalAirtime];

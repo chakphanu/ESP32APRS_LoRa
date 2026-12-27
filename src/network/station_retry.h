@@ -37,6 +37,7 @@ public:
     {
         drops_ = 0;
         rebuilding_ = false;
+        request_ = Request::None;
     }
 
     // New settings: count from zero, and do not wait for the last attempt.

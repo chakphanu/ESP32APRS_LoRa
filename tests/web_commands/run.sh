@@ -21,7 +21,7 @@ wait
     "$core"/signed_batch.cpp "$core"/signed_commands.cpp "$core"/signed_confirmation.cpp "$core"/lms.cpp "$core"/batch_sender.cpp ../memory_ledger/stub.cpp \
     "$tmp"/*.o -o "$tmp/test"
 "$tmp/test"
-# Every word that the API can answer has its text on the page, and no other.
+# Match the signed command API codes. The shared table also has a station detail message.
 python3 - <<'PY'
 import re
 source = open("../../src/web/api_commands.cpp").read()
@@ -30,7 +30,8 @@ def words(*tables):
     return {w for t in tables for w in re.findall(r'"(\w+)"', re.search(r"const " + t + r"\[\] = \{(.*?)\};", source, re.S)[1])}
 def table(name):
     return set(re.findall(r'\b(\w+): "', re.search(r"\b" + name + r"(?: =|:) \{(.*?)\n *\}", texts, re.S)[1]))
-assert table("problems") == words("uploads", "switches", "pastes"), table("problems") ^ words("uploads", "switches", "pastes")
+command_problems = table("problems") - {"packet_gone"}
+assert command_problems == words("uploads", "switches", "pastes"), command_problems ^ words("uploads", "switches", "pastes")
 assert table("sendStates") == words("states") - {"empty", "loaded"}, table("sendStates") ^ words("states")
 assert table("trialStates") == words("phases") - {"idle"}, table("trialStates") ^ words("phases")
 PY

@@ -39,6 +39,8 @@ uint32_t settingsGeneration = 0;
 bool editing = false, inIsr = false;
 timeval wall{1800000000, 250000};
 int sendError = 0, openSockets = 0, lookups = 0, reads = 0;
+int socketAttempts = 0;
+bool socketUnavailable = false;
 std::string serial;
 } // namespace
 
@@ -66,8 +68,16 @@ extern "C" int __wrap_log_printf(const char *format, ...);
 
 int lwip_socket(int domain, int type, int protocol)
 {
-    ++openSockets;
-    return socket(domain, type, protocol);
+    ++socketAttempts;
+    if (socketUnavailable)
+    {
+        errno = ENOMEM;
+        return -1;
+    }
+    const int fd = socket(domain, type, protocol);
+    if (fd >= 0)
+        ++openSockets;
+    return fd;
 }
 int lwip_close(int s)
 {
@@ -558,7 +568,7 @@ void testSender()
     for (unsigned i = 0; i < 10; ++i)
         syslogService(true);
     got = received();
-    assert(openSockets == 1 && lookups == 1 && got.size() == LineBuffer::slots + 1);
+    assert(openSockets == 1 && lookups == 2 && got.size() == LineBuffer::slots + 1);
     assert(got[0].rfind("<132>1 ", 0) == 0 && ends(got[0], "- - - [syslog] 5 lines lost"));
     assert(ends(got[1], ": 5") && ends(got.back(), ": " + std::to_string(LineBuffer::slots + 4)));
 
@@ -612,6 +622,25 @@ void testSender()
     syslogService(true);
     got = received();
     assert(got.size() == 1 && ends(got[0], ": on again"));
+
+    // Reconnect on a new link, even if socket creation initially fails.
+    // Keep pending lines and reuse this link's DNS answer during the backoff.
+    syslogService(false);
+    now = UINT32_MAX - 30000u;
+    logged('E', "waiting for a socket");
+    const int previousLookups = lookups, previousAttempts = socketAttempts;
+    socketUnavailable = true;
+    syslogService(true);
+    assert(!openSockets && lookups == previousLookups + 1);
+    now += 59999;
+    syslogService(true);
+    assert(socketAttempts == previousAttempts + 1 && received().empty());
+    socketUnavailable = false;
+    ++now;
+    syslogService(true);
+    got = received();
+    assert(openSockets == 1 && socketAttempts == previousAttempts + 2 && lookups == previousLookups + 1);
+    assert(got.size() == 1 && ends(got[0], ": waiting for a socket"));
 
     // A name that is not known is looked up again after a minute, not in every pass.
     strcpy(config.syslog_server, "nowhere.invalid");

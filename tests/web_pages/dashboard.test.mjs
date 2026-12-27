@@ -112,10 +112,11 @@ const { showStation } = await import(process.env.WEB + "/heard.js");
 const made = document.createElement;
 document.createElement = (tag) => Object.assign(made.call(document, tag), tag === "dialog" && { showModal() { this.open = true; }, close() { this.dispatchEvent(new Event("close")); } });
 detail = { ...base, parsed: true, row: 0, time: 0, call: "A", types: ["object", "weather"], object: "O", destination: "APRS", lat: -13.75, lon: 100.5, altitude: 0, speed: null, course: null, comment: "<i>",
-  weather: [[25.04, "temperature"]], sequence: 3, telemetry_of: "Z", channels: [{ channel: 2, name: "Volt", unit: "V", raw: 199, value: 19.9 }, { channel: 3, name: "", unit: "", raw: 7, value: 7 }], bits: "10000000", snr: -4, freq_error: 5, length: 9, raw: "A>B:<i>" };
-await showStation(page, stations[0] || detail, String);
+  packet_type: 9, weather: [[25.04, "temperature"]], sequence: 3, telemetry_of: "Z", channels: [{ channel: 2, name: "Volt", unit: "V", raw: 199, value: 19.9 }, { channel: 3, name: "", unit: "", raw: 7, value: 7 }], bits: "10000000", snr: -4, freq_error: 5, length: 9, raw: "A>B:<i>" };
+await showStation(page, { ...detail, count: 0 }, String);
 const rows = Object.fromEntries(all("DIALOG")[0].children[1].children[0].children.reduce((list, n, i, nodes) => (i % 2 ? list : [...list, [n.textContent, nodes[i + 1].textContent]]), []));
 assert.equal(all("DIALOG")[0].children[0].textContent, "O(A)");
+assert.equal(rows.PACKET, "1");
 assert.deepEqual([rows.Position, rows.Altitude, rows.Speed, rows.Temperature, rows.Telemetry, rows["A2 Volt"], rows["A3 "], rows["Received by"], rows.Airtime, rows["Coding Rate"]],
   ["13.75000\u00b0 S, 100.50000\u00b0 E", "0 m", undefined, "25 \u00b0C", "#3  (Z)", "19.9 V (sent as 199)", "7 ", "RF1, -90.5 dBm, SNR -4, 5 Hz", "1.81 s", "4/5"]);
 // Without statistics of the station there is nothing about them, and no word about digipeaters.
@@ -146,6 +147,17 @@ seen = await popup({ radio: 0, rssi: null, signal: undefined });
 assert.deepEqual([seen["Received by"], seen.Airtime, seen["Coding Rate"]], ["INET", undefined, undefined]);
 all("DIALOG")[0].close();
 assert.ok(!all("DIALOG").length);
+
+// A reused slot must not open a different station, object, radio, or packet type.
+const selected = detail;
+for (const replacement of [{ call: "B" }, { object: "P" }, { radio: 2 }, { packet_type: 64 }]) {
+  detail = { ...selected, ...replacement, raw: "replacement packet" };
+  await showStation(page, selected, String);
+  assert.equal(all("DIALOG")[0].children[0].textContent, "O(A)");
+  assert.match(all("DIALOG")[0].textContent, /This packet is no longer there/);
+  assert.equal(all("PRE").length, 0);
+  all("DIALOG")[0].close();
+}
 detail = null;
 await showStation(page, { ...base, row: 9, call: "A" }, String);
 assert.ok(all("DIALOG")[0].textContent.includes("gone"));

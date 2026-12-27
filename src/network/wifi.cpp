@@ -332,24 +332,21 @@ static void serveRequests()
         if constexpr (fw::feature::vpn)
             fw::network::vpnRenewAt(requests.renewVpnAt);
     }
-    if (requests.station == fw::network::StationRetry::Request::Rebuild)
+    using Request = fw::network::StationRetry::Request;
+    // Association can recover after takeRequests() handed off the request.
+    if (requests.station == Request::None || !(wifiModeEffective() & WIFI_STA_FIX) ||
+        WiFi.isConnected() || systemRebootPending)
+        return;
+    if (requests.station == Request::Rebuild)
     {
         health.restart(millis(), HealthCheck::firstMs);
-        if (wifiModeEffective() & WIFI_STA_FIX)
-        {
-            log_d("Performing full WiFi reconnection");
-            wifiConnection();
-        }
+        log_d("Performing full WiFi reconnection");
+        wifiConnection();
     }
-    else if (requests.station == fw::network::StationRetry::Request::Reconnect)
+    else
     {
-        if ((wifiModeEffective() & WIFI_STA_FIX) && !WiFi.isConnected() && !systemRebootPending)
-        {
-            // Give the driver a moment to finish tearing the old link down
-            // before WiFi.begin() is called again; reconnecting immediately
-            // from the disconnect event used to reset the chip.
-            stationTimer.restart(millis(), 500);
-        }
+        // Let the driver finish tearing down the old link before WiFi.begin().
+        stationTimer.restart(millis(), 500);
     }
 }
 

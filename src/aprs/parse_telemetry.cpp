@@ -1,8 +1,14 @@
 #include "parse_internal.h"
 #include <algorithm>
-#include <math.h>
+#include <limits>
 
 namespace fw::aprs {
+
+static bool fitsTelemetryValue(double value)
+{
+	constexpr double limit = std::numeric_limits<float>::max();
+	return value >= -limit && value <= limit;
+}
 
 static bool parseTelemetryBits(const char *bits, const char *end, uint8_t &value)
 {
@@ -86,7 +92,7 @@ static void parseTelemetryEquations(const char *body, const char *end, float (&c
 		memcpy(number, field, len);
 		number[len] = '\0';
 		const double value = atof(number);
-		coefficient = isfinite(value) ? value : 0;
+		coefficient = fitsTelemetryValue(value) ? static_cast<float>(value) : 0;
 	}
 }
 
@@ -160,9 +166,9 @@ int parse_aprs_telem(pbuf_t *pb, const char *body, const char *body_end)
 				++p;
 			const bool negative = p < stop && *p == '-';
 			const double value = decimalNumber(p + negative, stop);
-			if (!isnan(value))
+			if (fitsTelemetryValue(value))
 			{
-				pb->telemetry.val[ch] = negative ? -value : value;
+				pb->telemetry.val[ch] = static_cast<float>(negative ? -value : value);
 				pb->telemetry.valid |= 1u << ch;
 			}
 			if (!comma)
