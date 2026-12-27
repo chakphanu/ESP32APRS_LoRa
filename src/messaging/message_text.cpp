@@ -68,15 +68,15 @@ bool parseMessage(std::string_view line, Incoming &out)
     if (start == std::string_view::npos || !start)
         return false;
     const std::string_view body = line.substr(start + 2);
-    if (body.size() <= addresseeWidth)
+    // APRS101 pp. 71-72: the separator must immediately follow the nine-byte field.
+    if (body.size() <= addresseeWidth || body[addresseeWidth] != ':')
         return false;
     out.from = line.substr(0, line.find('>'));
     out.to = trim(body.substr(0, addresseeWidth));
-    const size_t colon = body.find(':', addresseeWidth);
-    if (colon == std::string_view::npos || sameCall(out.from, out.to))
+    if (sameCall(out.from, out.to))
         return false;
 
-    out.text = trim(body.substr(colon + 1));
+    out.text = trim(body.substr(addresseeWidth + 1));
     out.number = {};
     // The last one starts the number. Other stations may send more in the text.
     const size_t brace = out.text.rfind('{');

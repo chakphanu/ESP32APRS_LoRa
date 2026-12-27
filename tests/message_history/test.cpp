@@ -287,6 +287,14 @@ static void checkAckSender()
     assert(sendAPRSMessage("HS5TQA-12", "hello", false) && slots[0].ack == config.msg_retry);
     handleIncomingAPRS("HS5TQA-123>APRS::W1AW     :ack1");
     assert(slots[0].ack == config.msg_retry);
+    // A later colon cannot repair a missing separator after the addressee.
+    const unsigned sentBefore = sends;
+    for (const char *line : {"HS5TQA-12>APRS::W1AW     X:ack1", "HS5TQA-12>APRS::W1AW      :rej1",
+                             "HS0GAT-10>APRS:}HS5TQA-12>APRS::W1AW     X:hello{78"})
+    {
+        handleIncomingAPRS(line);
+        assert(slots[0].ack == config.msg_retry && !slots[1].text && sends == sentBefore);
+    }
     // A text that begins with these letters is a message and gets an answer.
     const unsigned before = sends;
     handleIncomingAPRS("HS5TQA-12>APRS::W1AW     :acknowledged{12");
