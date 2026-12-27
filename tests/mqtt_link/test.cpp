@@ -204,6 +204,38 @@ static void sending()
     assert(sent() == Lines{"t more"});
 }
 
+static void closing()
+{
+    online();
+    Lines expected;
+    for (int i = 0; i < 8; ++i)
+    {
+        assert(mqttPublish("t", std::to_string(i)));
+        expected.push_back("t " + std::to_string(i));
+    }
+    // Seven slots are free during the final write, but the old connection
+    // must no longer accept messages. The new one starts with an empty queue.
+    static unsigned writes;
+    writes = 0;
+    const uint32_t refused = mqttRefused();
+    clientMQTT.onPublish = [] {
+        if (++writes == 8)
+        {
+            assert(!mqttPublish("t", "late"));
+            assert(!mqttConnected());
+        }
+    };
+    mqttReconnect();
+    service();
+    clientMQTT.onPublish = nullptr;
+    expected.push_back("disconnect");
+    expected.insert(expected.end(), greeting.begin(), greeting.end());
+    assert(writes == 9 && sent() == expected && mqttRefused() == refused);
+    assert(mqttConnected() && mqttPublish("t", "new"));
+    service();
+    assert(sent() == Lines{"t new"});
+}
+
 static void losing()
 {
     // The socket breaks during the second publish. Nothing of the old
@@ -373,7 +405,7 @@ static void contending()
         last[id] = i;
         ++received;
     }
-    assert(received && received <= accepted);
+    assert(received && received == accepted);
 }
 
 static void receiving()
@@ -417,6 +449,7 @@ int main()
     allocationFailure();
     connecting();
     sending();
+    closing();
     losing();
     retrying();
     for (bool parked : {false, true})

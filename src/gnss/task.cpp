@@ -290,6 +290,7 @@ void taskGPS(void *pvParameters)
     // by the WebSocket text API.
     static char nmea[201];
     int nmea_idx = 0;
+    bool skipNmeaTail = false;
     memset(nmea, 0, sizeof(nmea));
 
     bool startupCommandSent = false;
@@ -300,6 +301,7 @@ void taskGPS(void *pvParameters)
     SentenceFields fields;
     bool awaitSentenceStart = false;
     const auto resetFraming = [&] {
+        skipNmeaTail = false;
         nmea_idx = 0;
         memset(nmea, 0, sizeof(nmea));
         // The first '$' also resets TinyGPS++ sentence and checksum state.
@@ -383,19 +385,33 @@ void taskGPS(void *pvParameters)
                     awaitSentenceStart = false;
                 }
                 encodeGnssByte(static_cast<char>(c), fields, receivedUtc);
+                const bool lineEnd = c == '\r' || c == '\n';
                 if (!fw::web::someoneWatches(fw::web::Live::Nmea))
+                {
+                    nmea_idx = 0;
+                    skipNmeaTail = !lineEnd;
                     continue;
+                }
+                // A missing byte or a full buffer invalidates the entire
+                // monitor line. The receiver parser still sees every byte.
+                if (c == '$')
+                {
+                    nmea_idx = 0;
+                    skipNmeaTail = false;
+                }
                 if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
                 {
                     nmea_idx = 0;
-                    memset(nmea, 0, sizeof(nmea));
-                    continue;
+                    skipNmeaTail = true;
                 }
-                nmea[nmea_idx++] = static_cast<char>(c);
-                if (c != '\r' && c != '\n')
+                if (!skipNmeaTail)
+                    nmea[nmea_idx++] = static_cast<char>(c);
+                if (!lineEnd)
                     continue;
+                skipNmeaTail = false;
                 if (nmea_idx > 10)
                 {
+                    nmea[nmea_idx] = '\0';
                     fw::web::showLive(fw::web::Live::Nmea, nmea, nmea_idx);
                     gnssNmeaSent++;
                 }

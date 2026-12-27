@@ -155,6 +155,12 @@ void MqttLink::connect()
 // What was accepted before still goes out.
 void MqttLink::close()
 {
+    // Stop accepting messages before draining the queue. A producer could
+    // otherwise enqueue during the final write and lose its slot on close.
+    portENTER_CRITICAL(&mux);
+    online = false;
+    portEXIT_CRITICAL(&mux);
+
     // Even disconnect() writes its packet into the client buffer.
     if (bufferReady)
     {

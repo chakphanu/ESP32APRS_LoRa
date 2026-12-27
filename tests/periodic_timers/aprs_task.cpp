@@ -148,7 +148,7 @@ namespace position {
 struct PositionData
 {
     float latitude = 0, longitude = 0, courseDeg = 0;
-    bool valid = true, qualityValid = false, motionValid = false;
+    bool valid = true, altitudeValid = false, qualityValid = false, motionValid = false;
     struct
     {
         int satellites = 0;
@@ -316,7 +316,7 @@ bool publishWeatherAverage()
 #include "task_body.inc"
 
 // Seconds. Statuses must be more than 10.
-static constexpr uint32_t period[kinds] = {0, 70, 60, 80, 100, 90, 110, 120, 600, 300, 130};
+static constexpr uint32_t period[kinds] = {1, 70, 60, 80, 100, 90, 110, 120, 600, 300, 130};
 
 static void settings()
 {
@@ -363,7 +363,7 @@ static void run(uint32_t start, void (*steps)())
 // The shortest and the longest time allowed between two firings, in milliseconds.
 static void bounds(int kind, uint64_t &low, uint64_t &high)
 {
-    low = kind == Message ? 30 : period[kind] * 1000ull;
+    low = period[kind] * 1000ull;
     high = low + 10;
     if (kind == Tracker) // 61 ticks of the one second tick.
         low = 61000, high = 61 * 1010;
@@ -413,11 +413,31 @@ static void checkStart()
 {
     window = 700000;
     run(0, steady);
-    const uint64_t first[kinds] = {30000, 15000, 0, 15000, 10000, 15000, 10000,
+    const uint64_t first[kinds] = {1000, 15000, 0, 15000, 10000, 15000, 10000,
                                    period[Weather] * 1000ull, 600000, 20000, 30000};
     for (int kind = 0; kind < kinds; ++kind)
         if (kind != Tracker)
             assert(fired[kind].front() >= first[kind] && fired[kind].front() <= first[kind] + 20);
+}
+
+// The per-row ACK timeout must not change the scan cadence. Exercise
+// the first seconds of uptime and a wrap in the middle of the window.
+static void checkMessageScans()
+{
+    window = 6100;
+    for (uint32_t start : {0u, 0u - 2500})
+    {
+        run(start, [] {
+            config.msg_interval = elapsed < 3000 ? 1 : 9999;
+            steady();
+        });
+        assert(fired[Message].size() == 6);
+        for (size_t i = 0; i < fired[Message].size(); ++i)
+        {
+            const uint64_t due = (i + 1) * 1000;
+            assert(fired[Message][i] >= due && fired[Message][i] <= due + 10);
+        }
+    }
 }
 
 static unsigned changes;
@@ -580,6 +600,7 @@ int main()
 {
     checkWeatherQueue();
     checkStart();
+    checkMessageScans();
     checkChanges(0);
 
     window = 3000000;

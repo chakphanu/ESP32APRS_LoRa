@@ -41,7 +41,7 @@ for board in ${SENSOR_BOARDS:-xtensa xtensa_cdc one_watt axp_supreme axp_bpf axp
     cases="$cases ads_channels ads_faults ads_numeric ads_poll ads_poll_wrap ads_generation ads_reactivate ads_removed ads_dual_init ads_dual_read ads1_address ads_bus_edit ads_wake ads_adjacent ads_adjacent_stuck"
     cases="$cases ads_channel_width ads1_channel_width mcp_channel_width"
     cases="$cases mcp_channels mcp_late_enable mcp_wait mcp_epoch mcp_contended mcp_wake mcp_timeout mcp_reset_nack"
-    cases="$cases aht_dual aht_retry aht_calibration aht_busy aht_no_status aht_short aht_generation aht_wake aht_reactivate aht_edit"
+    cases="$cases aht_dual aht_retry aht_init_nack aht_calibration aht_busy aht_no_status aht_short aht_frame_busy aht_frame_uncalibrated aht_generation aht_wake aht_reactivate aht_edit"
     cases="$cases fixed_retry fixed_initial_failure fixed_guards fixed_init_status fixed_generation fixed_lifetime fixed_capture fixed_ina_capture fixed_wake fixed_recreate fixed_wake_post fixed_read_status fixed_read_retry fixed_unsupported_trigger"
     if [ "$board" != c3 ]; then
         cases="$cases si_dual_lock si_conflict si_changed_binding si_reload_during_init post_during_init_si edit_during_init_si reload_during_init_si"

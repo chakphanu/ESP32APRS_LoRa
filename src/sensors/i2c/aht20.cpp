@@ -37,14 +37,20 @@ bool validSource(I2cSensorSource source)
            source.family == Family::aht20 && source.address == deviceAddress;
 }
 
+bool readyAndCalibrated(uint8_t status)
+{
+    return (status & (busyBit | calibratedBit)) == calibratedBit;
+}
+
 // A failed status transfer may be transient while the chip is busy.
 // Bound both elapsed time and the number of polls in case the clock stalls.
-bool waitReady(I2cTransaction &transaction, uint32_t start)
+bool waitReady(I2cTransaction &transaction, uint32_t minimumMs, uint8_t &status)
 {
+    const uint32_t start = millis();
+    delay(minimumMs);
     for (unsigned poll = 0; poll < maxPolls; ++poll) {
         if (uint32_t(millis()) - start > readyTimeoutMs)
             break;
-        uint8_t status;
         if (transaction.receive(&status, 1) && !(status & busyBit))
             return true;
 
@@ -66,25 +72,20 @@ InitOutcome ensureReady(I2cTransaction &transaction, uint32_t &generation)
         return InitOutcome::Succeeded;
     generation = 0;
 
-    delay(20);
+    // ASAIR AHT20 manual, section 5.4. A ready device can already be
+    // calibrated. Only issue the AHT20 initialization command if needed.
+    delay(40);
     const uint8_t reset = 0xba;
-    if (!transaction.probe() || !transaction.send(&reset, 1))
-        return InitOutcome::Failed;
-    const uint32_t resetStart = millis();
-    delay(20);
-    if (!waitReady(transaction, resetStart))
-        return InitOutcome::Failed;
-
-    // Keep the AHTX0 2.0.6 command sequence. Some calibrated AHT20
-    // devices NACK this command; confirm ready and calibrated status.
-    const uint8_t calibrate[] = {0xe1, 0x08, 0x00};
-    transaction.send(calibrate, sizeof(calibrate));
-    if (!waitReady(transaction, millis()))
-        return InitOutcome::Failed;
     uint8_t status;
-    if (!transaction.receive(&status, 1) ||
-        (status & (busyBit | calibratedBit)) != calibratedBit)
+    if (!transaction.probe() || !transaction.send(&reset, 1) ||
+        !waitReady(transaction, 20, status))
         return InitOutcome::Failed;
+    if (!readyAndCalibrated(status)) {
+        const uint8_t calibrate[] = {0xbe, 0x08, 0x00};
+        if (!transaction.send(calibrate, sizeof(calibrate)) ||
+            !waitReady(transaction, 10, status) || !readyAndCalibrated(status))
+            return InitOutcome::Failed;
+    }
 
     generation = current;
     return InitOutcome::Succeeded;
@@ -128,9 +129,12 @@ bool read(const Reading &reading, I2cSensorSource source)
         if (ensureReady(transaction, generation) != InitOutcome::Succeeded)
             return false;
         const uint8_t trigger[] = {0xac, 0x33, 0x00};
+        // Avoid accepting a previous sample before the conversion starts.
+        // Both the ready poll and the returned sample carry a status byte.
+        uint8_t status;
         if (!transaction.send(trigger, sizeof(trigger)) ||
-            !waitReady(transaction, millis()) ||
-            !transaction.receive(data, sizeof(data))) {
+            !waitReady(transaction, 80, status) || !readyAndCalibrated(status) ||
+            !transaction.receive(data, sizeof(data)) || !readyAndCalibrated(data[0])) {
             generation = 0;
             return false;
         }

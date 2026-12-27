@@ -17,9 +17,7 @@ void configure(int row, uint8_t port)
 void trigger(int bus)
 {
     send(bus, address, {0xac, 0x33, 0x00});
-    for (int i = 0; i < 8; ++i)
-        receive(bus, address, {0x88}, i ? 10 : 0);
-    receive(bus, address, {0x08}, 10);
+    receive(bus, address, {0x08}, 80);
 }
 } // namespace
 
@@ -29,12 +27,10 @@ void ahtStartup(int bus)
     send(bus, address, {0xba}, 0);
     receive(bus, address, {0x80}, 20);
     receive(bus, address, {0x00}, 10);
-    send(bus, address, {0xe1, 0x08, 0x00}, 0);
-    receive(bus, address, {0x88}, 0);
+    send(bus, address, {0xbe, 0x08, 0x00}, 0);
     receive(bus, address, {0x88}, 10);
     receive(bus, address, {0x88}, 10);
     receive(bus, address, {0x08}, 10);
-    receive(bus, address, {0x08}, 0);
 }
 
 void ahtSample(int bus)
@@ -49,9 +45,17 @@ void ahtSample(int bus)
 bool testAht(const std::string &test)
 {
     configure(0, PORT_AHT20_I2C0);
-    if (test == "aht_retry") {
-        send(0, address, {}, -1, false);
-        send(0, address, {}, -1, false);
+    if (test == "aht_retry" || test == "aht_init_nack") {
+        for (int row = 0; row < 2; ++row) {
+            if (test == "aht_retry") {
+                send(0, address, {}, -1, false);
+            } else {
+                send(0, address, {});
+                send(0, address, {0xba}, 0);
+                receive(0, address, {0x00}, 20);
+                send(0, address, {0xbe, 0x08, 0x00}, 0, false);
+            }
+        }
         initialize(true);
         if (!complete() || sen[0].visable) return false;
         ahtStartup(0);
@@ -63,10 +67,7 @@ bool testAht(const std::string &test)
         send(0, address, {});
         send(0, address, {0xba}, 0);
         receive(0, address, {0x08}, 20);
-        // A calibrated AHT20 can ignore this command. Verify its status.
-        send(0, address, {0xe1, 0x08, 0x00}, 0, false);
-        receive(0, address, {0x08}, 0);
-        receive(0, address, {0x08}, 0);
+        // Already calibrated. Do not send another initialization command.
     } else {
         ahtStartup(0);
     }
@@ -79,7 +80,7 @@ bool testAht(const std::string &test)
     initialize(true);
     if (!complete() || events.size() < 2 || std::strcmp(events[0].kind, "take") ||
         std::strcmp(events[1].kind, "i2c.probe") || events[0].bus != 0 ||
-        events[0].value != 500 || events[1].time - events[0].time != 20) return false;
+        events[0].value != 500 || events[1].time - events[0].time != 40) return false;
     ahtSample(0);
     if (!sampleRow(0) || !sen[0].visable || !sen[1].visable ||
         sen[0].sample != 25 || sen[1].sample != 50) return false;
@@ -106,17 +107,22 @@ bool testAht(const std::string &test)
         recoverController(0);
     } else if (test == "aht_wake") {
         fw::sensor::invalidateI2cDevices();
-    } else if (test == "aht_busy" || test == "aht_no_status" || test == "aht_short") {
+    } else if (test == "aht_busy" || test == "aht_no_status" || test == "aht_short" ||
+               test == "aht_frame_busy" || test == "aht_frame_uncalibrated") {
         auto temperature = sen[0];
         const auto humidity = sen[1];
-        if (test == "aht_short") {
+        if (test == "aht_frame_busy" || test == "aht_frame_uncalibrated") {
+            trigger(0);
+            const uint8_t status = test == "aht_frame_busy" ? 0x88 : 0x00;
+            receive(0, address, {status, 0x40, 0, 0x08, 0, 0}, 0);
+        } else if (test == "aht_short") {
             trigger(0);
             receive(0, address, {0x08, 0x12, 0x34, 0x5a, 0xbc}, 0, 6);
         } else {
             send(0, address, {0xac, 0x33, 0x00});
-            for (int i = 0; i <= 20; ++i) {
-                if (test == "aht_busy") receive(0, address, {0x88}, i ? 10 : 0);
-                else receive(0, address, {}, i ? 10 : 0, 1);
+            for (int i = 0; i <= 12; ++i) {
+                if (test == "aht_busy") receive(0, address, {0x88}, i ? 10 : 80);
+                else receive(0, address, {}, i ? 10 : 80, 1);
             }
         }
         if (sampleRow(0) || !complete()) return false;

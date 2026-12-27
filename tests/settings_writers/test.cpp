@@ -216,7 +216,8 @@ void fw::gnss::invalidatePosition() { gpsQuality = {}; }
 static unsigned positionAgeRefreshes = 0;
 void fw::gnss::refreshPositionAge(TinyGPSPlus &) { ++positionAgeRefreshes; }
 #endif
-bool fw::web::someoneWatches(Live kind) { assert(kind == Live::Nmea); return true; }
+static bool watchingNmea = true;
+bool fw::web::someoneWatches(Live kind) { assert(kind == Live::Nmea); return watchingNmea; }
 void fw::web::showLive(Live kind, const char *line, size_t size)
 {
     assert(kind == Live::Nmea && size <= 200);
@@ -1247,6 +1248,32 @@ static void testGnssFullLine()
     Serial1.input = "$" + std::string(198, 'X') + "\r";
     runGps(1);
     assert(nmeaLines.size() == 1 && nmeaLines[0] == Serial1.input);
+
+    // A page closes mid-sentence. Resume inside another sentence, then
+    // recover on the next complete one without losing input to TinyGPS++.
+    const std::string good = "$NEW,0123456789\r";
+    unsigned pass = 0;
+    beforeBurst = [&] {
+        switch (++pass)
+        {
+        case 1: Serial1.input += "$OLD,012345"; break;
+        case 2:
+            watchingNmea = false;
+            Serial1.input += "6789\r$MISSED,";
+            break;
+        case 3:
+            watchingNmea = true;
+            Serial1.input += "01234567890123\r";
+            break;
+        case 4: Serial1.input += good; break;
+        case 5: Serial1.input += "$" + std::string(225, 'X') + "\r"; break;
+        case 6: Serial1.input += "$TRUNCATED,012345" + good; break;
+        }
+    };
+    runGps(6);
+    beforeBurst = {};
+    assert(gnssBytes == Serial1.input);
+    assert(nmeaLines.size() == 3 && nmeaLines[1] == good && nmeaLines[2] == good);
 }
 
 static void testGnssEffectiveBaud()

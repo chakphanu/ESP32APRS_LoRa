@@ -226,6 +226,13 @@ __attribute__((noinline)) void queueTrackerReport(const fw::position::PositionDa
         pkgTxPush(line, length, 0, fw::aprs::trackerChannels());
 }
 
+// A fresh RMC can keep the position valid after the last GGA altitude
+// has expired. Station reports omit the altitude extension at zero.
+StationPosition stationFix(const fw::position::PositionData &fix)
+{
+    return {fix.latitude, fix.longitude, fix.altitudeValid ? fix.altitudeM() : 0};
+}
+
 __attribute__((noinline)) void queueStationReport(size_t (*format)(const StationPosition &, std::string_view, char *, size_t),
                                                   const StationPosition &position, std::string_view telemetry, uint8_t channels)
 {
@@ -342,7 +349,10 @@ void taskAPRS(void *pvParameters)
     timeAprs = 0;
     timeSlot = millis();
 
-    messageTimer.restart(millis(), 30000);
+    // History compares timestamps in whole seconds. The ACK timeout belongs
+    // to each row, not to the scheduler's millisecond clock.
+    constexpr uint32_t messageScanMs = 1000;
+    messageTimer.restart(millis(), messageScanMs);
 
     tx_interval = fw::aprs::trackerInterval();
     reportAgain(AllReports);
@@ -406,7 +416,7 @@ void taskAPRS(void *pvParameters)
 
         if (messageTimer.due(now))
         {
-            messageTimer.restart(millis(), config.msg_interval);
+            messageTimer.restart(now, messageScanMs);
             sendAPRSMessageRetry();
         }
         fw::signed_at::service();
@@ -658,7 +668,7 @@ void taskAPRS(void *pvParameters)
                         fw::position::PositionData fix;
                         if (fw::aprs::readGnss(fix) && fix.valid)
                         {
-                            position = {fix.latitude, fix.longitude, fix.altitudeM()};
+                            position = stationFix(fix);
                             positioned = true;
                             if (config.log & LOG_IGATE)
                             {
@@ -734,7 +744,7 @@ void taskAPRS(void *pvParameters)
                     { // DIGI Send GPS position
                         if (fix.valid)
                         {
-                            position = {fix.latitude, fix.longitude, fix.altitudeM()};
+                            position = stationFix(fix);
                             positioned = true;
                             if (config.log & LOG_DIGI)
                             {

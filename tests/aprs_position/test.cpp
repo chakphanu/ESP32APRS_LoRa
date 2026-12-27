@@ -724,6 +724,30 @@ static void validityBitsShapeWire()
 
 static void coherentReports()
 {
+    for (auto tick : {igateTick, digiTick})
+    {
+        reset();
+        tick();
+        assert(packets.size() == 1);
+        String expected = packets.front();
+        const auto altitude = expected.find("/A=000138");
+        assert(altitude != String::npos);
+        expected.erase(altitude, 9);
+
+        reset();
+        publication.value.altitudeValid = false;
+        assert(publication.value.valid && publication.value.altitudeCm > 0);
+        tick();
+        assert(packets.size() == 1 && packets.front() == expected);
+        assert(logs.size() == 1 && !logs.front().altitudeValid);
+
+        reset();
+        config.igate_gps = config.digi_gps = false;
+        publication.value.altitudeValid = false;
+        tick();
+        assert(packets.size() == 1 && packets.front().find("/A=000139") != String::npos);
+    }
+
     for (auto tick : {trackerTick, igateTick, digiTick})
     {
         reset();
