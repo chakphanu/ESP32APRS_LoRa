@@ -290,7 +290,13 @@ static float coordinate(Field value, Field hemisphere, int degreeDigits, char po
 
 int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 {
-	const auto starts = [body](const char *name) { return !memcmp(body, name, strlen(name)); };
+	// The final status is a one-byte field even when the TNC kept CR/LF.
+	while (body_end > body && (body_end[-1] == '\r' || body_end[-1] == '\n' || body_end[-1] == '\0'))
+		--body_end;
+	const auto starts = [body, body_end](const char *name) {
+		const size_t length = strlen(name);
+		return size_t(body_end - body) >= length && !memcmp(body, name, length);
+	};
 	const auto field = [body, body_end](int index) { return sentenceField(body, body_end, index); };
 
 	if (starts("ULT"))
@@ -305,12 +311,16 @@ int parse_aprs_nmea(pbuf_t *pb, const char *body, const char *body_end)
 	if (starts("GPGGA,")) // hhmmss.dd,xxmm.dddd,N,yyymm.dddd,E,quality,...
 	{
 		latitude = 2;
-		valid = !field(6).is('0');
+		const Field quality = field(6);
+		valid = quality.end - quality.text == 1 && *quality.text >= '1' && *quality.text <= '9';
 	}
 	else if (starts("GPGLL,")) // xxmm.dddd,N,yyymm.dddd,E,hhmmss.dd,status
 	{
 		latitude = 1;
-		valid = !field(6).is('V');
+		// Legacy GLL ends after the longitude hemisphere. A sentence with
+		// time and status must explicitly report an active fix.
+		const char *afterLongitude = field(4).end;
+		valid = afterLongitude == body_end || *afterLongitude == '*' || field(6).is('A');
 	}
 	else if (starts("GPRMC,")) // hhmmss.dd,status,xxmm.dddd,N,yyymm.dddd,E,knots,course,...
 	{

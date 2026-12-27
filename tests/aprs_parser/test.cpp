@@ -1,6 +1,7 @@
 // Prints every field that the APRS parser reports for a fixed set of packets,
 // and one digest per packet family for truncated and randomly changed packets.
 // run.sh compares the output with expected.txt.
+#include <cassert>
 #include <cctype>
 #include <cmath>
 #include <cstdarg>
@@ -93,6 +94,40 @@ bool load(pbuf_t &frame, const std::string &raw)
     frame.dstname_len = end - gt;
     frame.info_start = colon + 1;
     return true;
+}
+
+void checkNmeaFix()
+{
+    pbuf_t frame{};
+    for (const std::string prefix : {"W1AW-9>APRS:", "GATE>APRS:}W1AW-9>APRS:"})
+    {
+        const auto check = [&](const char *sentence, bool valid) {
+            for (const int includeNul : {0, 1})
+            {
+                assert(load(frame, prefix + sentence));
+                frame.packet_len += includeNul;
+                assert(ParseAPRS::parse_aprs(&frame));
+                assert(frame.packettype & T_POSITION);
+                assert(frame.symbol[0] == '/' && frame.symbol[1] == '>');
+                assert(bool(frame.flags & F_HASPOS) == valid);
+                if (valid)
+                    assert(frame.lat == 49 && frame.lng == -72);
+                else
+                    assert(frame.lat == 0 && frame.lng == 0);
+            }
+        };
+        check("$GPGGA,102705,4900.00,N,07200.00,W,1,04,2.0,75.7,M,47.6,M,,", true);
+        check("$GPGGA,102705,4900.00,N,07200.00,W,,04,2.0,75.7,M,47.6,M,,", false);
+        check("$GPGGA,102705,4900.00,N,07200.00,W", false);
+        check("$GPGGA,102705,4900.00,N,07200.00,W,X,04", false);
+        check("$GPGGA,102705,4900.00,N,07200.00,W,00,04", false);
+        check("$GPGGA,102705,4900.00,N,07200.00,W,0,04", false);
+        check("$GPGGA,102705,4900.00,N,07200.00,W,4,04", true);
+        check("$GPGLL,4900.00,N,07200.00,W,102705,V\r\n", false);
+        check("$GPGLL,4900.00,N,07200.00,W,102705,", false);
+        check("$GPGLL,4900.00,N,07200.00,W,102705,A\r\n", true);
+        check("$GPGLL,4900.00,N,07200.00,W", true);
+    }
 }
 
 void number(const char *name, double value)
@@ -314,6 +349,7 @@ int main(int argc, char **argv)
 {
     if (argc < 3)
         return 2;
+    checkNmeaFix();
     std::vector<Family> families;
     std::vector<std::string> all;
     std::ifstream input(argv[1]);

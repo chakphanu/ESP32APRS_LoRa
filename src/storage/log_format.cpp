@@ -165,7 +165,9 @@ size_t formatTelemetryRow(char *out, size_t capacity, const RowBase &base,
             val = columns.averages[i] && observation.averagedMs > 0
                 ? observation.average : observation.sample;
         }
-        appendCell(text, valid, val, columns.thousandths >> row & 1);
+        // Saved channel numbers can exceed the width of the precision mask.
+        const bool thousandths = valid && ((columns.thousandths >> row) & 1);
+        appendCell(text, valid, val, thousandths);
     }
     return text.endLine();
 }

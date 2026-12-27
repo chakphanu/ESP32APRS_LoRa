@@ -2,26 +2,32 @@
 #include "board/profile.h"
 
 #include <Arduino.h>
-#include "main.h"
 #include "display/runtime.h"
 
 namespace {
 
-const int8_t KNOBDIR[] = {
+DRAM_ATTR const int8_t KNOBDIR[] = {
     0, -1, 1, 0,
     1, 0, 0, -1,
     -1, 0, 0, 1,
     0, 1, -1, 0};
 
-volatile int8_t _oldState;
-
-volatile long _position;        // Internal position (4 times _positionExt)
-volatile long _positionExt;     // External position
-volatile long _positionExtPrev; // External position (used only for direction checking)
-
+// Four quadrature steps per page. Unsigned wrap preserves both phase and page.
+constexpr uint8_t stepsPerPage = 4;
+constexpr uint8_t pageCount = 8;
+uint8_t oldState;
+uint8_t position;
 portMUX_TYPE muxKey = portMUX_INITIALIZER_UNLOCKED;
-int encoder0Pos = 0;
-int encoder0PosPrev = 0;
+
+class EncoderGuard
+{
+public:
+    EncoderGuard() { portENTER_CRITICAL(&muxKey); }
+    ~EncoderGuard() { portEXIT_CRITICAL(&muxKey); }
+    EncoderGuard(const EncoderGuard &) = delete;
+    EncoderGuard &operator=(const EncoderGuard &) = delete;
+};
+
 void IRAM_ATTR doEncoder()
 {
     portENTER_CRITICAL_ISR(&muxKey);
@@ -29,23 +35,10 @@ void IRAM_ATTR doEncoder()
     int sig2 = digitalRead(fw::board::profile.encoder.b);
     int8_t thisState = sig1 | (sig2 << 1);
 
-    if (_oldState != thisState)
+    if (oldState != thisState)
     {
-        _position += KNOBDIR[thisState | (_oldState << 2)];
-        _oldState = thisState;
-        _positionExt = _position >> 2;
-        if (_positionExtPrev != _positionExt)
-        {
-            if (_positionExtPrev > _positionExt)
-            {
-                encoder0Pos--;
-            }
-            else if (_positionExtPrev < _positionExt)
-            {
-                encoder0Pos++;
-            }
-            _positionExtPrev = _positionExt;
-        }
+        position += KNOBDIR[thisState | (oldState << 2)];
+        oldState = thisState;
     }
     portEXIT_CRITICAL_ISR(&muxKey);
 }
@@ -58,17 +51,22 @@ void attachEncoder()
     attachInterrupt(fw::board::profile.encoder.b, doEncoder, CHANGE);
 }
 
-void placeEncoder(uint8_t page) { encoder0PosPrev = encoder0Pos = page; }
+void placeEncoder(uint8_t page)
+{
+    const EncoderGuard guard;
+    position = page * stepsPerPage + position % stepsPerPage;
+}
 
 void showEncoderPage()
 {
-    if (encoder0PosPrev == encoder0Pos)
+    uint8_t page;
+    {
+        const EncoderGuard guard;
+        page = position / stepsPerPage % pageCount;
+    }
+
+    if (curTab == page)
         return;
-    if (encoder0Pos > 7)
-        encoder0Pos = 0;
-    if (encoder0Pos < 0)
-        encoder0Pos = 7;
-    curTab = (uint8_t)encoder0Pos; // Set current tab
-    encoder0PosPrev = encoder0Pos;
+    curTab = page;
     selectDisplayPage();
 }

@@ -46,13 +46,14 @@ class AnswerFilter : public Stream
 public:
     void open(Stream &port) { port_ = &port; }
 
-    void expect(const ModbusQuery &query, ModbusFunction function)
+    bool expect(const ModbusQuery &query, ModbusFunction function)
     {
         slave_ = query.slave;
         function_ = static_cast<uint8_t>(function);
         dataBytes_ = 2 * query.count;
         waitMs_ = query.waitMs;
         sent_ = false;
+        return discardPending();
     }
 
     int available() override
@@ -65,7 +66,7 @@ public:
     int read() override
     {
         if (!sent_)
-            return port_->read(); // The library empties the port before it sends.
+            return -1; // expect() already performed the bounded pre-transmit drain.
         return available() ? frame_[next_++] : -1;
     }
 
@@ -84,21 +85,38 @@ public:
 
     // Between two requests. The rest of a refused answer may still be on its way, and 5 ms
     // are more than the 3.5 characters between two frames at 9600 baud.
-    void waitForSilence()
+    bool waitForSilence()
     {
-        for (int ms = 0, silentMs = 0; silentMs < 5 && ms < 100; ++ms)
+        const uint32_t start = millis();
+        unsigned silentMs = 0;
+        for (unsigned attempt = 0; attempt < 100; ++attempt)
         {
+            if (fw::sensor::parkRequested() || uint32_t(millis() - start) >= 100)
+                return false;
             delay(1);
-            ++silentMs;
-            while (port_->available())
+            if (port_->available() > 0)
             {
-                port_->read();
+                if (!discardPending())
+                    return false;
                 silentMs = 0;
             }
+            else if (++silentMs == 5)
+                return true;
         }
+        return false;
     }
 
 private:
+    // At most one maximum RTU frame per drain. A continuously readable
+    // UART must not keep the worker inside ModbusMaster's flush loop.
+    bool discardPending()
+    {
+        for (unsigned left = 256; left; --left)
+            if (port_->read() < 0)
+                return true;
+        return port_->available() == 0;
+    }
+
     static constexpr uint8_t shortest = 5; // An exception. The library checks the start of a frame here.
 
     void collect()
@@ -194,7 +212,8 @@ fw::bus::ModbusLease *ModbusTransaction::activeLease_ = nullptr;
 
 uint8_t send(const ModbusQuery &query, ModbusFunction function)
 {
-    answerFilter.expect(query, function);
+    if (!answerFilter.expect(query, function))
+        return ModbusMaster::ku8MBResponseTimedOut;
     return function == ModbusFunction::ReadInput ? modbus.readInputRegisters(query.start, query.count)
                                                  : modbus.readHoldingRegisters(query.start, query.count);
 }
@@ -206,7 +225,8 @@ uint8_t request(const ModbusQuery &query, ModbusFunction function, bool &repeat)
     if (result < modbus.ku8MBInvalidSlaveID || !repeat || fw::sensor::parkRequested())
         return result;
     repeat = false;
-    answerFilter.waitForSilence();
+    if (!answerFilter.waitForSilence())
+        return result;
     return send(query, function);
 }
 
@@ -223,8 +243,8 @@ bool readRegisters(const ModbusQuery &query)
     const bool first = holding[query.slave];
     for (const bool useHolding : {first, !first})
     {
-        if (useHolding != first)
-            answerFilter.waitForSilence();
+        if (useHolding != first && !answerFilter.waitForSilence())
+            return false;
         const uint8_t result =
             request(query, useHolding ? ModbusFunction::ReadHolding : ModbusFunction::ReadInput, repeat);
         if (result == modbus.ku8MBSuccess)

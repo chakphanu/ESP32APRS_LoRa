@@ -27,7 +27,9 @@ struct Socket
         stop();
         return false;
     }
-    bool beginPacket(const char *, int) const { return up; }
-    int endPacket() const { return up; }
+    bool endOk = true;
+    unsigned begins = 0, ends = 0;
+    bool beginPacket(const char *, int) { ++begins; return up; }
+    int endPacket() { ++ends; return up && endOk; }
 };
 using NetworkUDP = Socket;

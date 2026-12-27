@@ -450,6 +450,31 @@ void testPzem()
         meter.expect({230.5, 70.0});
     }
 
+    // Continuous input during either drain must not block the sensor worker
+    // or permit sending on a busy line. The next clean read still works.
+    {
+        Fixture meter(PORT_PZEM, 0x45, {SENSOR_VOLTAGE});
+        line.requests.clear();
+        line.received.assign(1024, 0xaa);
+        const uint32_t start = nowMs;
+        assert(!meter.read(readModbusSensor));
+        assert(line.requests.empty() && !line.received.empty() && !meter.rows[0].visable);
+        assert(nowMs - start - 31000 < 110);
+        line.received.clear();
+        line.answer = [](const Bytes &request) {
+            Bytes bytes = frame({request[0], 0x84, 1});
+            bytes.resize(1024, 0xbb);
+            return bytes;
+        };
+        assert(!meter.read(readModbusSensor));
+        assert(line.requests.size() == 1 && !line.received.empty());
+        line.received.clear();
+        line.answer = [](const Bytes &request) { return reply(request[0], request[1]); };
+        assert(meter.read(readModbusSensor));
+        assert(line.requests.size() == 2 && line.requests.back() == request(0x45, 0x04));
+        meter.expect({230.5});
+    }
+
     // One wrong bit anywhere in the answer, or an answer that ends early: no value.
     static Bytes damaged;
     Fixture fixture(PORT_PZEM, 0x01, {SENSOR_VOLTAGE, SENSOR_CURRENT});

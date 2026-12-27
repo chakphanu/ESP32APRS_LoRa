@@ -163,30 +163,29 @@ bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey 
 
 bool pkgTxPushHeard(const char *info, size_t len) { return push(info, len, 0, INET_CHANNEL, nullptr, true); }
 
-static bool sendQueuedInternet(const txQueueType &entry)
+enum class UplinkResult : uint8_t { Sent, Retry, Dropped };
+
+static UplinkResult sendQueuedInternet(const txQueueType &entry)
 {
     if (config.aprs_port != 24580 && (entry.Info[0] == '0' || entry.Info[0] == '1'))
     {
-        // Preserve one-shot CB UDP delivery, including DNS failures.
-        if (aprsUDP.beginPacket("aprs.nakhonthai.net", 8081))
+        // CB is one-shot. A local failure consumes the destination but
+        // must not count as a packet forwarded from RF.
+        char packet[400];
+        const int size = snprintf(packet, sizeof(packet), "user APRSCB pass 9123\n%s\r\n", entry.Info);
+        if (size <= 0 || size_t(size) >= sizeof(packet) ||
+            !aprsUDP.beginPacket("aprs.nakhonthai.net", 8081) ||
+            aprsUDP.write(reinterpret_cast<const uint8_t *>(packet), size) != size_t(size) ||
+            !aprsUDP.endPacket())
         {
-            char packet[400];
-            const int size = snprintf(packet, sizeof(packet), "user APRSCB pass 9123\n%s\r\n", entry.Info);
-            aprsUDP.write((const uint8_t *)packet, size);
-            aprsUDP.endPacket();
-        }
-        else
-        {
-            log_d("APRS-CB UDP send failed (DNS)");
+            log_d("APRS-CB UDP send failed");
+            return UplinkResult::Dropped;
         }
     }
-    else
-    {
-        if (!aprsWriteLine(entry.Info, entry.length))
-            return false;
-    }
+    else if (!aprsWriteLine(entry.Info, entry.length))
+        return UplinkResult::Retry;
     log_d("TX->INET: %s", entry.Info);
-    return true;
+    return UplinkResult::Sent;
 }
 
 static bool transmits(const RadioConfig &radio) { return radio.en && radio.mode != RF_MODE_AIS; }
@@ -301,9 +300,12 @@ void pkgTxSend()
         // Preserve RF-first ordering for packets routed to both outputs, unless RF1 is late.
         if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL & ~late) && aprsUplinkActive())
         {
-            uplinked = sendQueuedInternet(entry);
-            if (uplinked)
+            const UplinkResult result = sendQueuedInternet(entry);
+            uplinked = result == UplinkResult::Sent;
+            if (result != UplinkResult::Retry)
                 pending &= ~INET_CHANNEL;
+            if (!entry.heard && result == UplinkResult::Dropped)
+                ++status.dropCount;
         }
         if ((pending & RF_CHANNEL) && !ax25_stateTx &&
             (uint32_t)(millis() - lastRfTxTime) >= config.tx_timeslot &&

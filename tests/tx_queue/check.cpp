@@ -633,6 +633,40 @@ static void testLostInSleep()
     aprsClient = Socket{};
 }
 
+static void testCbDelivery()
+{
+    const std::string text = "1TEST>APRS:>hello";
+    aprsClient = Socket{};
+    status.rf2inet = status.dropCount = 0;
+    const auto priorPort = config.aprs_port;
+    config.aprs_port = 14580;
+    for (int fault = 0; fault < 3; ++fault)
+    {
+        aprsUDP = Socket{};
+        if (fault == 0) aprsUDP.up = false;
+        if (fault == 1) aprsUDP.remaining = 5;
+        if (fault == 2) aprsUDP.endOk = false;
+        assert(pkgTxPushHeard(text.c_str(), text.size()));
+        pollAfter(100);
+        assert(txIdle() && !status.rf2inet && status.dropCount == unsigned(fault + 1));
+        pollAfter(100);
+        assert(aprsUDP.begins == 1 && aprsUDP.ends == unsigned(fault == 2));
+        assert(aprsClient.output.empty());
+    }
+    aprsUDP = Socket{};
+    assert(pkgTxPushHeard(text.c_str(), text.size()));
+    pollAfter(100);
+    assert(txIdle() && status.rf2inet == 1 && status.dropCount == 3);
+    assert(aprsUDP.begins == 1 && aprsUDP.ends == 1);
+    // Local CB traffic has no heard counter but still counts one failure.
+    aprsUDP.up = false;
+    assert(push(text, INET_CHANNEL));
+    pollAfter(100);
+    assert(txIdle() && status.rf2inet == 1 && status.dropCount == 4);
+    config.aprs_port = priorPort;
+    aprsUDP = Socket{};
+}
+
 static void testConcurrentProducers()
 {
     config.tx_timeslot = 0;
@@ -676,6 +710,7 @@ int main()
     testRestart(true);
     testHeard();
     testLostInSleep();
+    testCbDelivery();
     testConcurrentProducers();
 #ifdef RF2
     constexpr int radios = 2;

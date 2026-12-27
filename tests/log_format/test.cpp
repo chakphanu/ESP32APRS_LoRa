@@ -198,6 +198,20 @@ void telemetryRows()
     assert(telemetryRow(columns, nullptr, still) == PREFIX "7.76,82,,,,,\r\n");
 }
 
+void invalidTelemetryChannels()
+{
+    // A settings file may contain any byte. Every nonzero channel keeps its
+    // column, but only a valid sensor may index the precision mask.
+    TelemetryColumns columns{};
+    columns.channels[0] = 33;
+    columns.channels[1] = 1;
+    columns.channels[2] = 255;
+    columns.thousandths = 1;
+    const Readings readings = readingsOf({1.125});
+    assert(telemetryRow(columns, &readings) == PREFIX "7.76,82,,1.125,\r\n");
+    assert(telemetryRow(columns, nullptr) == PREFIX "7.76,82,,,\r\n");
+}
+
 void weather()
 {
     fw::sensor::SensorSnapshot sensors{};
@@ -268,6 +282,7 @@ int main()
     telemetryHeaders();
     numbers();
     telemetryRows();
+    invalidTelemetryChannels();
     weather();
     reuse();
     std::puts("log format passed");
