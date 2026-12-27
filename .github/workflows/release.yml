@@ -42,7 +42,13 @@ jobs:
           name=$(basename "$app" .bin)
           mkdir out
           cp "$app" "out/$name.bin"
-          cp ".pio/build/$ENV/firmware.factory.bin" "out/${name}_factory.bin"
+          factory=".pio/build/$ENV/firmware.factory.bin"
+          # The old platform writes none.
+          if [ ! -e "$factory" ]; then
+            pio project metadata -e "$ENV" --json-output-path metadata.json
+            python3 tools/factory_image.py metadata.json "$ENV" "$app" "$factory"
+          fi
+          cp "$factory" "out/${name}_factory.bin"
       - uses: actions/upload-artifact@v7
         with:
           name: firmware-${{ matrix.env }}
