@@ -35,8 +35,9 @@ static uint64_t findMemoryPins()
 // formatting after every byte of the intended partition was read as erased.
 static bool mountSettings()
 {
-    constexpr char label[] = "spiffs";
-    constexpr char mount[] = "/littlefs";
+    // The VFS keeps the address of the base path as long as the mount lasts.
+    static constexpr char label[] = "spiffs";
+    static constexpr char mount[] = "/littlefs";
     if (LITTLEFS.begin(false, mount, 10, label))
         return true;
     const auto *partition = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
