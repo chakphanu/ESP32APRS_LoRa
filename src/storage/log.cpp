@@ -5,7 +5,6 @@
 #include "main.h"
 #include "aprs/position.h"
 #include "config_persistence.h"
-#include "gnss/clock.h"
 #include "log_format.h"
 #include "parse_aprs.h"
 #include "position/gnss.h"
@@ -16,6 +15,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <unistd.h>
 #include <new>
 
@@ -26,24 +26,6 @@ using fw::position::PositionData;
 using fw::sensor::SensorSnapshot;
 using fw::storage::LogKind;
 using fw::storage::TelemetryColumns;
-
-// The time now, after a look at the receiver.
-time_t syncClock(const PositionData &gnss)
-{
-    if (gnss.timeValid)
-    {
-        // Decode the committed receiver date/time like TinyGPS++.
-        tmElements_t utc{};
-        utc.Year = gnss.year() - 1970;
-        utc.Month = gnss.month();
-        utc.Day = gnss.day();
-        utc.Hour = gnss.hour();
-        utc.Minute = gnss.minute();
-        utc.Second = gnss.second();
-        fw::gnss::syncClock(utc);
-    }
-    return time(nullptr);
-}
 
 // Without a current speed/course reading (motionValid false) the receiver
 // gives no motion: speed and course keep the caller's values. The position
@@ -317,7 +299,7 @@ void logTelemetry(TelemetryPlan &plan, LogKind kind,
         gnssStatus = fw::gnss::copyLatest(gnss);
         fix = &gnss.value;
     }
-    const time_t nowTime = syncClock(*fix);
+    const time_t nowTime = time(nullptr);
 
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
@@ -362,11 +344,7 @@ void logDigi(const fw::position::PositionData &row)
 
 void logWeather(const fw::storage::WeatherLog &report)
 {
-    time_t nowTime;
-    if (report.gnssBusy)
-        time(&nowTime);
-    else
-        nowTime = syncClock(report.gnss);
+    const time_t nowTime = time(nullptr);
     struct tm tmstruct;
     getLocalTime(&tmstruct, 100);
 

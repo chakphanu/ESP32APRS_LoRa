@@ -111,9 +111,12 @@ public:
 
     // A disconnect can be followed by a new connection between two reads.
     uint32_t inputSession();
+    // A stale reader gets -1 without consuming the next session's bytes.
+    int readForSession(uint32_t expected);
 
 private:
     // One packet at a time. A wait on changed releases the lock.
+    int readLocked();
     std::mutex inputMutex;
     std::condition_variable changed;
     uint32_t session = 0;

@@ -1,3 +1,4 @@
+#include "telemetry_message.h"
 #include "parse_internal.h"
 #include "aprs/telemetry_owner.h"
 
@@ -440,11 +441,7 @@ int parsePacket(pbuf_t *pb)
 			pb->packettype |= T_NWS;
 
 		// Is it perhaps TELEMETRY related "message" ?
-		if (message_end - body >= 15 && body[9] == ':' &&
-			(memcmp(body + 9, ":PARM.", 6) == 0 ||
-			 memcmp(body + 9, ":UNIT.", 6) == 0 ||
-			 memcmp(body + 9, ":EQNS.", 6) == 0 ||
-			 memcmp(body + 9, ":BITS.", 6) == 0))
+		if (isTelemetryMessage(body, message_end - body))
 		{
 			pb->packettype &= ~T_MESSAGE;
 			pb->packettype |= T_TELEMETRY;

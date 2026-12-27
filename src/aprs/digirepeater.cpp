@@ -33,6 +33,17 @@ int digiProcess(AX25Msg &Packet)
         return 0;
     }
 
+    // Apply internet path exclusions before any trace can rewrite the path.
+    for (idx = 0; idx < Packet.rpt_count; ++idx)
+    {
+        const char *hop = Packet.rpt_list[idx].call;
+        if (!strncmp(hop, "qA", 2) || !strncmp(hop, "TCP", 3))
+        {
+            digiLog.DropRx++;
+            return 0;
+        }
+    }
+
     // Destination SSID Trace
     if (Packet.dst.ssid > 0)
     {
@@ -113,24 +124,6 @@ int digiProcess(AX25Msg &Packet)
         {
             digiLog.DropRx++;
             return 0; // NO PATH
-        }
-    }
-
-    for (idx = 0; idx < Packet.rpt_count; idx++)
-    {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "qA", 2))
-        {
-            digiLog.DropRx++;
-            return 0;
-        }
-    }
-
-    for (idx = 0; idx < Packet.rpt_count; idx++)
-    {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "TCP", 3))
-        {
-            digiLog.DropRx++;
-            return 0;
         }
     }
 

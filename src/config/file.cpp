@@ -378,7 +378,9 @@ LoadResult loadConfiguration(const char *filename, Configuration &config)
         log_d("%s unusable, trying %s", filename, backupFile);
         state = loadConfigFile(backupFile, config, backupSize, result);
         unreadable = unreadable || state == FileState::Unreadable;
-        if (state == FileState::Loaded)
+        // A transient read failure does not prove that the primary is damaged.
+        // A backup may predate an upload, so only repair a missing or damaged file.
+        if (state == FileState::Loaded && !unreadable)
         {
             // Never reserialize into the only good copy. A failed repair
             // must still return the loaded settings to avoid a factory reset.
@@ -394,6 +396,6 @@ LoadResult loadConfiguration(const char *filename, Configuration &config)
     }
     xSemaphoreGive(cfg_mutex);
     result.loaded = state == FileState::Loaded;
-    result.mustKeep = !result.loaded && (unreadable || state == FileState::NoMemory);
+    result.mustKeep = unreadable || state == FileState::NoMemory;
     return result;
 }

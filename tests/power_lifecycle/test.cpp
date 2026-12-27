@@ -28,6 +28,7 @@
 #include "board/pmu.h"
 #include "board/profile.h"
 #include "app/statistics.h"
+#include "app/firmware_update.h"
 #include "board/pmu_bus.h"
 #include "radio/rest_claim.h"
 #include "config_persistence.h"
@@ -1063,6 +1064,24 @@ void tickClaimRace(int mode)
     check(awake() && timeSleep.load() == now + 5000 && !count(Event::PowerOff) &&
           !count(Event::SensorPark) && !count(Event::Pause),
           "Sleep check CAS overwrote a concurrent tracker postponement");
+}
+
+void updateDuringStandby(int mode)
+{
+    begin(mode);
+    check(fw::beginUpdate() == fw::UpdateStart::Ok, "Cannot start update");
+    advance(31000);
+    check(!count(Event::DeepSleep) && !count(Event::LightSleep) && fw::updateRuns(),
+          "Sleep interrupted an update");
+    fw::endUpdate();
+    onPause = [] {
+        check(fw::beginUpdate() == fw::UpdateStart::Busy, "Update started during sleep");
+    };
+    try { advance(); } catch (const DeepSleep &) {}
+    check(count(mode == MODE_C ? Event::DeepSleep : Event::LightSleep) == 1,
+          "Sleep did not resume after a failed update");
+    check(fw::beginUpdate() == fw::UpdateStart::Ok, "Sleep did not release admission");
+    fw::endUpdate();
 }
 
 void normalC()
@@ -2661,6 +2680,7 @@ int main(int argc, char **argv)
                             test.substr(7, test.size() - 9));
         else if (test == "tick_claim_a") tickClaimRace(MODE_A);
         else if (test == "tick_claim_b") tickClaimRace(MODE_B);
+        else if (test == "ota_b" || test == "ota_c") updateDuringStandby(test.back() == 'b' ? MODE_B : MODE_C);
         else if (test == "normal_a") normal(MODE_A);
         else if (test == "usb_b") usbHostB();
         else if (test == "usb_late_b") usbHostLateB();

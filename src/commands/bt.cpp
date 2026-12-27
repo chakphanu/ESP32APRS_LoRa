@@ -54,19 +54,19 @@ void sendFrameToAir(const AX25FrameView &frame)
 }
 
 // Takes what has arrived, without waiting.
-void readTncLines(fw::tnc::LineAssembler &line)
+void readTncLines(fw::tnc::LineAssembler &line, uint32_t session)
 {
     const uint32_t now = millis();
     for (int left = bytesPerPass; left > 0; --left)
     {
-        const int c = port().read();
+        const int c = readForSession(session);
         if (c < 0)
         {
-            if (line.idle(now))
+            if (line.idle(now) && session == inputSession())
                 sendLineToAir(line.data(), line.size());
             break;
         }
-        if (line.feed(static_cast<char>(c), now, false))
+        if (line.feed(static_cast<char>(c), now, false) && session == inputSession())
             sendLineToAir(line.data(), line.size());
     }
 }
@@ -96,7 +96,7 @@ struct AtLine
         const int waiting = port().available();
         for (int i = 0; i < waiting && i < bytesPerPass; ++i)
         {
-            const int byte = port().read();
+            const int byte = readForSession(session);
             if (byte < 0)
                 return;
             if (!config.at_cmd_bluetooth)
@@ -202,14 +202,14 @@ void serviceBluetooth()
     // stays there reaches the next reader, and hangs the host task in the next write.
     if (!open || config.bt_mode < 1 || config.bt_mode > 3)
     {
-        for (int left = bytesPerPass; left > 0 && port().read() >= 0; --left)
+        for (int left = bytesPerPass; left > 0 && readForSession(session) >= 0; --left)
         {
         }
         return;
     }
     if (config.bt_mode == 1)
     { // TNC2RAW MODE
-        readTncLines(line);
+        readTncLines(line, session);
         return;
     }
     if (config.bt_mode == 3)
@@ -224,7 +224,13 @@ void serviceBluetooth()
     { // KISS MODE
         const size_t length = port().available();
         for (size_t i = 0; i < length; i++)
-            kiss.feed((uint8_t)port().read());
+        {
+            const int byte = readForSession(session);
+            // FEND can dispatch the frame synchronously.
+            if (byte < 0 || (byte == FEND && session != inputSession()))
+                break;
+            kiss.feed(static_cast<uint8_t>(byte));
+        }
     }
 }
 

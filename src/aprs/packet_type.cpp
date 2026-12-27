@@ -1,3 +1,4 @@
+#include "telemetry_message.h"
 #include "aprs/packet_type.h"
 #include "position_format.h"
 #include <cstring>
@@ -94,12 +95,7 @@ uint16_t pkgType(const char *raw, size_t length) noexcept
         break;
     }
     case ':':
-        if ((length == unknownLength ? strnlen(body, 14) == 14 : length > 14) && body[9] == ':' &&
-            (memcmp(body + 10, "PARM", 4) == 0 ||
-             memcmp(body + 10, "UNIT", 4) == 0 ||
-             memcmp(body + 10, "EQNS", 4) == 0 ||
-             memcmp(body + 10, "BITS", 4) == 0) &&
-            (length == unknownLength || !memchr(body, 0, 9)))
+        if (fw::aprs::isTelemetryMessage(body, length == unknownLength ? strnlen(body, 15) : length - 1))
         {
             type |= FILTER_TELEMETRY;
         }

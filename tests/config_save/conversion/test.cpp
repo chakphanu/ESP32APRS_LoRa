@@ -77,4 +77,29 @@ int main()
     check(config, 90);
     assert(settingsUntouched());
     puts("Converted settings survive a trial");
+
+    // A conversion is pending when a newer primary arrives. Reload can only
+    // read the older backup, so keep the live settings and cancel the write.
+    using namespace fw::config_paths;
+    const std::string newer = LITTLEFS.files.at(primaryFile);
+    std::string older;
+    serializeJson(doc, older);
+    LITTLEFS.files[primaryFile] = older;
+    assert(reload() == ReloadResult::Loaded);
+    check(config, 60);
+    {
+        Edit edit;
+        config.trk_interval = 75;
+    }
+    LITTLEFS.files[primaryFile] = newer;
+    LITTLEFS.files[backupFile] = older;
+    const auto before = LITTLEFS.files;
+    LITTLEFS.readable[primaryFile] = 8;
+    assert(reload() == ReloadResult::Failed);
+    check(config, 75);
+    LITTLEFS.readable.clear();
+    service();
+    assert(LITTLEFS.files == before);
+    assert(reload() == ReloadResult::Loaded);
+    check(config, 90);
 }

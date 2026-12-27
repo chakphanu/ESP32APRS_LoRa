@@ -632,6 +632,9 @@ class SX126x: public PhysicalLayer {
     */
     int16_t startTransmit(uint8_t* data, size_t len, uint8_t addr = 0) override;
 
+    // Reports when DIO1 can identify TX_DONE even if SetTx times out.
+    int16_t startTransmit(uint8_t* data, size_t len, uint8_t addr, bool& txIrqArmed);
+
     /*!
       \brief Clean up after transmission is done.
       \returns \ref status_codes

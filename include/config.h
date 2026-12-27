@@ -543,8 +543,8 @@ struct LoadResult
     // The settings are now different from the file, because an older version has written
     // it. Save them once after the start.
     bool converted = false;
-    // Not loaded, but the file may be good: there was no memory for it, or the flash gave
-    // an error. Save nothing over it.
+    // A read or allocation failed. The primary may still be good, even when a
+    // backup loaded into RAM. Never write the fallback over the primary.
     bool mustKeep = false;
     // Bit 0 and 1: the stored power of this radio was too much for the PA of the board.
     uint8_t lowered = 0;

@@ -280,6 +280,13 @@ ReloadResult reload()
 
     // Start with the current values because the file can omit fields.
     const LoadResult file = loadConfiguration(config_paths::primaryFile, *draft.candidate);
+    if (file.mustKeep)
+    {
+        // Keep the live settings. A pending conversion could overwrite a newer
+        // primary after the reload slot is released.
+        dropOwedSave();
+        return ReloadResult::Failed;
+    }
     if (!file)
         return ReloadResult::Failed;
 

@@ -17,6 +17,7 @@ struct MockNus : MockSerial
 {
     uint32_t session = 0;
     uint32_t inputSession() const { return session; }
+    int readForSession(uint32_t expected) { return session == expected ? read() : -1; }
     bool peer = false;
     bool isConnected() const { return peer; }
     int starts = 0;

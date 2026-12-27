@@ -167,10 +167,15 @@ bool advanceGnssStartup(bool &commandSent)
 
 // At -Os both ESP32 targets otherwise add a call for every NMEA byte.
 [[gnu::always_inline]]
-inline void encodeGnssByte(char c)
+inline void encodeGnssByte(char c, tmElements_t &receivedUtc)
 {
-    if (gps.encode(c))
-        fw::gnss::updatePosition(gps);
+    if (!gps.encode(c))
+        return;
+    fw::gnss::updatePosition(gps);
+    // Only RMC commits a date. Consume its update immediately, before a GGA
+    // can replace the time (possibly with the next day's time).
+    if (gps.date.isUpdated() && gps.time.isUpdated())
+        receivedUtc = receiverTime();
 }
 
 // A sentence already in progress belongs to its original source. Skip a new
@@ -282,13 +287,15 @@ void taskGPS(void *pvParameters)
 
         if (channel != 0)
         {
+            // No RMC from an earlier pass may survive until the timer is due.
+            tmElements_t receivedUtc{};
             if (port)
             {
                 Stream &stream = *port.stream;
                 for (c = firstGnssByte(stream, awaitSentenceStart);
                      c >= 0; c = stream.available() ? stream.read() : -1)
                 {
-                    encodeGnssByte((char)c);
+                    encodeGnssByte((char)c, receivedUtc);
                     // Only build/forward NMEA lines while somebody is
                     // watching the GNSS terminal. The old webServiceBegin
                     // gate kept the terminal empty whenever the web service
@@ -338,7 +345,7 @@ void taskGPS(void *pvParameters)
                              c >= 0; c = fw::settings::generation() == peer.generation && gnssClient.available()
                                             ? gnssClient.read() : -1)
                         {
-                            encodeGnssByte(c);
+                            encodeGnssByte(c, receivedUtc);
                             if (fw::web::someoneWatches(fw::web::Live::Nmea))
                             {
                                 if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))
@@ -394,17 +401,13 @@ void taskGPS(void *pvParameters)
                           gnssName, gnssRxPin, gnssBaudRate);
             }
 
-            if (gps.time.isValid())
+            // Keep clock and RTC I/O out of the byte loop. Ignore a fix held
+            // for more than a second while draining a long burst.
+            if (receivedUtc.Month && gps.date.age() <= 1000 && gnssTimeTimer.due(millis()))
             {
-                if (gps.time.isUpdated())
-                {
-                    if (gnssTimeTimer.due(millis()))
-                    {
-                        gnssTimeTimer.restart(millis(), 10000);
-                        if (fw::gnss::syncClock(receiverTime()))
-                            log_d("The clock was set by the GNSS receiver");
-                    }
-                }
+                gnssTimeTimer.restart(millis(), 10000);
+                if (fw::gnss::syncClock(receivedUtc))
+                    log_d("The clock was set by the GNSS receiver");
             }
         }
 

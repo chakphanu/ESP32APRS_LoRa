@@ -173,7 +173,12 @@ void handleIncomingAPRS(const char *line)
         text = fw::messages::trim(text);
         if (text.empty())
             return;
-        fw::messages::storeReceived(from, message, text);
+        // Only acknowledge a message that the receiver can actually show.
+        if (fw::messages::storeReceived(from, message, text) < 0)
+        {
+            ++status.dropCount;
+            return;
+        }
         if (!message.number.empty())
             sendAck(message.from, message.number);
         // Chat never runs as a command. offer() has taken those that may run.

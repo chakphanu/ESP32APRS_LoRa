@@ -1540,12 +1540,21 @@ int16_t RadioHal<T>::stopPa()
 template <typename T>
 int16_t RadioHal<T>::startTransmit(uint8_t *data, size_t len, uint8_t addr)
 {
+    bool txIrqArmed = false;
     int16_t state = settingsKept<T>(module);
     if (state == RADIOLIB_ERR_NONE)
-        state = radio->startTransmit(data, len, addr);
+    {
+        if constexpr (sx127x)
+            state = radio->startTransmit(data, len, addr);
+        else
+            state = radio->startTransmit(data, len, addr, txIrqArmed);
+    }
     // RadioLib needs some ms to load the frame. After a reset in that time the PA is
     // on with the wrong settings: the caller ends that at once.
-    return state == RADIOLIB_ERR_NONE ? settingsKept<T>(module) : state;
+    if (state == RADIOLIB_ERR_NONE)
+        state = settingsKept<T>(module);
+    checkTxDoneOnStop = txIrqArmed && state != RADIOLIB_ERR_NONE;
+    return state;
 }
 
 // The transmit() of RadioLib moves the RF switch before it turns the PA off.
@@ -1582,9 +1591,14 @@ bool RadioHal<T>::transmitDone()
 }
 
 template <typename T>
-int16_t RadioHal<T>::finishTransmit()
+int16_t RadioHal<T>::finishTransmit(bool *sent)
 {
     const int16_t state = stopPa();
+    // The frame may finish during either BUSY wait. Sample the latched pin
+    // before clearing the IRQ, even when standby could not be confirmed.
+    if (checkTxDoneOnStop && sent && transmitDone())
+        *sent = true;
+    checkTxDoneOnStop = false;
     if (state == RADIOLIB_ERR_NONE)
         radio->finishTransmit(); // Clears the interrupt and moves the switch.
     return state;

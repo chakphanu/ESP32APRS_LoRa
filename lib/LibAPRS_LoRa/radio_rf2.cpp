@@ -292,9 +292,9 @@ constexpr RadioPort rf2Port{
     rf2Format, captureRf2Settings, pollRf2, rf2MayRest, dropRf2Frame, &rf2TxActive};
 
 // Ends a transmit. The receiver starts only when the PA is off.
-static void endRf2Tx(bool sent)
+static bool endRf2Tx(bool sent)
 {
-    const int16_t ended = radioHal1->finishTransmit();
+    const int16_t ended = radioHal1->finishTransmit(&sent);
     // Keep its place until it is clear whether the chip was lost.
     const bool kept = !sent && !rf2Repeats && rf2Frame && tx2PutBack(rf2Frame, rf2FrameLen);
     if (!kept)
@@ -311,6 +311,7 @@ static void endRf2Tx(bool sent)
     rf2Repeats = kept && rf2Link.state() == fw::radio::LinkState::Failed;
     if (kept && !rf2Repeats)
         clearRf2Frame();
+    return sent;
 }
 
 // Starts the queued RF2 frame; a later pass finishes it, so waiting for the
@@ -342,15 +343,13 @@ static bool startRf2Frame(const fw::radio::LinkFacts &facts)
         return true;
     }
     log_d("[RF2] TX failed, code %d", state);
-    endRf2Tx(false);
-    return false;
+    return endRf2Tx(false);
 }
 
 static bool finishRf2Frame(bool done)
 {
     log_d("[RF2] TX %s in %lums", done ? "done" : "timeout", millis() - rf2Link.snapshot().sinceMs);
-    endRf2Tx(done);
-    return done;
+    return endRf2Tx(done);
 }
 
 // A frame can end between claimReceiver() and the interrupt mask of the transmit.

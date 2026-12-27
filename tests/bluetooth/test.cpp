@@ -179,6 +179,14 @@ static void atLines()
     ++nus.session;
     more("AT\n");
     assert(command == "AT");
+    onReadByte = [] {
+        ++nus.session;
+        port.input = "AT\n";
+    };
+    receive(3, "AT+SF=12\n");
+    assert(command.empty() && port.input == "AT\n");
+    pass();
+    assert(command == "AT" && port.input.empty());
     onLineEnd = [] { ++nus.session; };
     receive(3, "AT\n");
     assert(command.empty());
@@ -269,6 +277,24 @@ static void tncLines()
     assert(sent == Lines{a});
 
 #ifndef CONFIG_IDF_TARGET_ESP32
+    // A reconnect between reads must leave the new line for a fresh parser.
+    receive(1, "N0CALL>APRS:old");
+    onReadByte = [] {
+        ++nus.session;
+        port.input = "N0CALL>APRS:a\n";
+    };
+    more("x");
+    assert(sent.empty() && port.input == a + "\n");
+    pass();
+    assert(sent == Lines{a} && port.input.empty());
+
+    // The peer can leave just after the terminator was consumed.
+    onLineEnd = [] { ++nus.session; };
+    receive(1, b + "\n");
+    assert(sent.empty());
+    more("", 1000);
+    assert(sent.empty());
+
     // Nothing of one connection reaches the next.
     receive(1, "N0CALL>APRS:old");
     nus.peer = false;
@@ -311,6 +337,27 @@ static void kissFrames()
     assert(sent == Lines{head + ">a longer text of the app"});
     receive(2, frame(">short"));
     assert(sent == Lines{head + ">short"});
+
+#ifndef CONFIG_IDF_TARGET_ESP32
+    // The first FEND of the new peer must not close an old frame.
+    static const std::string fresh = frame(">new");
+    receive(2, whole.substr(0, whole.size() - 3));
+    onReadByte = [] {
+        ++nus.session;
+        port.input = fresh;
+    };
+    more(whole.substr(whole.size() - 3));
+    assert(sent.empty() && port.input == fresh);
+    pass();
+    assert(sent == Lines{head + ">new"} && port.input.empty());
+
+    receive(2, whole.substr(0, whole.size() - 1));
+    onReadByte = [] { ++nus.session; };
+    more(whole.substr(whole.size() - 1));
+    assert(sent.empty());
+    more(fresh);
+    assert(sent == Lines{head + ">new"});
+#endif
 
     // The next frame overwrites the parser buffer during the same pass.
     const std::string longest = ">" + std::string(AX25_MAX_INFO_LEN - 1, 'x');

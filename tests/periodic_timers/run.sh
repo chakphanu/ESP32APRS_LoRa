@@ -24,7 +24,7 @@ maintenance = (source / "src/app/maintenance.cpp").read_text()
 gnss = (source / "src/gnss/task.cpp").read_text()
 status = re.search(r"^ +if \(gnssStatusTimer\.due.*?restart\(millis\(\), 30000\);\n", gnss, re.M | re.S).group()
 (out / "gnss_status.inc").write_text(status + "                ++reports;\n            }\n")
-start = gnss.index("            if (gps.time.isValid())")
+start = gnss.index("            if (receivedUtc.Month")
 (out / "gnss_time.inc").write_text(gnss[start:gnss.index("        }\n\n        // Age the published fix")])
 
 # taskAPRS without the reception. millis() and unsigned long are 32 bits on the ESP32.

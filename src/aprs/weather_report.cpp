@@ -106,7 +106,7 @@ bool fw::aprs::selectWeatherPosition(fw::wx::ReportFrame &frame)
         mslAltitude = plan.alt;
         if (plan.log)
         {
-            // The log keeps taking its clock and motion from the receiver.
+            // The log takes its motion estimate from the receiver.
             const auto status = fw::gnss::capturePosition(position);
             if (status == ReadStatus::Ok)
                 frame.gnss = position.value;

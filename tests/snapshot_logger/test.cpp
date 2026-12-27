@@ -177,7 +177,7 @@ Role roles[] = {
 
 void call(const Role &entry)
 {
-    // A fixed row: the logger reads the GNSS publication for clock and motion.
+    // A fixed row: the logger reads the GNSS publication for motion.
     entry.logPosition(fw::position::fixed(13.25, 100.5, 42.5));
     assert(!settingsLocked);
 }
@@ -467,15 +467,25 @@ void checkPositionLog(const Role &entry)
 
     reset();
     fix = positionSource.value;
-    fix.timeValid = true;
+    fix.timeValid = fix.dateValid = true;
     fix.date = 141123;
     fix.time = 22150012;
-    positionSource.value.timeValid = false;
     entry.logPosition(fix);
-    assert(makeTimeCalls == 1 && synced != 0 && lastTimeStamp == synced);
-    assert(decoded.Year == 53 && decoded.Month == 11 && decoded.Day == 14);
-    assert(decoded.Hour == 22 && decoded.Minute == 15 && decoded.Second == 0);
+    assert(!makeTimeCalls && !synced && !rtcWrites && fakeNow == 1700000000);
     assert(gnssCopies == 0);
+
+    // A silent receiver retains its last committed date and time. Repeated
+    // fixed-position logs must follow the running clock, never that snapshot.
+    reset();
+    fix.valid = fix.motionValid = false;
+    positionSource.value = fix;
+    fakeNow = 1700000160;
+    call(entry);
+    assert(lines.back().rfind("2023-11-14 22:16:00,", 0) == 0);
+    fakeNow += 60;
+    call(entry);
+    assert(lines.back().rfind("2023-11-14 22:17:00,", 0) == 0);
+    assert(!makeTimeCalls && !synced && !rtcWrites && fakeNow == 1700000220);
 }
 
 void checkWeather()
@@ -575,20 +585,14 @@ void checkWeather()
     assert(LastLat == 13.1 && LastLng == 100.2);
 
     reset();
-    gnss.timeValid = true;
-    gnss.dateValid = false;
+    gnss.timeValid = gnss.dateValid = true;
+    gnss.valid = gnss.motionValid = false;
     gnss.date = 141123;
     gnss.time = 22150012;
+    fakeNow = 1700000160;
     logWeather(report);
-    assert(makeTimeCalls == 1);
-    assert(decoded.Year == 53 && decoded.Month == 11 && decoded.Day == 14);
-    assert(decoded.Hour == 22 && decoded.Minute == 15 && decoded.Second == 0);
-    assert(synced == 1700000100 && lastTimeStamp == synced && fakeNow == synced);
-#if FW_HAS_PCF85063
-    assert(rtcWrites == 1);
-#else
-    assert(rtcWrites == 0);
-#endif
+    assert(lines.back().rfind("2023-11-14 22:16:00,", 0) == 0);
+    assert(!makeTimeCalls && !synced && !rtcWrites && fakeNow == 1700000160);
 }
 
 void simpleWeather()

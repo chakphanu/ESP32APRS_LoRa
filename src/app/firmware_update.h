@@ -12,4 +12,15 @@ UpdateStart beginUpdate();
 void endUpdate();
 bool updateRuns();
 
+// Hold the same admission slot through sleep preparation and rollback.
+class SleepClaim {
+    bool held;
+public:
+    SleepClaim();
+    ~SleepClaim();
+    SleepClaim(const SleepClaim &) = delete;
+    SleepClaim &operator=(const SleepClaim &) = delete;
+    explicit operator bool() const { return held; }
+};
+
 } // namespace fw

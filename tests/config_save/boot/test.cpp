@@ -75,6 +75,10 @@ int main()
     expect({false, false, false}, "load factory forget save saved");
     // The file may be good: nothing is written and the key stays.
     expect({false, false, true}, "load factory keep");
+    // An unreadable primary with a usable backup. Even a converted backup
+    // must stay in RAM without a scheduled save.
+    expect({true, false, true}, "load keep");
+    expect({true, true, true}, "load keep");
     puts("What a start writes passed");
 
     using fw::settings::pinRange;

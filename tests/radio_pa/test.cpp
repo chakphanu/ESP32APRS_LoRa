@@ -785,6 +785,37 @@ static void busyAfterTransfer(const Radio &radio)
         recovers(each);
 }
 
+// The frame can finish during the SetTx wait or while trying to stop
+// the PA. An earlier timeout with RX_DONE high must still allow a retry.
+static void busyWithIrq(const Radio &radio)
+{
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
+    if (!chip)
+        return;
+    radio.config.cad = false;
+    if (!setUpRadio(radio))
+        unsafe("failed to disable CAD", 0);
+    for (const unsigned duration : {20000u, 1500000u, 0u})
+    {
+        const bool lateRx = duration == 0;
+        const unsigned before = chip->sent;
+        chip->lateFrame = lateRx;
+        chip->stickAfterCommand = lateRx ? RADIOLIB_SX126X_CMD_SET_PACKET_PARAMS : RADIOLIB_SX126X_CMD_SET_TX;
+        chip->txUs = duration;
+        char text[] = "N0CALL>APE32L:>test";
+        radio.send(reinterpret_cast<uint8_t *>(text), strlen(text), millis());
+        passes(1);
+        if (!chip->stuck || chip->paOn || !level[chip->wiring.irq] || chip->lateFrame ||
+            chip->sent != before + !lateRx || radio.port.link.status().code != RADIOLIB_ERR_SPI_CMD_TIMEOUT)
+            unsafe("missing IRQ during BUSY timeout", 0);
+        chip->stickAfterCommand = -1;
+        chip->txUs = 20000;
+        passes(12);
+        if (!chip->receives() || chip->sent != before + 1 || chip->frames != chip->sent)
+            unsafe("wrong retry after BUSY timeout with IRQ high", 0);
+    }
+}
+
 // The chip is still on air when the driver gives up.
 static void overrun(const Radio &radio)
 {
@@ -1292,6 +1323,7 @@ int main(int argc, char **argv)
                 return count;
             };
             check("BUSY after SPI", busyAfterTransfer, Fault::None, 0);
+            check("BUSY with IRQ", busyWithIrq, Fault::None, 0);
             check("overrun", overrun, Fault::None, 0);
             check("long frame", longFrame, Fault::None, 0);
             check("late receive", lateReceive, Fault::None, 0);

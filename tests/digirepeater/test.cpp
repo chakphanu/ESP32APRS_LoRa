@@ -1,5 +1,6 @@
 // The digipeater puts its own call into a path only while the path has room.
 #include "main.h"
+#include <initializer_list>
 #include "digirepeater.h"
 #include <cassert>
 #include <cstdio>
@@ -55,6 +56,17 @@ static void dropped(AX25Msg &msg)
 
 int main()
 {
+    for (const char *hop : {"TCPIP", "TCPXX", "qAR"})
+        for (unsigned ssid = 0; ssid <= 7; ++ssid)
+        {
+            AX25Msg blocked = packet(ssid, 2, "WIDE1", 1);
+            std::strcpy(blocked.rpt_list[1].call, hop);
+            const unsigned before = digiLog.DropRx;
+            assert(digiProcess(blocked) == 0 && digiLog.DropRx == before + 1);
+            assert(blocked.dst.ssid == ssid && !blocked.rpt_flags && blocked.rpt_count == 2);
+            assert(!std::strcmp(blocked.rpt_list[0].call, "WIDE1"));
+        }
+
     // Destination SSID trace.
     AX25Msg msg = packet(2, 7, nullptr, 0);
     inserted(msg, 7);

@@ -40,7 +40,7 @@ template<class T> float RadioHal<T>::getFrequencyError(bool autocorrect){printf(
 template<class T> int16_t RadioHal<T>::fixedPacketLengthMode(uint8_t n){radio->f().fixedLength=n;printf("RF%d fixed %u\n",radio->channel(),n);auto &f=radio->f();if(const int once=f.fixedOnce.take())return once;if(f.fixedSkip>0){--f.fixedSkip;return 0;}return f.fixedResult;}
 template<class T> int16_t RadioHal<T>::transmit(uint8_t *p,size_t n,uint32_t limitMs,bool &sent){assert(limitMs>=100);const int16_t code=radio->transmit(p,n,0);sent=code==0;return code;}
 template<class T> int16_t RadioHal<T>::startTransmit(uint8_t *p,size_t n,uint8_t addr){return radio->startTransmit(p,n,addr);}
-template<class T> int16_t RadioHal<T>::finishTransmit(){return radio->finishTransmit();}
+template<class T> int16_t RadioHal<T>::finishTransmit(bool *){return radio->finishTransmit();}
 template<class T> bool RadioHal<T>::release(bool responds){printf("RF%d release %d\n",radio->channel(),responds);return responds && !radio->f().absent;}
 // Not in the trace: these only read.
 template<class T> bool RadioHal<T>::transmitDone(){const auto &f=radio->f();return f.irqPin<0?!f.lateFrame:f.irqPin;}

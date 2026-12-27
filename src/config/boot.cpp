@@ -56,8 +56,9 @@ void loadBootConfiguration()
     fw::settings::loweredDrives = file.lowered;
     if (file.mustKeep)
     {
-        log_e("Factory settings until the next restart, and no saves: the settings file may still be good");
-        defaultConfig(config);
+        log_e("No saves until the next restart: the settings file may still be good");
+        if (!file)
+            defaultConfig(config);
     }
     else if (!file)
     {

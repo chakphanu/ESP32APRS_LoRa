@@ -322,6 +322,16 @@ static void checkReservedSent()
 
 static void checkReservedReceived()
 {
+    const unsigned before = sends, drops = status.dropCount;
+    const char *line = "HS5TQA-1>APRS::W1AW     :hello{77";
+    failAfter = 0;
+    handleIncomingAPRS(line);
+    assert(!slots[0].text && sends == before && status.dropCount == drops + 1);
+    handleIncomingAPRS(line);
+    handleIncomingAPRS(line);
+    assert(sends == before + 2 && sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack77");
+    assert(!strcmp(slots[0].text, "hello") && !slots[1].text);
+    clearHistory();
     handleIncomingAPRS("HS5TQA-1>APRS::W1AW     :a{b{12");
     assert(sent == "W1AW>APE32L,WIDE1-1::HS5TQA-1 :ack12");
     assert(slots[0].rxtx && slots[0].msgID == 12 && !strcmp(slots[0].text, "a{b"));

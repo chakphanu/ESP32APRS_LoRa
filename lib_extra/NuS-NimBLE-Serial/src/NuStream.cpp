@@ -119,6 +119,17 @@ int NordicUARTStream::peek()
 int NordicUARTStream::read()
 {
     const std::lock_guard<std::mutex> lock(inputMutex);
+    return readLocked();
+}
+
+int NordicUARTStream::readForSession(uint32_t expected)
+{
+    const std::lock_guard<std::mutex> lock(inputMutex);
+    return session == expected ? readLocked() : -1;
+}
+
+int NordicUARTStream::readLocked()
+{
     if (!unreadByteCount)
         return -1;
     const int result = incomingPacket.data()[incomingPacket.size() - unreadByteCount];

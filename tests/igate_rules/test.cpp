@@ -128,6 +128,10 @@ static void testGate()
     assert(!send("K1ABC-3>APRS,qAC,SERVER::HS1ABC-7 :rej5") && status.inet2rfNotHeard == 4);
     // The rule is for messages. The filter decides on the rest, as on bulletins.
     assert(send("K1ABC-3>APRS::BLN1     :Meeting") && send("K1ABC-3>APRS:>status") && send("K1ABC-3>APRS::K1ABC-3  :PARM.Volt"));
+    config.inet2rfFilter = FILTER_TELEMETRY;
+    assert(!send("K1ABC-3>APRS::HS5TQA-9 :UNIT 3 ready{42"));
+    assert(!send("K1ABC-3>APRS::HS9FAR   :UNIT 3 ready{43"));
+    assert(send("K1ABC-3>APRS::K1ABC-3  :UNIT.Volt"));
     config.inet2rfFilter = FILTER_POSITION;
     assert(!send("K1ABC-3>APRS::BLN1     :Other") && !send(message) && status.inet2rfNotHeard == 4);
     config.inet2rfFilter = 0xffff;

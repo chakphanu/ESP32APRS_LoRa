@@ -86,7 +86,10 @@ int main()
     assert(port.inputSession() != before && drain().empty());
     port.onSubscribe(1);
     peerWrites("new");
-    assert(drain() == "new");
+    assert(port.readForSession(before) == -1 && port.available() == 3);
+    const auto current = port.inputSession();
+    assert(port.readForSession(current) == 'n' && drain() == "ew");
+    assert(port.readForSession(current) == -1);
     // Exercise both directions of the handoff without joining between writes.
     constexpr int packets = 2000;
     std::thread writer([] {

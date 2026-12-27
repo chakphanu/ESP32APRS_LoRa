@@ -11,19 +11,22 @@ static uint32_t millis() { return now; }
 
 static unsigned reports, syncs;
 // The report of the status block is replaced by a count.
-struct
+struct Date
 {
-    bool isValid() const { return true; }
-    bool isUpdated() const { return true; }
-} static const gnssTime;
+    uint32_t ageMs = 0;
+    uint32_t age() const { return ageMs; }
+};
 struct Gps
 {
-    decltype(gnssTime) &time = gnssTime;
+    Date date;
 } static gps;
+struct Utc
+{
+    unsigned Month = 1;
+} static receivedUtc;
 namespace fw::gnss {
-static bool syncClock(int) { return ++syncs, false; }
+static bool syncClock(const Utc &) { return ++syncs, false; }
 } // namespace fw::gnss
-static int receiverTime() { return 0; }
 
 static MillisTimer gnssTimeTimer;
 static void timePass()
@@ -59,5 +62,15 @@ int main()
         }
     }
     assert(reports == 21 && syncs == 61);
+    now += 10000;
+    receivedUtc.Month = 0;
+    timePass();
+    receivedUtc.Month = 1;
+    gps.date.ageMs = 1001;
+    timePass();
+    assert(syncs == 61);
+    gps.date.ageMs = 1000;
+    timePass();
+    assert(syncs == 62);
     puts("GNSS schedule rollover tests passed");
 }

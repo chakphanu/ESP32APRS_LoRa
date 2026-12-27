@@ -6,6 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include "main.h"
 #include "app/tasks.h"
+#include "app/firmware_update.h"
 #include "power_lifecycle.h"
 #include "power_fsm.h"
 #include "false_wakes.h"
@@ -456,6 +457,9 @@ private:
 Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
               TaskHandle_t parkedSensor, uint32_t nextCheck)
 {
+    const fw::SleepClaim sleep;
+    if (!sleep)
+        return Reason::PauseBusy;
     // No settings or network claim is held while awaiting the sensor.
     const fw::settings::Pause pause;
     if (!pause)
@@ -549,6 +553,9 @@ Reason sleepB(const PowerSettings &settings, fw::sensor::ParkClaim &claim,
 
 Reason sleepC(const PowerSettings &settings, uint32_t nextCheck)
 {
+    const fw::SleepClaim sleep;
+    if (!sleep && !lowBatteryCut())
+        return Reason::PauseBusy;
     fw::sensor::ParkClaim claim;
     if (taskSensorHandle && !claim)
         return Reason::SensorBusy;

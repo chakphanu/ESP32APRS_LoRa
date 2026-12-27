@@ -4,9 +4,9 @@
 
 #ifdef LOG_FILE
 // Each row goes to the RAM log store, and to a monthly file in LittleFS when
-// LOG_FLASH is set. Each row records the given position. A GNSS row also drives the clock sync
-// and the motion estimate. A fixed row (fw::position::fixed) takes both from
-// the latest GNSS publication instead, as the legacy logger did.
+// LOG_FLASH is set. Each row records the given position and the system time.
+// Only taskGPS sets the clock from GNSS. A fixed row takes its motion estimate
+// from the latest GNSS publication.
 void logTracker(const fw::position::PositionData &row);
 void logIGate(const fw::position::PositionData &row);
 void logDigi(const fw::position::PositionData &row);

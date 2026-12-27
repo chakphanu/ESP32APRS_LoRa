@@ -152,7 +152,7 @@ int main()
         {":W1AW     :ack12", FILTER_MESSAGE},
         {":W1AW     :PARM.RxTraffic", FILTER_TELEMETRY},
         {":W1AW     :UNIT.packets", FILTER_TELEMETRY},
-        {":W1AW     :UNIT ready", FILTER_TELEMETRY},
+        {":W1AW     :UNIT ready", FILTER_MESSAGE},
         {":W1AW     :EQNS.0,1,0,0,1,0,0,1,0,0,1,0,0,1,0", FILTER_TELEMETRY},
         {":W1AW     :BITS.11111111,Weather", FILTER_TELEMETRY},
         {"T#001,042,000,000,000,000,00000000", FILTER_TELEMETRY},
@@ -215,7 +215,9 @@ int main()
     for (const char *prefix : {"PARM", "UNIT", "EQNS", "BITS"})
     {
         const std::string packet = std::string(":W1AW     :") + prefix;
-        checkBoth(packet, FILTER_TELEMETRY);
+        checkBoth(packet, FILTER_MESSAGE);
+        checkBoth(packet + " 3 ready", FILTER_MESSAGE);
+        checkBoth(packet + ".", FILTER_TELEMETRY);
         checkBoth(packet.substr(0, packet.size() - 1), FILTER_MESSAGE);
         for (size_t i = 1; i < packet.size(); ++i)
         {

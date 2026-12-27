@@ -253,7 +253,7 @@ static int16_t transmitFrame(size_t length, int16_t &ended)
     const int16_t code = radioHal->transmit(pollWork.frame, length, txLimitMs(rf1Settings, length), sent);
     if (code == RADIOLIB_ERR_NONE)
         return code;
-    ended = radioHal->finishTransmit();
+    ended = radioHal->finishTransmit(&sent);
     return sent ? RADIOLIB_ERR_NONE : code;
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 namespace fw::settings {
+inline bool savesLocked() { return false; }
 inline void dropOwedSave() {}
 void service();
 bool editsAvailable();

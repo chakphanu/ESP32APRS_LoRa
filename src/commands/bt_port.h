@@ -27,6 +27,7 @@ namespace {
 auto &port() { return SerialBT; }
 bool linked() { return true; }
 uint32_t inputSession() { return 0; }
+int readForSession(uint32_t) { return SerialBT.read(); }
 size_t replyLimit() { return atReplyLimit; }
 // The library queues the bytes itself.
 constexpr unsigned sendRetries = 0;
@@ -38,6 +39,7 @@ std::atomic<bool> portStarted{false};
 auto &port() { return NuSerial; }
 bool linked() { return portStarted && NuSerial.isConnected(); }
 uint32_t inputSession() { return NuSerial.inputSession(); }
+int readForSession(uint32_t session) { return NuSerial.readForSession(session); }
 
 // Bytes that one notification delivers to every peer that is sent to. BLE cuts the rest.
 size_t replyLimit()

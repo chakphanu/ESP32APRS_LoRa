@@ -433,13 +433,26 @@ static void testUnusableFiles()
         assert(keep(start(files, 500)) && LITTLEFS.files == files);
         assert(start(files));
     }
-    // The flash gives errors.
+    // An uploaded primary may be newer than the backup. A read failure
+    // must leave it available for a later boot, even with a usable backup.
+    assert(saveConfiguration(primary, live));
+    const Files different{{primary, good}, {backup, LITTLEFS.files.at(backup)}};
+    const auto checkFallback = [&] {
+        const LoadResult result = start(different);
+        assert(result && result.mustKeep && LITTLEFS.files == different);
+        assertRevision(out, live);
+        rebootFilesystem();
+        const LoadResult retry = loadConfiguration(primary, out);
+        assert(retry && !retry.mustKeep && LITTLEFS.files == different);
+        assertRevision(out, makeRevision(true));
+    };
     for (const size_t from : {size_t{0}, size_t{100}, good.size() - 1})
     {
         LITTLEFS.readable = {{primary, from}, {backup, from}};
         assert(keep(start(both)) && LITTLEFS.files == both);
         LITTLEFS.readable = {{primary, from}};
-        assert(start(both));
+        checkFallback();
+        LITTLEFS.readable = {{primary, from}};
         for (const Files &files : {Files{{primary, good}}, Files{{primary, good}, {backup, half}}})
             assert(keep(start(files)) && LITTLEFS.files == files);
         LITTLEFS.readable = {{backup, from}};
@@ -447,7 +460,8 @@ static void testUnusableFiles()
     }
     LITTLEFS = {};
     LITTLEFS.failReadOpen = primary;
-    assert(keep(start({{primary, good}})) && start(both));
+    assert(keep(start({{primary, good}})));
+    checkFallback();
     LITTLEFS = {};
 }
 

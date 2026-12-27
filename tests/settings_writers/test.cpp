@@ -202,7 +202,7 @@ public:
     unsigned long failedChecksum() const { return 0; }
     struct { unsigned value() { return 0; } } satellites;
     struct { int32_t value() { return 0; } } hdop;
-    struct { bool isValid() { return false; } bool isUpdated() { return false; } } time;
+    struct { bool isUpdated() { return false; } uint32_t age() { return 0; } } time, date;
     struct { bool isValid() { return false; } double lat() { return 0; } double lng() { return 0; } } location;
 };
 static TinyGPSPlus gps;
@@ -227,8 +227,11 @@ void fw::web::showLive(Live kind, const char *line, size_t size)
     const auto status = fw::gnss::copyLatest(snapshot);
     assert(status == fw::data::ReadStatus::Ok || status == fw::data::ReadStatus::Empty);
     const auto quality = fw::gnss::fixQuality();
-    assert(quality.satellites == snapshot.value.quality.satellites);
-    assert(quality.hdopHundredths == snapshot.value.quality.hdopHundredths);
+    // A new RMC can follow an expired GGA. The snapshot retains the raw
+    // values, but the quality accessor only exposes a current GGA.
+    const auto expected = snapshot.value.qualityValid ? snapshot.value.quality : fw::gnss::FixQuality{};
+    assert(quality.satellites == expected.satellites);
+    assert(quality.hdopHundredths == expected.hdopHundredths);
     forwardedPositions.push_back(snapshot);
     assert(!gps.satellites.isUpdated() && !gps.hdop.isUpdated());
 #endif
@@ -261,8 +264,10 @@ static struct : Stream
     }
 } gnssClient;
 static tmElements_t synced{};
+static unsigned clockSyncs = 0;
 bool fw::gnss::syncClock(const tmElements_t &utc)
 {
+    ++clockSyncs;
     synced = utc;
     return true;
 }
@@ -925,7 +930,12 @@ static void testGnssQuality()
             assert(snapshot.value.courseDeg == 84.4);
         }
     }
-    assert(gps.location.isUpdated() && gps.date.isUpdated() && gps.time.isUpdated());
+    // GGA alone cannot set the date. The RMC that follows sets the clock
+    // immediately, using its own time despite later GGAs in the same burst.
+    assert(gps.location.isUpdated() && !gps.date.isUpdated() && gps.time.isUpdated());
+    assert(clockSyncs == 1);
+    assert(synced.Year == 2094 - 1970 && synced.Month == 3 && synced.Day == 23);
+    assert(synced.Hour == 12 && synced.Minute == 35 && synced.Second == 19);
 
     // The receiver goes silent. taskGPS still ages the published fix on its
     // regular loop passes, without any new sentence.
@@ -955,9 +965,25 @@ static void testGnssQuality()
     runGps(3);
     assert(copyPosition().revision == 5);
     assert(nmeaLines.size() == 5);
-    // The clock gets the time as the receiver sends it, without the time zone.
-    assert(synced.Year == 2094 - 1970 && synced.Month == 3 && synced.Day == 23);
-    assert(synced.Hour == 12 && synced.Minute == 35 && synced.Second == 21);
+    assert(clockSyncs == 1);
+
+    // A new time without a new date cannot borrow the previous RMC date.
+    gnssClient.input += tcp;
+    runGps(1);
+    assert(clockSyncs == 1);
+    gnssClient.input += rmc;
+    runGps(1);
+    assert(clockSyncs == 2);
+    // Discard an update during the cooldown, even if the receiver then stops.
+    currentMillis += 1000;
+    gnssClient.input += rmc;
+    runGps(1);
+    currentMillis += 10000;
+    runGps(1);
+    assert(clockSyncs == 2);
+    gnssClient.input += rmc;
+    runGps(1);
+    assert(clockSyncs == 3);
 }
 #endif
 

@@ -486,6 +486,12 @@ void SX128x::clearPacketSentAction() {
 }
 
 int16_t SX128x::startTransmit(uint8_t* data, size_t len, uint8_t addr) {
+  bool txIrqArmed;
+  return(startTransmit(data, len, addr, txIrqArmed));
+}
+
+int16_t SX128x::startTransmit(uint8_t* data, size_t len, uint8_t addr, bool& txIrqArmed) {
+  txIrqArmed = false;
   // suppress unused variable warning
   (void)addr;
 
@@ -536,6 +542,11 @@ int16_t SX128x::startTransmit(uint8_t* data, size_t len, uint8_t addr) {
 
   // set RF switch (if present)
   this->mod->setRfSwitchState(Module::MODE_TX);
+
+  // DIO1 now reports only TX_DONE. A pin already high is not evidence
+  // that this frame finished if the command fails.
+  const uint32_t irq = this->mod->getIrq();
+  txIrqArmed = irq != RADIOLIB_NC && !this->mod->hal->digitalRead(irq);
 
   // start transmission
   state = setTx(RADIOLIB_SX128X_TX_TIMEOUT_NONE);

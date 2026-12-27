@@ -28,7 +28,8 @@ public:
   virtual bool transmitDone() = 0;
   // Turns the PA off and then the RF switch to idle. After an error the PA may
   // still be on and the switch has not moved: only release() is allowed then.
-  virtual int16_t finishTransmit() = 0;
+  // On a failed start, set *sent if TX_DONE arrived while waiting for BUSY.
+  virtual int16_t finishTransmit(bool *sent = nullptr) = 0;
   // Before the driver is replaced: PA off, by a reset when the chip does not obey,
   // and the pins of the RF switch low. responds: false saves the wait for a dead chip.
   // From here on the driver waits for BUSY only releaseBusyMs, so with sleep() it takes
@@ -101,7 +102,7 @@ public:
   int16_t startTransmit(uint8_t* data, size_t len, uint8_t addr = 0);
 
   bool transmitDone();
-  int16_t finishTransmit();
+  int16_t finishTransmit(bool *sent = nullptr);
   bool release(bool responds);
   int16_t checkReceiver();
   fw::radio::Reception reception();
@@ -213,4 +214,5 @@ private:
   Module module;
   T chip;
   T *const radio;
+  bool checkTxDoneOnStop = false;
 };
