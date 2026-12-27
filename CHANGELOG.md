@@ -100,7 +100,7 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 - NAWS4 can send its log to a syslog server by UDP, set on the page System; off by default. The log also tells whether
   the VPN server answers.
 - The lights of the dashboard open a card with details, by mouse, tap or keyboard. PPPoS shows what the page About does.
-- A button folds away the cards beside LAST HEARD, so that the table gets their width. The browser remembers it.
+- A button on the heading of LAST HEARD gives the table the whole width. The browser remembers it.
 - LAST HEARD shows the SNR and the airtime of a packet. The window of a station has the coding rate, the number of
   direct and digipeated frames, the range of RSSI and SNR. Radio Info has the airtime received in
   the last hour and a count of CRC errors, which is new for each radio. All in RAM only. `/api/v1/stations`,

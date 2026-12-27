@@ -26,7 +26,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | MOD, System | A line below a pin says what else has it, or that the board has wired it | Two parts on one pin do not work, and nothing told so |
 | DashBoard | A card opens at each light of Modes Enabled and Network Status, by mouse, tap or keyboard | The details were on other pages, such as PPPoS Status on About |
 | DashBoard | On a phone LAST HEARD has six columns; the rest opens with the call sign | More does not fit |
-| DashBoard | A button folds away the cards beside LAST HEARD, and the browser remembers it. Not on a phone | The path of a packet broke into lines |
+| DashBoard | A button on the heading of LAST HEARD gives the table the whole width; the cards beside it go away until it is pressed again. The browser remembers it. Not on a phone | The path of a packet broke into lines |
 | DashBoard | LAST HEARD has a row for each radio and one for the Internet, so a station can stand twice | UHF and VHF are different links, and an Internet copy hid what the radio had heard |
 | DashBoard | LAST HEARD has SNR and Airtime, Radio Info the received airtime and the CRC errors, and the page of a station has signal statistics | New: shows how a packet was received |
 | DashBoard | LAST HEARD shows the day only if it is not today, and the units are in the heading | One line for each station |

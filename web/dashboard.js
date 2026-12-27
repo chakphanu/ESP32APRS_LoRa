@@ -121,7 +121,7 @@ function heardTable(page) {
   return node;
 }
 
-// The cards beside the stations fold away, so that the table gets their width. The
+// The table of the stations takes the room of the cards beside it, on request. The
 // browser remembers it. A phone has the cards around the table and no button.
 function foldButton(board) {
   const button = h("button", { type: "button", className: "fold", onclick: () => set(!board.classList.contains("folded")) });
@@ -154,7 +154,7 @@ export default async function dashboard(page) {
   gps.hidden = true;
   const setup = h("div", { className: "side" }), wifi = wifiCard(), heard = heardTable(page);
   const side = h("div", { className: "side" }, modes, links, counters, gps, setup), board = h("div", { className: "board" }, side, heard);
-  side.prepend(foldButton(board));
+  heard.firstChild.after(foldButton(board));
   page.append(top, board);
   let radios = [], loads = [];
   const drawLoads = () => radios.forEach((node, i) => node.load(loads[i]));

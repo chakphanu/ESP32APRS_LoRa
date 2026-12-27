@@ -73,11 +73,11 @@ assert.equal(order(), "<b>O(C) A B");
 head("Airtime").dispatchEvent(new Event("click"));
 assert.equal(order().split(" ")[0], "A");
 
-// The side column folds away, and the browser remembers it.
+// LAST HEARD takes the room of the side column, and the browser remembers it.
 const board = () => [...page.all()].find((n) => n.className.split(" ").includes("board"));
 const fold = () => [...page.all()].find((n) => n.className === "fold");
 const folded = () => [board().classList.contains("folded"), fold().title, localStorage.side];
-assert.equal(board().firstChild.firstChild, fold());
+assert.equal(card("LAST HEARD").children[1], fold());
 assert.deepEqual(folded(), [false, "Hide side panel", ""]);
 fold().dispatchEvent(new Event("click"));
 assert.deepEqual(folded(), [true, "Show side panel", "folded"]);
