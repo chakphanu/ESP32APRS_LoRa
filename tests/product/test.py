@@ -426,10 +426,28 @@ def check_same_again():
     assert len(seen) == 1
 
 
+def check_one_value_per_macro(config):
+    """GCC warns in every file when two -D of an env give a macro different values."""
+    def flags_of(section):
+        return re.sub(r"\$\{(\w+)\.(\w+)\}", lambda found: flags_of(found[1]) if found[2] == "build_flags" else "",
+                      config.get(section, "build_flags", fallback=""))
+
+    twice = {}
+    for env in product.envs_of(config):
+        values = {}
+        for name, value in re.findall(r"(?<!\S)-D(\w+)(?:=(\S*))?", flags_of(f"env:{env}")):
+            values.setdefault(name, set()).add(value)
+        given = sorted(name for name, found in values.items() if len(found) > 1)
+        if given:
+            twice[env] = given
+    assert not twice, f"macros with two values: {twice}"
+
+
 def main():
     product.check_project(CATALOG, ROOT)
     check_shipping(product.read_config(ROOT / "platformio.ini"))
     check_compositions(product.read_config(ROOT / "platformio.ini"))
+    check_one_value_per_macro(product.read_config(ROOT / "platformio.ini"))
     check_unused()
     check_reduced()
     check_choices()
