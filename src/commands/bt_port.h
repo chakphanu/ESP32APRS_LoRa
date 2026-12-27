@@ -26,15 +26,18 @@ namespace {
 #ifdef CONFIG_IDF_TARGET_ESP32
 auto &port() { return SerialBT; }
 bool linked() { return true; }
+uint32_t inputSession() { return 0; }
 size_t replyLimit() { return atReplyLimit; }
 // The library queues the bytes itself.
 constexpr unsigned sendRetries = 0;
 // Nothing calls SerialBT.begin() yet.
-void startPort() {}
+bool startPort() { return true; }
 void servicePort() {}
 #else
+std::atomic<bool> portStarted{false};
 auto &port() { return NuSerial; }
-bool linked() { return NuSerial.isConnected(); }
+bool linked() { return portStarted && NuSerial.isConnected(); }
+uint32_t inputSession() { return NuSerial.inputSession(); }
 
 // Bytes that one notification delivers to every peer that is sent to. BLE cuts the rest.
 size_t replyLimit()
@@ -135,7 +138,6 @@ struct ServiceSettings
     char uuid[sizeof(config.bt_uuid)], send[sizeof(config.bt_uuid_tx)], receive[sizeof(config.bt_uuid_rx)];
 };
 // What the stack runs with. taskNetwork starts the port, from then on only taskAPRS.
-std::atomic<bool> portStarted{false};
 ServiceSettings offered;
 
 // In the host task. A pairing that the phone gives up is no wrong PIN.
@@ -187,23 +189,34 @@ void openService(const ServiceSettings &next)
     NuSerial.begin_uuid(offered.uuid, offered.send, offered.receive, 115200);
 }
 
-void startPort()
+bool startPort()
 {
-    // taskNetwork is made anew after a light sleep. The port has stayed and belongs to taskAPRS.
+    // A light sleep only recreates taskNetwork. The live port belongs to taskAPRS.
     if (portStarted)
-        return;
-    // Initialize BLE stack and Nordic UART service
-    NimBLEDevice::init(config.bt_name);
+        return true;
+    if (!NimBLEDevice::init(config.bt_name))
+    {
+        log_w("BLE initialization failed");
+        return false;
+    }
+    // NimBLE owns these singletons. An incomplete attempt can reuse them
+    // without registering a second service or leaving a dangling callback.
+    auto *advertising = NimBLEDevice::getAdvertising();
+    auto *server = NimBLEDevice::createServer();
+    if (!advertising || !server || !NimBLEDevice::setCustomGapHandler(countWrongPins))
+    {
+        log_w("BLE server setup failed");
+        return false;
+    }
     applyPower();
-    // An advertisement has no room for the service UUID and a name of more than 8 bytes. Apps
-    // look for the UUID, so the name goes to the scan response.
-    NimBLEDevice::getAdvertising()->enableScanResponse(true);
-    NimBLEDevice::getAdvertising()->setName(config.bt_name);
+    // Leave room for the service UUID in the advertisement.
+    advertising->enableScanResponse(true);
+    advertising->setName(config.bt_name);
     static PairOnConnect pairing;
-    NimBLEDevice::createServer()->setCallbacks(&pairing, false);
-    NimBLEDevice::setCustomGapHandler(countWrongPins);
+    server->setCallbacks(&pairing, false);
     openService(serviceSettings());
     portStarted = true;
+    return true;
 }
 
 // Takes over a new PIN or power without a restart. The PIN decides how the service is made and

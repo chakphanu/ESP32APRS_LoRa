@@ -110,7 +110,7 @@ bool readAddressedI2c(const Reading &reading, I2cSensorSource source)
     if (!slot || ensureReady(*slot, lease, generation) != InitOutcome::Succeeded)
         return false;
 
-    const auto result = driverOf(*slot).read(reading, slot->device, source.controller);
+    const auto result = driverOf(*slot).read(reading, slot->device, source.controller, lease);
     if (result == ReadOutcome::Restart) {
         slot->generation = 0;
         ensureReady(*slot, lease, generation);

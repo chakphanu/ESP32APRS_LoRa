@@ -150,7 +150,7 @@ const AddressedDriver driver = {
     [](void *device, const fw::bus::I2cVendorLease &lease) {
         return static_cast<Device *>(device)->start(lease);
     },
-    [](const Reading &reading, void *device, int) {
+    [](const Reading &reading, void *device, int, const fw::bus::I2cVendorLease &) {
         return read(reading, *static_cast<Device *>(device)) ? ReadOutcome::Succeeded
                                                             : ReadOutcome::Failed;
     },

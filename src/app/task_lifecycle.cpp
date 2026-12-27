@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include "main.h"
 #include "app/tasks.h"
+#include "config_persistence.h"
+#include "gnss/task.h"
 #include "network/wifi.h"
 #include "sensor.h"
 #include "sensors/lifecycle.h"
@@ -11,7 +13,6 @@ TaskHandle_t taskNetworkHandle;
 TaskHandle_t taskAPRSHandle;
 TaskHandle_t taskAPRSPollHandle;
 TaskHandle_t taskSerialHandle;
-TaskHandle_t taskGPSHandle;
 TaskHandle_t taskSensorHandle = nullptr;
 
 // Boot and Mode B wake use the same network task settings.
@@ -56,11 +57,21 @@ bool stopSensorTask()
     return true;
 }
 
+// A pending request ends when its worker starts or the feature is disabled.
+// Mode B replaces only the network and sensor workers.
+static bool serialPending = true;
+static bool gnssPending = true;
+
+bool bootTasksPending()
+{
+    return !taskAPRSHandle || !taskAPRSPollHandle || serialPending || gnssPending;
+}
+
 void startBootTasks()
 {
     // Only loopTask starts these workers. On a failed create, retry the missing
     // worker through the power coordinator, leaving every live task in place.
-    if (taskAPRSHandle && taskAPRSPollHandle)
+    if (!bootTasksPending())
         return;
     if (!taskAPRSHandle && xTaskCreatePinnedToCore(taskAPRS, "taskAPRS", STACK_TASK_APRS,
                                                    nullptr, 2, &taskAPRSHandle, 0) != pdPASS)
@@ -81,23 +92,26 @@ void startBootTasks()
         return;
     }
 
-    if (config.gnss_enable)
-        gnssStartTask();
-
-    // if (config.ext_tnc_enable || (config.wx_en && (config.wx_channel > 0 && config.wx_channel < 4)))
-    if (config.ext_tnc_enable)
     {
-        if (xTaskCreatePinnedToCore(
-            taskSerial,        /* Function to implement the task */
-            "taskSerial",      /* Name of the task */
-            STACK_TASK_SERIAL, /* Stack size in byte (ESP-IDF) */
-            NULL,              /* Task input parameter */
-            6,                 /* Priority of the task */
-            &taskSerialHandle, /* Task handle. */
-            0) != pdPASS)      /* Core where the task should run */
+        const fw::settings::Read read;
+        if (!read && fw::settings::editsAvailable())
+            return;
+        gnssPending = gnssPending && config.gnss_enable;
+        serialPending = serialPending && config.ext_tnc_enable && !taskSerialHandle;
+    }
+
+    if (gnssPending)
+        gnssPending = !gnssEnsureTask();
+
+    if (serialPending)
+    {
+        if (xTaskCreatePinnedToCore(taskSerial, "taskSerial", STACK_TASK_SERIAL, nullptr,
+                                    6, &taskSerialHandle, 0) != pdPASS)
         {
             taskSerialHandle = nullptr;
             log_e("Failed to create serial task");
+            return;
         }
+        serialPending = false;
     }
 }

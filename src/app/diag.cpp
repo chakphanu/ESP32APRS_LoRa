@@ -32,7 +32,7 @@ void logTaskStacks()
         {taskNetworkHandle, STACK_TASK_NETWORK},
         {taskSensorHandle, STACK_TASK_SENSOR},
         {taskAPRSPollHandle, STACK_TASK_APRSPOLL},
-        {taskGPSHandle, STACK_TASK_GPS},
+        {gnssTaskHandle(), STACK_TASK_GPS},
         {taskSerialHandle, STACK_TASK_SERIAL},
     };
     static_assert(std::size(tasks) == taskStackCount);
@@ -66,7 +66,7 @@ void serviceSystemStacks()
     if (!systemStacksWanted())
         return;
     const TaskHandle_t ours[] = {xTaskGetCurrentTaskHandle(), taskAPRSHandle, taskNetworkHandle, taskSensorHandle,
-                                 taskAPRSPollHandle, taskGPSHandle, taskSerialHandle};
+                                 taskAPRSPollHandle, gnssTaskHandle(), taskSerialHandle};
     static_assert(std::size(ours) == taskStackCount);
     measureSystemStacks(ours, taskStackCount);
 }

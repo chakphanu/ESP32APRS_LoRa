@@ -416,6 +416,55 @@ unsigned feed(TinyGPSPlus &parser, const std::string &frame)
     return accepted;
 }
 
+void checkFullWrap()
+{
+    TinyGPSPlus rx;
+    const auto ggaFix = gga("GP", 9, "0.80");
+    const auto rmcFix = sentence("GPRMC,123600,A,1350.000,S,10030.000,W,10.00,90.00,221226,,,A");
+    const auto noFix = sentence("GPGGA,123601,,,,,0,03,9.99,,,,,,");
+    constexpr uint32_t start = UINT32_MAX - 5000;
+    constexpr uint32_t limit = fw::gnss::kFixMaxAgeMs;
+    nowMs = start;
+    assert(feed(rx, ggaFix) == 1 && feed(rx, rmcFix) == 1);
+    const auto seq = latest().value.locationSeq;
+    nowMs = start + limit; // A short interval across zero is still current.
+    refreshPositionAge(rx);
+    auto value = latest().value;
+    assert(value.valid && value.qualityValid && value.motionValid && value.altitudeValid);
+
+    const auto wrap = [&] {
+        nowMs = start + limit + 1;
+        refreshPositionAge(rx);
+        const auto expired = latest();
+        assert(!expired.value.valid && !expired.value.qualityValid);
+        assert(!expired.value.altitudeValid && !expired.value.motionValid);
+        nowMs = start; // The same millisecond one full counter period later.
+        assert(rx.location.age() == 0);
+        refreshPositionAge(rx);
+        assert(latest().revision == expired.revision);
+        assert(feed(rx, sentence("GPGSV,1,1,00")) == 1);
+        assert(sameValue(latest().value, expired.value));
+    };
+
+    wrap();
+    // These are the same readings at the same 32-bit timestamp as before.
+    assert(feed(rx, rmcFix) == 1);
+    value = latest().value;
+    assert(value.valid && value.motionValid && !value.qualityValid && !value.altitudeValid);
+    assert(value.locationSeq == seq + 1);
+    wrap();
+    assert(feed(rx, noFix) == 1);
+    value = latest().value;
+    assert(!value.valid && !value.motionValid && value.qualityValid && !value.altitudeValid);
+    assert(value.locationSeq == seq + 1);
+    assert(feed(rx, ggaFix) == 1);
+    value = latest().value;
+    assert(value.valid && !value.motionValid && value.qualityValid && value.altitudeValid);
+    assert(value.locationSeq == seq + 2);
+    assert(rx.location.isUpdated() && rx.altitude.isUpdated() && rx.speed.isUpdated() &&
+           rx.course.isUpdated() && rx.date.isUpdated() && rx.time.isUpdated());
+}
+
 void checkFixAge()
 {
     constexpr uint32_t maxAge = fw::gnss::kFixMaxAgeMs;
@@ -606,5 +655,6 @@ int main(int argc, char **argv)
     checkParserReset();
     checkRmcOnlyReceiver();
     checkFixAge();
+    checkFullWrap();
     std::puts("GNSS position and quality checks passed");
 }

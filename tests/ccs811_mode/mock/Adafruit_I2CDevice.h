@@ -19,6 +19,11 @@ public:
     bool begin() const { return wire_->present; }
 
     bool write_then_read(const uint8_t *reg, size_t n, uint8_t *data, size_t size) {
+        if (*reg == 0x24 && size == 2) {
+            data[0] = 0x20;
+            data[1] = 0;
+            return true;
+        }
         assert(n == 1 && size == 1);
         assert(*reg == 0x20 || *reg == 0x00);
         *data = *reg == 0x20 ? 0x81 : 0x90; // HW_ID or STATUS in app mode.

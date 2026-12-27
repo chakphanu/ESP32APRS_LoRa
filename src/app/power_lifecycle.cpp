@@ -172,14 +172,9 @@ bool controlChanged(const PowerControl &a, const PowerControl &b)
     return a.gpio != b.gpio || a.active != b.active;
 }
 
-bool radioTasksMissing()
-{
-    return !taskAPRSHandle || !taskAPRSPollHandle;
-}
-
 bool tasksMissing()
 {
-    return radioTasksMissing() || !taskNetworkHandle || !taskSensorHandle;
+    return bootTasksPending() || !taskNetworkHandle || !taskSensorHandle;
 }
 
 bool lowBatteryCut()
@@ -190,7 +185,7 @@ bool lowBatteryCut()
 
 void startMissingTasks()
 {
-    if (radioTasksMissing())
+    if (bootTasksPending())
         startBootTasks();
     else
     {

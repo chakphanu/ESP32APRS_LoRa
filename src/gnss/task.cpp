@@ -13,6 +13,7 @@
 #include "web/live.h"
 #include <WiFi.h>
 #include <WiFiClient.h>
+#include <new>
 
 // Declared for the GNSS domain only in parser.h.
 TinyGPSPlus gps;
@@ -35,6 +36,7 @@ static tmElements_t receiverTime()
     return time;
 }
 
+static TaskHandle_t taskGPSHandle = nullptr;
 static MillisTimer gnssTimeTimer;
 
 static void gnssPrepareUart();
@@ -45,6 +47,43 @@ using fw::bus::SerialEndpoint;
 using fw::bus::SerialRole;
 using fw::bus::UartDirection;
 using fw::settings::SerialSettings;
+
+struct TcpPeer
+{
+    char host[sizeof(config.gnss_tcp_host)]{};
+    uint16_t port = 0;
+    uint32_t generation = 0;
+
+    // Copy both fields under one read guard. An edit that races selection
+    // defers TCP input to the next pass. No lock crosses network I/O.
+    bool refresh(bool &changed)
+    {
+        const fw::settings::Read read;
+        if ((!read && fw::settings::editsAvailable()) || !config.gnss_enable || config.gnss_channel != 4)
+            return false;
+        changed = port != config.gnss_tcp_port || strncmp(host, config.gnss_tcp_host, sizeof(host)) != 0;
+        memcpy(host, config.gnss_tcp_host, sizeof(host));
+        host[sizeof(host) - 1] = 0;
+        port = config.gnss_tcp_port;
+        generation = fw::settings::generation();
+        return true;
+    }
+};
+
+uint32_t gnssFixSentences = 0;
+
+void resetReceiver()
+{
+    fw::gnss::invalidatePosition();
+    gnssFixSentences = 0;
+    // TinyGPS++ has no reset API. Restore its boot state in place, including
+    // pending fields its constructor leaves untouched. No custom listeners.
+    using Parser = decltype(gps);
+    gps.~Parser();
+    void *storage = &gps;
+    memset(storage, 0, sizeof(gps));
+    ::new (storage) Parser;
+}
 
 portMUX_TYPE taskStartMux = portMUX_INITIALIZER_UNLOCKED;
 bool taskStarting = false;
@@ -167,7 +206,6 @@ void blinkOnFix()
 {
     if constexpr (fw::board::profile.pixels.announces)
     {
-        static uint32_t gnssFixSentences = 0;
         static uint32_t gnssLedOffAt = 0;
         uint32_t fixSentences = gps.sentencesWithFix();
         if (fixSentences != gnssFixSentences)
@@ -203,6 +241,7 @@ void taskGPS(void *pvParameters)
     bool startupCommandSent = false;
     bool startupPending = advanceGnssStartup(startupCommandSent);
     SerialEndpoint previousSource = SerialEndpoint::Disabled;
+    TcpPeer peer;
     bool awaitSentenceStart = false;
     for (;;)
     {
@@ -221,12 +260,23 @@ void taskGPS(void *pvParameters)
             : fw::bus::SerialPort{};
         const auto source = port ? port.endpoint :
             (channel == 4 ? SerialEndpoint::Tcp : SerialEndpoint::Disabled);
-        if (source != previousSource)
+        bool changedPeer = false;
+        if (source == SerialEndpoint::Tcp &&
+            (previousSource != source || peer.generation != fw::settings::generation()) &&
+            !peer.refresh(changedPeer))
         {
+            fw::gnss::refreshPositionAge(gps);
+            continue;
+        }
+        if (source != previousSource || changedPeer)
+        {
+            if (previousSource == SerialEndpoint::Tcp)
+                gnssClient.stop();
             nmea_idx = 0;
             memset(nmea, 0, sizeof(nmea));
             if (previousSource != SerialEndpoint::Disabled)
-                awaitSentenceStart = true;
+                resetReceiver();
+            awaitSentenceStart = true;
             previousSource = source;
         }
 
@@ -276,15 +326,17 @@ void taskGPS(void *pvParameters)
                     if (!gnssClient.connected())
                     {
                         IPAddress ip;
-                        ip.fromString(config.gnss_tcp_host);
-                        gnssClient.connect(ip, config.gnss_tcp_port, 5000);
-                        log_d("GNSS TCP ReConnect to %s:%d", config.gnss_tcp_host, config.gnss_tcp_port);
+                        ip.fromString(peer.host);
+                        gnssClient.connect(ip, peer.port, 5000);
+                        log_d("GNSS TCP ReConnect to %s:%d", peer.host, peer.port);
                         delay(5000);
                     }
                     else
                     {
+                        // Do not let a continuously readable stream hide a settings change.
                         for (c = firstGnssByte(gnssClient, awaitSentenceStart);
-                             c >= 0; c = gnssClient.available() ? gnssClient.read() : -1)
+                             c >= 0; c = fw::settings::generation() == peer.generation && gnssClient.available()
+                                            ? gnssClient.read() : -1)
                         {
                             encodeGnssByte(c);
                             if (fw::web::someoneWatches(fw::web::Live::Nmea))
@@ -390,14 +442,26 @@ static void gnssPrepareUart()
           gnssPortName(channel), uart.rx, uart.tx, static_cast<unsigned long>(port.effectiveBaud));
 }
 
-void gnssStartTask()
+// FreeRTOS writes the handle before the new task can run. Until the reader
+// completes startup the output of a failed create must never reach diagnostics.
+// A running GNSS reader is never deleted, even when its source is disabled.
+decltype(taskGPSHandle) gnssTaskHandle()
+{
+    portENTER_CRITICAL(&taskStartMux);
+    const auto handle = taskStarting ? nullptr : taskGPSHandle;
+    portEXIT_CRITICAL(&taskStartMux);
+    return handle;
+}
+
+static bool startGnssReader(bool prepareExisting)
 {
     portENTER_CRITICAL(&taskStartMux);
     if (taskStarting)
     {
-        startupPrepareRequested = true;
+        if (prepareExisting)
+            startupPrepareRequested = true;
         portEXIT_CRITICAL(&taskStartMux);
-        return;
+        return false;
     }
     const bool start = taskGPSHandle == NULL;
     if (start)
@@ -405,9 +469,10 @@ void gnssStartTask()
     portEXIT_CRITICAL(&taskStartMux);
 
     // A channel change can require preparation even with an existing reader.
-    gnssPrepareUart();
+    if (start || prepareExisting)
+        gnssPrepareUart();
     if (!start)
-        return;
+        return true;
 
     // Recheck one latest request before creating the task. The task itself
     // handles any further requests that race creation or startup.
@@ -436,6 +501,17 @@ void gnssStartTask()
         portEXIT_CRITICAL(&taskStartMux);
         log_e("GNSS task creation failed");
     }
+    return result == pdPASS;
+}
+
+void gnssStartTask()
+{
+    startGnssReader(true);
+}
+
+bool gnssEnsureTask()
+{
+    return startGnssReader(false);
 }
 
 void GPS_INIT()

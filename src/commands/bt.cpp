@@ -8,6 +8,7 @@
 #include "bt_port.h"
 #include "tnc_line.h"
 #include <cstring>
+#include <utility>
 
 #ifdef CONFIG_IDF_TARGET_ESP32
 // Core 4 drops BluetoothSerial. The ESP32 keeps it until then, without the note in every build.
@@ -17,12 +18,9 @@ BluetoothSerial SerialBT;
 #pragma GCC diagnostic pop
 #endif
 
-void bluetooth_init()
+bool bluetooth_init()
 {
-    if (config.bt_master == true)
-    {
-        startPort();
-    }
+    return !config.bt_master || startPort();
 }
 
 namespace {
@@ -73,6 +71,76 @@ void readTncLines(fw::tnc::LineAssembler &line)
     }
 }
 
+// One AT line per pass. A BLE write holds at most 512 bytes. Accept the
+// same amount of text across several writes, plus CR LF. Only LF commits.
+struct AtLine
+{
+    char text[512];
+    size_t length = 0;
+    uint32_t first = 0, last = 0;
+    bool discard = false, cr = false;
+
+    void reset()
+    {
+        length = 0;
+        discard = cr = false;
+    }
+
+    void service(uint32_t session)
+    {
+        const uint32_t now = millis();
+        // Once a line is cut, ignore the suffix up to the next LF.
+        if ((length || cr) && (!config.at_cmd_bluetooth ||
+            now - last >= lineSilenceMs || now - first >= 5000))
+            discard = true;
+        const int waiting = port().available();
+        for (int i = 0; i < waiting && i < bytesPerPass; ++i)
+        {
+            const int byte = port().read();
+            if (byte < 0)
+                return;
+            if (!config.at_cmd_bluetooth)
+                discard = true;
+            if (byte == '\n')
+            {
+                const size_t size = discard ? 0 : length;
+                reset();
+                if (size && session == inputSession() && linked() && config.at_cmd_bluetooth)
+                    answer(size);
+                return;
+            }
+            if (discard)
+                continue;
+            if (!length)
+                first = now;
+            last = now;
+            if (!byte || cr)
+                discard = true;
+            else if (byte == '\r')
+                cr = true;
+            else if (length < sizeof(text))
+                text[length++] = static_cast<char>(byte);
+            else
+                discard = true;
+        }
+    }
+
+    void answer(size_t size)
+    {
+        String cmd(text, size);
+        if (cmd.length() != size)
+            return;
+        cmd.trim();
+        if (!cmd.length())
+            return;
+        const String ret = handleATCommand(std::move(cmd), AtSource::Bluetooth, replyLimit());
+        if (ret != "")
+            port().println(ret);
+        // Never log the value or the answer.
+        log_d("Bluetooth AT reply: %u bytes", unsigned(ret.length()));
+    }
+};
+
 // Sends in parts that one notification delivers, in order. False when the stack stays
 // without a buffer and the rest has to be given up.
 bool sendParts(const uint8_t *data, size_t length, unsigned &retries)
@@ -115,13 +183,20 @@ void serviceBluetooth()
     // Only taskAPRS. What they hold belongs to one connection and one mode.
     static KissParser kiss(sendFrameToAir);
     static fw::tnc::LineAssembler line(lineSilenceMs, true);
+    static AtLine at;
+    static uint32_t previousSession = 0;
     servicePort();
+    const uint32_t session = inputSession();
+    const bool changed = previousSession != session;
+    previousSession = session;
     const bool open = config.bt_master && linked();
-    if (!open || config.bt_mode != 1)
+    if (changed || !open || config.bt_mode != 3)
+        at.reset();
+    if (changed || !open || config.bt_mode != 1)
         line.reset();
-    if (!open || config.bt_mode != 2)
+    if (changed || !open || config.bt_mode != 2)
         kiss.discardPartialFrame();
-    if (!open)
+    if (changed || !open)
         lineCut = false; // The next connection owes no line end.
     // Only the modes 1 to 3 read. Without them or without a link the port is emptied: what
     // stays there reaches the next reader, and hangs the host task in the next write.
@@ -137,6 +212,11 @@ void serviceBluetooth()
         readTncLines(line);
         return;
     }
+    if (config.bt_mode == 3)
+    {
+        at.service(session);
+        return;
+    }
     if (!port().available())
         return;
     log_d("Bluetooth RX Data: %d Byte", port().available());
@@ -145,18 +225,6 @@ void serviceBluetooth()
         const size_t length = port().available();
         for (size_t i = 0; i < length; i++)
             kiss.feed((uint8_t)port().read());
-    }
-    else if (config.bt_mode == 3)
-    { // AT COMMAND
-        String cmd = port().readStringUntil('\n');
-        if (!config.at_cmd_bluetooth)
-            return; // Read all the same, so that it does not run when the switch goes on.
-        cmd.trim();
-        const String ret = handleATCommand(cmd.c_str(), AtSource::Bluetooth, replyLimit());
-        if (ret != "")
-            port().println(ret);
-        // Only the name: the value and the answer may hold a password.
-        log_d("%.*s answered with %u bytes", int(std::min(std::string_view(cmd.c_str()).find('='), size_t(cmd.length()))), cmd.c_str(), unsigned(ret.length()));
     }
 }
 

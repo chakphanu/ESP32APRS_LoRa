@@ -38,26 +38,34 @@ bool resetClaimed(int pin)
     return tag && strcmp(tag, resetTag) == 0;
 }
 
-bool resetModem(const PppStartSettings &request)
+bool prepareResetPin(const PppStartSettings &request)
 {
     const int pin = request.wiring.aux;
-    if (pin >= 0)
+    if (pin < 0)
     {
-        pinMode(pin, OUTPUT);
-        if (perimanGetPinBusType(pin) != ESP32_BUS_TYPE_GPIO ||
-            !perimanSetPinBusExtraType(pin, resetTag) || !resetClaimed(pin))
-            return false;
-        digitalWrite(pin, request.resetActive);
+        // Keep the startup wait for boards with no hardware reset.
+        delay(request.resetDelay);
+        delay(1000);
+        return true;
     }
-    delay(request.resetDelay);
-    if (pin >= 0)
+    if (resetClaimed(pin))
+        return true; // The legacy driver keeps its tagged pin after end().
+
+    // Claim without driving. Both PPP drivers select the output mode and
+    // issue the pulse inside begin(), then wait for modem synchronization.
+    if (perimanGetPinBusType(pin) != ESP32_BUS_TYPE_INIT)
+        return false;
+    pinMode(pin, INPUT);
+    void *gpio = perimanGetPinBus(pin, ESP32_BUS_TYPE_GPIO);
+    if (!gpio)
+        return false;
+    if (!perimanSetPinBusExtraType(pin, resetTag))
     {
-        if (!resetClaimed(pin))
-            return false;
-        digitalWrite(pin, !request.resetActive);
+        if (perimanGetPinBus(pin, ESP32_BUS_TYPE_GPIO) == gpio && !perimanGetPinBusExtraType(pin))
+            perimanClearPinBus(pin);
+        return false;
     }
-    delay(1000); // Wait for the modem to reset.
-    return true;
+    return resetClaimed(pin);
 }
 
 void cleanupFailedStart(const PppStartSettings &request)
@@ -197,15 +205,17 @@ bool PPPOS_Start(int16_t expectedController)
     }
 
     if (!fw::bus::externalUartApproved(request.controller, request.wiring, true) ||
-        !resetModem(request) ||
+        !prepareResetPin(request) ||
         !fw::bus::externalUartApproved(request.controller, request.wiring, true))
         return true;
 
-    PPP.setResetPin(request.wiring.aux, request.resetActive, request.resetDelay);
+    // The setting is the asserted level. The driver asks whether LOW asserts it.
+    PPP.setResetPin(request.wiring.aux, !request.resetActive, request.resetDelay);
     if (!PPP.setPins(request.wiring.tx, request.wiring.rx) ||
         !fw::bus::externalUartApproved(request.controller, request.wiring, true) ||
         perimanGetPinBus(request.wiring.tx, ESP32_BUS_TYPE_PPP_TX) != &PPP ||
-        perimanGetPinBus(request.wiring.rx, ESP32_BUS_TYPE_PPP_RX) != &PPP)
+        perimanGetPinBus(request.wiring.rx, ESP32_BUS_TYPE_PPP_RX) != &PPP ||
+        (request.wiring.aux >= 0 && !resetClaimed(request.wiring.aux)))
     {
         log_d("Failed to claim modem pins");
         cleanupFailedStart(request);
@@ -215,7 +225,8 @@ bool PPPOS_Start(int16_t expectedController)
     log_d("PPP Modem Init...");
     log_d("Using UART %d as PPP interface", request.controller);
     if (PPP.begin(modem, request.controller, 115200) &&
-        fw::bus::externalUartApproved(request.controller, request.wiring))
+        fw::bus::externalUartApproved(request.controller, request.wiring) &&
+        (request.wiring.aux < 0 || resetClaimed(request.wiring.aux)))
     {
         log_d("PPP started successfully");
     }

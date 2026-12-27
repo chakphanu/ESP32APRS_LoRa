@@ -15,22 +15,7 @@ fw::data::Latest<fw::position::PositionData> latestPosition;
 uint32_t parserFixSentences = 0;
 uint32_t locationSeq = 0;
 
-// TinyGPS++ 1.1.0 counts a sentence with fix exactly when it commits the
-// location (GGA or RMC with fix). updatePosition() runs after every accepted
-// sentence, so each counter change is one commit. Reading the counter leaves
-// the parser update flags alone. Use != so a parser reset still counts once.
-uint32_t nextLocationSeq(const TinyGPSPlus &gps)
-{
-    const uint32_t fixes = gps.sentencesWithFix();
-    if (fixes != parserFixSentences)
-    {
-        parserFixSentences = fixes;
-        ++locationSeq;
-    }
-    return locationSeq;
-}
-
-// Validity of the values that age. Written to the snapshot by readParser().
+// Once expired, only a commit of that group can make it current again.
 struct Freshness
 {
     bool location;
@@ -45,10 +30,41 @@ struct Freshness
     }
 };
 
-// Producer state, touched only from taskGPS: the bits of the last successful
-// publication. A failed publish leaves them behind, so the refresh retries.
+// The parser and its last successful publication can differ after a timeout.
+Freshness live{};
 Freshness publishedFreshness{};
 bool published = false;
+
+// TinyGPS++ 1.1.0 commits SAT/HDOP on every GGA. Their flags are ours
+// to consume in readParser(). A location commit with no GGA is an RMC.
+// Values, ages and sticky location/speed flags cannot identify a new fix.
+void noteSentence(const TinyGPSPlus &gps)
+{
+    // A checksum counter wrapping through zero also reaches one.
+    static uint32_t lastAccepted = 0;
+    const uint32_t accepted = gps.passedChecksum();
+    if (accepted == 1 && lastAccepted != 0)
+    {
+        // The first accepted sentence of a new parser can have the same
+        // fix count as its predecessor. Keep the public sequence monotonic.
+        parserFixSentences = 0;
+        live = {};
+    }
+    lastAccepted = accepted;
+    const bool gga = gps.satellites.isUpdated();
+    if (gga)
+        live.quality = true;
+    const uint32_t fixes = gps.sentencesWithFix();
+    if (fixes == parserFixSentences)
+        return;
+    parserFixSentences = fixes;
+    ++locationSeq;
+    live.location = true;
+    if (gga)
+        live.altitude = true;
+    else
+        live.motion = true;
+}
 
 // isValid() and age() are const and leave the parser update flags alone.
 template <class Field>
@@ -57,11 +73,13 @@ bool current(const Field &field)
     return field.isValid() && field.age() <= kFixMaxAgeMs;
 }
 
-Freshness freshness(const TinyGPSPlus &gps)
+void expireFields(const TinyGPSPlus &gps)
 {
-    return Freshness{current(gps.location), current(gps.altitude),
-                     current(gps.satellites) && current(gps.hdop),
-                     current(gps.speed) && current(gps.course)};
+    // age() is modulo 2^32. A small age after a full wrap cannot undo expiry.
+    live.location = live.location && current(gps.location);
+    live.altitude = live.altitude && current(gps.altitude);
+    live.quality = live.quality && current(gps.satellites) && current(gps.hdop);
+    live.motion = live.motion && current(gps.speed) && current(gps.course);
 }
 
 // TinyGPS++ getters clear update flags. Read their committed values from
@@ -97,15 +115,24 @@ fw::position::PositionData readParser(TinyGPSPlus &gps)
     position.date = readField(gps.date, &TinyGPSDate::value);
     position.time = readField(gps.time, &TinyGPSTime::value);
     position.source = fw::position::Source::Gnss;
-    const auto fresh = freshness(gps);
-    position.valid = fresh.location;
+    position.valid = live.location;
     position.timeValid = gps.time.isValid();
-    position.altitudeValid = fresh.altitude;
+    position.altitudeValid = live.altitude;
     position.dateValid = gps.date.isValid();
-    position.qualityValid = fresh.quality;
-    position.motionValid = fresh.motion;
-    position.locationSeq = nextLocationSeq(gps);
+    position.qualityValid = live.quality;
+    position.motionValid = live.motion;
+    position.locationSeq = locationSeq;
     return position;
+}
+
+void publishPosition(TinyGPSPlus &gps)
+{
+    const auto position = readParser(gps);
+    if (latestPosition.publish(position, millis()))
+    {
+        publishedFreshness = live;
+        published = true;
+    }
 }
 
 } // namespace
@@ -144,30 +171,30 @@ FixQuality fixQuality()
     return quality;
 }
 
+void invalidatePosition()
+{
+    latestPosition.invalidate();
+    parserFixSentences = 0;
+    live = {};
+    publishedFreshness = {};
+    // The empty publication is current until a new sentence commits.
+    published = true;
+}
+
 void updatePosition(TinyGPSPlus &gps)
 {
-    // Committed parser values remain available if publication times out.
-    // Capture them again at the next accepted sentence. locationSeq is
-    // counted here, so a commit missed by a timed-out publish still changes
-    // the sequence that the next publication carries.
-    const auto position = readParser(gps);
-    if (latestPosition.publish(position, millis()))
-    {
-        publishedFreshness = Freshness{position.valid, position.altitudeValid,
-                                       position.qualityValid, position.motionValid};
-        published = true;
-    }
+    // Count every commit even when the bounded publication times out.
+    noteSentence(gps);
+    expireFields(gps);
+    publishPosition(gps);
 }
 
 void refreshPositionAge(TinyGPSPlus &gps)
 {
-    // Nothing published yet means nothing current to withdraw. A commit only
-    // turns bits on inside a sentence, which updatePosition() publishes, so
-    // in practice this republishes when a bit ages out. At most one bounded
-    // publish attempt per loop pass; revision moves only on a change.
-    if (!published || freshness(gps) == publishedFreshness)
-        return;
-    updatePosition(gps);
+    // Refresh never consumes a sentence twice, including on publish retry.
+    expireFields(gps);
+    if (published && !(live == publishedFreshness))
+        publishPosition(gps);
 }
 
 } // namespace fw::gnss

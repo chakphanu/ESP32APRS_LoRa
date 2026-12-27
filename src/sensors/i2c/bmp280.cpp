@@ -106,7 +106,7 @@ const AddressedDriver driver = {
     [](void *device, const fw::bus::I2cVendorLease &lease) {
         return begin(*static_cast<Adafruit_BMP280 *>(device), lease);
     },
-    [](const Reading &reading, void *device, int) {
+    [](const Reading &reading, void *device, int, const fw::bus::I2cVendorLease &) {
         return read(reading, *static_cast<Adafruit_BMP280 *>(device)) ? ReadOutcome::Succeeded
                                                             : ReadOutcome::Failed;
     },

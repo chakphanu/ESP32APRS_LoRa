@@ -135,8 +135,10 @@ public:
     {
       // Take the time first: the task may be paused before it reads the pin.
       const bool late = millis() - start > limitMs;
+      // DIO0 on an SX127x means CadDone. The IRQ flags also report
+      // CadDetected when DIO1 is not wired or both pins rose together.
       if (pinHigh(module.getIrq()))
-        return sx127x ? RADIOLIB_CHANNEL_FREE : radio->getChannelScanResult();
+        return radio->getChannelScanResult();
       if (late)
         return RADIOLIB_ERR_SPI_CMD_TIMEOUT;
       delay(1);

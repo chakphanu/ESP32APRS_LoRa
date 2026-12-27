@@ -51,6 +51,10 @@ enum {
     BME280_REGISTER_DIG_T1 = 0x88, BME280_REGISTER_DIG_H2 = 0xe1
 };
 
+extern bool ccsError;
+inline constexpr uint8_t CCS811_ALG_RESULT_DATA = 0x02;
+inline constexpr uint8_t CCS811_FW_APP_VERSION = 0x24, CCS811_ERROR_ID = 0xe0, CCS811_STATUS = 0;
+
 struct Adafruit_I2CDevice {
     int address;
     TwoWire *wire;
@@ -62,6 +66,30 @@ struct Adafruit_I2CDevice {
         return ready = addressedMock.beginSucceeds;
     }
     bool write_then_read(const uint8_t *reg, size_t, uint8_t *data, size_t count) {
+        if (*reg == CCS811_FW_APP_VERSION && count == 2) {
+            data[0] = 0x20;
+            data[1] = 0;
+            return true;
+        }
+        if (*reg == CCS811_ERROR_ID && count == 1) {
+            data[0] = ccsError;
+            ccsError = false;
+            return true;
+        }
+        if (*reg == CCS811_ALG_RESULT_DATA && count == 8) {
+            data[4] = ccsError ? 0x81 : 0x88;
+            if (!ccsError) {
+                events.push_back({"ccs.read", wire->bus, addressedMock.distinctValues ? address : 0,
+                                  wire->mutex.held, millis()});
+                ioPoint("ccs.read", address);
+            }
+            const int co2 = 420 + addressedMock.offset(address, 0x5a, wire);
+            data[0] = uint8_t(co2 >> 8);
+            data[1] = uint8_t(co2);
+            data[2] = uint8_t(addressedMock.tvoc >> 8);
+            data[3] = uint8_t(addressedMock.tvoc);
+            return true;
+        }
         for (size_t i = 0; i < count; ++i)
             data[i] = *reg == BME280_REGISTER_CHIPID ? 0x60 : 0;
         return ready;
@@ -179,7 +207,7 @@ struct Adafruit_Si7021 : FixedAllocation {
     float readTemperature() { return measure(0, 25); }
     float readHumidity() { return measure(1, 50); }
 };
-extern bool ccsError, inaError;
+extern bool inaError;
 struct Adafruit_CCS811 : AddressedAllocation {
     TwoWire *wire = nullptr;
     int address = 0;
@@ -200,24 +228,6 @@ struct Adafruit_CCS811 : AddressedAllocation {
         if (addressedMock.distinctValues)
             events.push_back({"ccs.offset", wire->bus, offset, wire->mutex.held, millis()});
     }
-    bool readData() {
-        events.push_back({ready ? "ccs.read" : "ccs.unready", wire->bus,
-                          addressedMock.distinctValues ? address : 0, wire->mutex.held, millis()});
-        ioPoint("ccs.read", address);
-        return !ready;
-    }
-    bool available() {
-        if (!ready)
-            events.push_back({"ccs.unready", wire->bus, address, wire->mutex.held, millis()});
-        return ready && !ccsError;
-    }
-    bool checkError() {
-        if (!ready)
-            events.push_back({"ccs.unready", wire->bus, address, wire->mutex.held, millis()});
-        return ready && ccsError;
-    }
-    int geteCO2() { return 420 + addressedMock.offset(address, 0x5a, wire); }
-    int getTVOC() { return addressedMock.tvoc; }
 };
 struct Adafruit_INA219 : FixedAllocation {
     TwoWire *wire = nullptr;

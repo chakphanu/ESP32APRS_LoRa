@@ -54,6 +54,7 @@ bool mutexBusy = false;
 bool mutexAvailable = true;
 bool rejectEnd = false;
 bool rejectStopped = false;
+bool expectedResetHigh = true;
 bool failResetClaim = false;
 bool failResetTag = false;
 bool loseResetOnDelay = false;
@@ -229,19 +230,26 @@ void delay(unsigned long ms)
 void pinMode(int pin, int mode)
 {
     record("pinMode");
-    assert(pin >= 0 && pin == reserved.aux && mode == OUTPUT);
-    ++resetCount;
+    assert(pin >= 0 && pin == reserved.aux);
+    if (mode != INPUT)
+    {
+        assert(mode == (expectedResetHigh ? OUTPUT : OUTPUT_OPEN_DRAIN));
+        ++resetCount;
+    }
     if (!failResetClaim)
         pins[pin] = {ESP32_BUS_TYPE_GPIO, reinterpret_cast<void *>(pin + 1), nullptr};
 }
 
 void digitalWrite(int pin, bool level)
 {
-    record("digitalWrite");
     assert(pin == reserved.aux);
+    // Arduino ignores writes when the pin has left the GPIO bus.
+    if (pins[pin].type != ESP32_BUS_TYPE_GPIO)
+        return;
+    record(level ? "high" : "low");
     assert(pins[pin].type == ESP32_BUS_TYPE_GPIO && pins[pin].tag &&
            strcmp(pins[pin].tag, resetTag) == 0);
-    assert(level == (writeCount % 2 == 0));
+    assert(level == ((writeCount % 2 == 0) == expectedResetHigh));
     ++writeCount;
 }
 
@@ -336,8 +344,10 @@ void PPPClass::setResetPin(int8_t pin, bool active, uint32_t ms)
 {
 #endif
     record("setResetPin");
-    assert(pin == reserved.aux && active && ms == 500);
+    assert(pin == reserved.aux && active == !expectedResetHigh && ms == 500);
     _pin_rst = pin;
+    _pin_rst_act_low = active;
+    _pin_rst_delay = ms;
 }
 
 bool PPPClass::setPins(int8_t tx, int8_t rx, int8_t rts, int8_t cts,
@@ -371,6 +381,21 @@ bool PPPClass::begin(ppp_modem_model_t model, uint8_t uart, int baud)
     assert(uart == controller && baud == 115200);
     assert(!oldApn && !oldPin);
     assert(pins[_pin_tx].bus == this && pins[_pin_rx].bus == this);
+    // Model the pulse in both drivers, including failure after the reset.
+    if (_pin_rst >= 0)
+    {
+        const unsigned before = writeCount;
+        pinMode(_pin_rst, _pin_rst_act_low ? OUTPUT_OPEN_DRAIN : OUTPUT);
+        assert(perimanSetPinBusExtraType(_pin_rst, resetTag));
+        digitalWrite(_pin_rst, !_pin_rst_act_low);
+        const uint32_t start = timeMs;
+        delay(_pin_rst_delay);
+        digitalWrite(_pin_rst, _pin_rst_act_low);
+        assert(timeMs - start == 500);
+        if (pins[_pin_rst].type == ESP32_BUS_TYPE_GPIO)
+            assert(writeCount == before + 2);
+        delay(100);
+    }
     if (failBegin)
         return false;
     modemRunning = true;
@@ -662,6 +687,8 @@ int main(int argc, char **argv)
         assert(stationRebuilds == 0); // No probe of an Internet address rebuilds the station.
         return 0;
     }
+    if (scenario == "success_low" || scenario == "begin_fail_low")
+        expectedResetHigh = config.ppp_rst_active = false;
     if (scenario == "busy")
         mutexBusy = true;
     else if (scenario == "disabled")
@@ -698,7 +725,7 @@ int main(int argc, char **argv)
         failApn = true;
     else if (scenario == "pin_fail")
         failPin = true;
-    else if (scenario == "begin_fail")
+    else if (scenario == "begin_fail" || scenario == "begin_fail_low")
         failBegin = true;
     else if (scenario == "late_edit")
         lateEdit = requirePin = true;
@@ -728,10 +755,21 @@ int main(int argc, char **argv)
         assert(endCount == 1 && resetCount == 0);
         expectNotStarted();
     }
-    else if (scenario == "reset_claim" || scenario == "reset_tag" || scenario == "reset_lost")
+    else if (scenario == "reset_claim" || scenario == "reset_tag")
     {
-        assert(writeCount == (scenario == "reset_lost" ? 1u : 0u));
+        assert(writeCount == 0 && pins[wiring.aux].type == ESP32_BUS_TYPE_INIT);
         expectNotStarted();
+    }
+    else if (scenario == "reset_lost")
+    {
+        // The pin changed hands inside begin(). Do not use the modem or
+        // call end(), which would release the other owner's pin.
+        assert(beginCount == 1 && writeCount == 1 && endCount == 1);
+        assert(baudCount == 0 && commands.empty());
+        assert(pins[wiring.aux].type == ESP32_BUS_TYPE_UART_RX);
+        timeMs += 31000;
+        PPPOS_Start(config.ppp_serial);
+        assert(beginCount == 1 && endCount == 1 && pins[wiring.aux].type == ESP32_BUS_TYPE_UART_RX);
     }
     else if (scenario == "apn_fail" || scenario == "pin_fail")
     {
@@ -742,13 +780,14 @@ int main(int argc, char **argv)
     {
         expectNotStarted();
         assert(endCount == 2 && pins[wiring.tx].type == ESP32_BUS_TYPE_INIT);
+        assert(writeCount == 0);
         if (scenario == "retry_after_fail")
         {
             failPins = false;
             timeMs += 31000;
             PPPOS_Start(config.ppp_serial);
             assert(endCount == 3 && beginCount == 1 && modeCount == 1);
-            assert(writeCount == 4);
+            assert(writeCount == 2);
         }
     }
     else if (scenario == "setpins_conflict")
@@ -759,9 +798,11 @@ int main(int argc, char **argv)
         PPPOS_Start(config.ppp_serial);
         assert(endCount == 1 && pins[wiring.rx].type == ESP32_BUS_TYPE_UART_RX);
     }
-    else if (scenario == "begin_fail")
+    else if (scenario == "begin_fail" || scenario == "begin_fail_low")
     {
         assert(beginCount == 1 && endCount == 2);
+        assert(resetCount == 1 && writeCount == 2 && count("low") == 1 && count("high") == 1);
+        assert(pins[wiring.tx].type == ESP32_BUS_TYPE_INIT && pins[wiring.rx].type == ESP32_BUS_TYPE_INIT);
         assert(strcmp(fw::network::modemInfo().manufacturer, "Not found modem") == 0);
     }
     else if (scenario == "no_sim" || scenario == "retry_after_no_sim")
@@ -783,7 +824,7 @@ int main(int argc, char **argv)
         assert(endCount == 1 && beginCount == 1);
         assert(modeCount == (scenario == "registration_timeout" ? 0u : 2u));
         if (scenario == "registration_timeout")
-            assert(timeMs == 1000 + 500 + 1000 + 29 * 100);
+            assert(timeMs == 1000 + 500 + 100 + 29 * 100);
     }
     else
     {
@@ -798,7 +839,7 @@ int main(int argc, char **argv)
         if (scenario == "no_reset")
             assert(resetCount == 0 && writeCount == 0);
         else
-            assert(resetCount == 1 && writeCount == 2);
+            assert(resetCount == 1 && writeCount == 2 && count("low") == 1 && count("high") == 1);
         assert(commands.front() == "AT+QGPSCFG=\"outport\",\"uartdebug\"");
         assert(count("cmd") >= 11);
         if (scenario == "success")

@@ -1108,7 +1108,8 @@ bool ccsRecoveryTest()
     initialize(true);
 #if SOC_I2C_NUM > 1
     ccsError = true;
-    bool ok = !sampleRow(1) && count("ccs.begin", 1) == 1 && !sen[1].visable;
+    bool ok = !sampleRow(1) && count("ccs.begin", 1) == 1 && !sen[1].visable && !ccsError;
+    ok &= sampleRow(1) && sen[1].visable && count("ccs.begin", 1) == 1;
 #else
     bool ok = true;
 #endif

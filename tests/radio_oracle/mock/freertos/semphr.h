@@ -9,7 +9,7 @@ inline unsigned lockTakes=0;
 // that waits for ever, but not in time for any limit.
 inline bool (*heldElsewhere)()=nullptr;
 inline SemaphoreHandle_t xSemaphoreCreateRecursiveMutexStatic(StaticSemaphore_t *p){return p;}
-inline SemaphoreHandle_t xSemaphoreCreateMutex(){return new StaticSemaphore_t;}
+inline SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *p){return p;}
 inline int xSemaphoreTakeRecursive(SemaphoreHandle_t m,TickType_t wait){
     if(m->owner!=-1 && m->owner!=taskId){assert(wait!=portMAX_DELAY);return 0;}
     m->owner=taskId;++m->depth;++lockTakes;return pdTRUE;

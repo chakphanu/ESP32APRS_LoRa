@@ -16,6 +16,7 @@
 #include <sys/time.h>
 #include <functional>
 #include <iterator>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -149,7 +150,10 @@ static int xTaskCreatePinnedToCore(void (*entry)(void *), const char *, unsigned
     assert(!mock::ownsDataLock && !mock::ownsSecondaryLock && entry == taskGPS);
     ++taskStarts;
     if (failTaskCreate)
+    {
+        *handle = &failTaskCreate; // Even a failed create may have written its output.
         return pdFALSE;
+    }
     // FreeRTOS publishes the handle before the new task can run.
     *handle = &taskStarts;
     if (onTaskCreate)
@@ -175,14 +179,14 @@ static std::function<void()> onTxBorrow;
 static std::function<void()> onPrepare;
 static SerialRole owner[3]{SerialRole::Gnss, SerialRole::Gnss, SerialRole::Gnss};
 static std::vector<std::string> nmeaLines;
+static std::string gnssBytes;
 #ifdef GNSS_QUALITY_TEST
 #include <TinyGPS++.h>
 static struct : TinyGPSPlus
 {
-    std::string encoded;
     bool encode(char c)
     {
-        encoded += c;
+        gnssBytes += c;
         return TinyGPSPlus::encode(c);
     }
 } gps;
@@ -191,9 +195,8 @@ static std::vector<fw::position::PositionSnapshot> forwardedPositions;
 class TinyGPSPlus
 {
 public:
-    std::string encoded;
-    bool encode(char byte) { encoded += byte; return false; }
-    unsigned long charsProcessed() const { return encoded.size(); }
+    bool encode(char byte) { gnssBytes += byte; return false; }
+    unsigned long charsProcessed() const { return gnssBytes.size(); }
     unsigned long passedChecksum() const { return 0; }
     unsigned long sentencesWithFix() const { return 0; }
     unsigned long failedChecksum() const { return 0; }
@@ -209,6 +212,7 @@ void fw::gnss::updatePosition(TinyGPSPlus &parser)
 {
     gpsQuality = {parser.satellites.value(), parser.hdop.value()};
 }
+void fw::gnss::invalidatePosition() { gpsQuality = {}; }
 static unsigned positionAgeRefreshes = 0;
 void fw::gnss::refreshPositionAge(TinyGPSPlus &) { ++positionAgeRefreshes; }
 #endif
@@ -220,7 +224,8 @@ void fw::web::showLive(Live kind, const char *line, size_t size)
 #ifdef GNSS_QUALITY_TEST
     assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     fw::position::PositionSnapshot snapshot{};
-    assert(fw::gnss::copyLatest(snapshot) == fw::data::ReadStatus::Ok);
+    const auto status = fw::gnss::copyLatest(snapshot);
+    assert(status == fw::data::ReadStatus::Ok || status == fw::data::ReadStatus::Empty);
     const auto quality = fw::gnss::fixQuality();
     assert(quality.satellites == snapshot.value.quality.satellites);
     assert(quality.hdopHundredths == snapshot.value.quality.hdopHundredths);
@@ -229,11 +234,31 @@ void fw::web::showLive(Live kind, const char *line, size_t size)
 #endif
 }
 static struct { bool isConnected() { return true; } } WiFi;
-struct IPAddress { void fromString(const char *) {} };
+struct IPAddress
+{
+    std::string host;
+    void fromString(const char *text) { host = text; }
+};
 static struct : Stream
 {
-    bool connected() { return true; }
-    void connect(IPAddress, unsigned, unsigned) { assert(false); }
+    bool online = true;
+    unsigned stops = 0;
+    std::vector<std::string> connections;
+    bool connected() { return online; }
+    void stop()
+    {
+        assert(!mock::ownsDataLock && online);
+        ++stops;
+        online = false;
+        input.clear();
+        offset = 0;
+    }
+    void connect(const IPAddress &ip, unsigned port, unsigned timeout)
+    {
+        assert(!mock::ownsDataLock && !online && timeout == 5000);
+        connections.push_back(ip.host + ":" + std::to_string(port));
+        online = true;
+    }
 } gnssClient;
 static tmElements_t synced{};
 bool fw::gnss::syncClock(const tmElements_t &utc)
@@ -253,14 +278,19 @@ unsigned long millis()
     assert(!mock::ownsDataLock && !mock::ownsSecondaryLock);
     return currentMillis;
 }
-static void delay(unsigned) { assert(false); }
+static void delay(unsigned ms) { assert(!mock::ownsDataLock && ms == 5000); }
 constexpr int portTICK_PERIOD_MS = 1;
 struct StopTask {};
 static int remainingBursts;
+static std::function<void()> beforeBurst;
 static void vTaskDelay(unsigned ticks)
 {
-    if (ticks == 10 && remainingBursts-- == 0)
+    if (ticks != 10)
+        return;
+    if (remainingBursts-- == 0)
         throw StopTask{};
+    if (beforeBurst)
+        beforeBurst();
 }
 
 static bool gnssConflict(const fw::settings::SerialSettings &s)
@@ -632,16 +662,16 @@ static void testGnssBurst()
     };
     runGps(3);
     assert(Serial1.offset == Serial1.input.size());
-    assert(gps.encoded == "$OLD,a-very-long-partial-sentence$NEW,0123456789\r\n");
+    assert(gnssBytes == "$OLD,a-very-long-partial-sentence$NEW,0123456789\r\n");
     assert(nmeaLines.size() == 1 && nmeaLines[0] == "$NEW,0123456789\r");
 
-    gps.encoded.clear();
+    gnssBytes.clear();
     nmeaLines.clear();
     owner[0] = SerialRole::At;
     Serial0.input = "$REJECTED,0123456789\r";
     Serial0.offset = 0;
     runGps(1);
-    assert(gps.encoded.empty() && nmeaLines.empty() && Serial0.offset == 0);
+    assert(gnssBytes.empty() && nmeaLines.empty() && Serial0.offset == 0);
 }
 
 static void testGnssRoleEdit()
@@ -767,7 +797,7 @@ static void testGnssContinuousStartRequests()
     onPrepare = {};
     assert(taskStarts == 1 && Serial1.begins == 1);
     assert(prepareCalls <= 5);
-    assert(Serial1.output == "AT\r\n" && gps.encoded == Serial1.input);
+    assert(Serial1.output == "AT\r\n" && gnssBytes == Serial1.input);
 }
 
 static void testGnssTcpTransition()
@@ -784,8 +814,61 @@ static void testGnssTcpTransition()
         config.gnss_channel = 4;
     };
     runGps(2);
-    assert(gps.encoded == "$OLD,a-very-long-partial-sentence$TCP,0123456789\r\n");
+    assert(gnssBytes == "$OLD,a-very-long-partial-sentence$TCP,0123456789\r\n");
     assert(nmeaLines.size() == 1 && nmeaLines[0] == "$TCP,0123456789\r");
+}
+
+static void testGnssTcpPeer()
+{
+    configureUarts();
+    config.uart1_enable = true;
+    config.gnss_channel = 4;
+    strcpy(config.gnss_tcp_host, "192.0.2.1");
+    config.gnss_tcp_port = 5001;
+    publish();
+    markActive(1);
+    gnssClient.online = false;
+    unsigned pass = 0;
+    beforeBurst = [&] {
+        ++pass;
+        if (pass == 2 || pass == 4 || pass == 6 || pass == 9)
+        {
+            assert(gnssClient.online);
+            gnssClient.input += "suffix1234567\r\n$FIX," + std::to_string(pass) + ",123456789\r\n$PARTIAL";
+            return;
+        }
+        if (pass == 1)
+            return;
+        Edit edit;
+        assert(edit);
+        if (pass == 8)
+        {
+            config.gnss_channel = 4;
+            return;
+        }
+        // Old socket stays connected and has unread data during the edit.
+        gnssClient.input += "$STALE,123456789\r";
+        if (pass == 3)
+            strcpy(config.gnss_tcp_host, "192.0.2.2");
+        else if (pass == 5)
+            config.gnss_tcp_port = 5002;
+        else if (pass == 7)
+        {
+            config.gnss_channel = 2;
+            Serial1.input = "suffix1234567\r\n$UART,123456789\r";
+        }
+        else
+            config.gnss_enable = false;
+    };
+    runGps(10);
+    beforeBurst = {};
+    assert(gnssClient.stops == 4 && !gnssClient.online && !gnssClient.available());
+    assert((gnssClient.connections == std::vector<std::string>{
+        "192.0.2.1:5001", "192.0.2.2:5001", "192.0.2.2:5002", "192.0.2.2:5002"}));
+    assert(gnssBytes.find("STALE") == std::string::npos);
+    assert((nmeaLines == std::vector<std::string>{
+        "$FIX,2,123456789\r", "$FIX,4,123456789\r", "$FIX,6,123456789\r",
+        "$UART,123456789\r", "$FIX,9,123456789\r"}));
 }
 
 #ifdef GNSS_QUALITY_TEST
@@ -809,22 +892,30 @@ static void testGnssQuality()
     };
     runGps(2);
     // UART yields at CR. TCP skips the partial line and drains the burst.
-    assert(gps.encoded == uart + bad + "\n" + rmc + "\n" + tcp + "\n" + noFix + "\n");
-    assert(gps.passedChecksum() == 4 && gps.failedChecksum() == 1);
+    assert(gnssBytes == uart + bad + "\n" + rmc + "\n" + tcp + "\n" + noFix + "\n");
+    assert(gps.passedChecksum() == 3 && gps.failedChecksum() == 1);
     assert((nmeaLines == std::vector<std::string>{uart, bad, rmc, tcp, noFix}));
-    const fw::gnss::FixQuality expected[] = {{8, 90}, {8, 90}, {8, 90}, {14, 234}, {0, 9999}};
-    const uint32_t revisions[] = {1, 1, 2, 3, 4};
+    // The UART fix is withdrawn before TCP. Its bad sentence cannot restore
+    // the old publication, and its RMC cannot borrow altitude from the UART.
+    const fw::gnss::FixQuality expected[] = {{8, 90}, {}, {}, {14, 234}, {0, 9999}};
+    const uint32_t revisions[] = {1, 0, 2, 3, 4};
     assert(forwardedPositions.size() == std::size(expected));
     for (size_t i = 0; i < forwardedPositions.size(); ++i)
     {
         const auto &snapshot = forwardedPositions[i];
         assert(snapshot.revision == revisions[i]);
+        if (i == 1)
+        {
+            assert(!snapshot.value.valid && !snapshot.value.qualityValid);
+            continue;
+        }
         assert(snapshot.value.source == fw::position::Source::Gnss);
         assert(snapshot.value.quality.satellites == expected[i].satellites);
         assert(snapshot.value.quality.hdopHundredths == expected[i].hdopHundredths);
-        assert(snapshot.value.valid && snapshot.value.altitudeValid && snapshot.value.timeValid);
-        assert(snapshot.value.locationUpdated && snapshot.value.altitudeCm == 54540);
-        assert(snapshot.value.latitude == 48.1173 && snapshot.value.altitudeM() == 545.4);
+        assert(snapshot.value.valid && snapshot.value.timeValid && snapshot.value.locationUpdated);
+        assert(snapshot.value.altitudeValid == (i != 2) && snapshot.value.qualityValid == (i != 2));
+        assert(snapshot.value.locationSeq == (i == 0 ? 1u : i == 2 ? 2u : 3u));
+        assert(snapshot.value.latitude == 48.1173 && snapshot.value.altitudeCm == (i == 2 ? 0 : 54540));
         assert(snapshot.value.dateValid == (i >= 2));
         if (i >= 2)
         {
@@ -899,16 +990,18 @@ static void testGnssStartRace()
     configureUarts();
     strcpy(config.gnss_at_command, "AT");
     failTaskCreate = true;
-    gnssStartTask();
-    assert(taskStarts == 1 && taskGPSHandle == nullptr && Serial1.begins == 1);
+    assert(!gnssEnsureTask());
+    assert(taskStarts == 1 && !gnssTaskHandle() && Serial1.begins == 1);
     assert(Serial1.output.empty());
     failTaskCreate = false;
     onTaskCreate = [] {
+        assert(!gnssTaskHandle() && !gnssEnsureTask());
         gnssStartTask();
         runGps(0);
     };
     gnssStartTask();
-    assert(taskStarts == 2 && taskGPSHandle != nullptr && Serial1.begins == 1);
+    assert(gnssEnsureTask());
+    assert(taskStarts == 2 && gnssTaskHandle() == &taskStarts && Serial1.begins == 1);
     assert(Serial1.output == "AT\r\n");
 
     // Once the reader has completed startup, a later request still prepares
@@ -1181,7 +1274,7 @@ static void testNoMutex()
     assert(!config.uart1_enable && Serial1.begins == 1);
     Serial1.input = "$READONLY,0123456789\r";
     runGps(1);
-    assert(gps.encoded == Serial1.input);
+    assert(gnssBytes == Serial1.input);
     assert(Serial1.output == "AT\r\n");
 
     configureWeather();
@@ -1243,6 +1336,8 @@ int main(int argc, char **argv)
         testGnssContinuousStartRequests();
     else if (mode == "gnss_tcp_transition")
         testGnssTcpTransition();
+    else if (mode == "gnss_tcp_peer")
+        testGnssTcpPeer();
 #ifdef GNSS_QUALITY_TEST
     else if (mode == "gnss_quality")
     {

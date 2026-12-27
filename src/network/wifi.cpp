@@ -530,7 +530,8 @@ void taskNetwork(void *pvParameters)
 
     if (modemEnabled() || (wifiMode & WIFI_AP_STA_FIX))
         webService();
-    bluetooth_init(); // Initialize Bluetooth if enabled
+    bool retryBluetooth = !bluetooth_init();
+    uint32_t bluetoothAttempt = retryBluetooth ? millis() : 0;
 
     char raw[300];
     static fw::aprs::HistoryWorkspace isHistory; // Only taskNetwork uses it.
@@ -542,6 +543,13 @@ void taskNetwork(void *pvParameters)
         while (!networkIdle.exchange(false))
             vTaskDelay(1);
         timerNetwork_old = micros();
+
+        // Retry after the idle claim. Only this task starts the stack.
+        if (retryBluetooth && uint32_t(millis() - bluetoothAttempt) >= 5000)
+        {
+            retryBluetooth = !bluetooth_init();
+            bluetoothAttempt = millis();
+        }
 
         // Revoke uplink even when the offline path skips the service loop.
         const bool linkUp = fw::network::online(sampleLinks());

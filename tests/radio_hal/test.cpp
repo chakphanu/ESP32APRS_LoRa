@@ -150,13 +150,15 @@ static void checkScan(SPIClass &spi, bool sx127x)
             return hal.scanChannel(100);
         };
         scanStart = 0;
-        for (const int result : {-15, -702}) {
+        for (const int result : {RADIOLIB_CHANNEL_FREE, RADIOLIB_PREAMBLE_DETECTED, -702}) {
             scanResult = result;
-            // Only an SX127x tells on the other pin that it detected a preamble.
-            assert(scan(68, 9999) == (sx127x ? RADIOLIB_CHANNEL_FREE : result));
+            // CadDone alone requires a read of the IRQ flags on all chips.
+            assert(scan(68, 9999) == result);
             assert(clockMs == start + 68);
             assert(scan(68, 30) == (sx127x ? RADIOLIB_PREAMBLE_DETECTED : result));
-            assert(scan(100, 9999) == (sx127x ? RADIOLIB_CHANNEL_FREE : result));
+            assert(scan(100, 9999) == result);
+            if (sx127x && result == RADIOLIB_PREAMBLE_DETECTED)
+                assert(scan(68, 68) == RADIOLIB_PREAMBLE_DETECTED);
         }
         assert(scan(9999, 9999) == RADIOLIB_ERR_SPI_CMD_TIMEOUT);
         assert(clockMs - start >= 100 && clockMs - start <= 102);
@@ -170,10 +172,14 @@ static void checkScan(SPIClass &spi, bool sx127x)
     // An SX127x without DIO1 has no second pin.
     RadioHal<Chip> single(spi, 1, irq, 3, -1);
     scanStart = 0;
-    clockMs = 1000;
-    highFrom[irq] = 1068;
-    scanResult = RADIOLIB_CHANNEL_FREE;
-    assert(single.scanChannel(100) == RADIOLIB_CHANNEL_FREE && clockMs == 1068);
+    for (const int result : {RADIOLIB_CHANNEL_FREE, RADIOLIB_PREAMBLE_DETECTED}) {
+        clockMs = 1000;
+        highFrom[irq] = 1068;
+        scanResult = result;
+        assert(single.scanChannel(100) == result && clockMs == 1068);
+    }
+    highFrom[irq] = clockMs + 200;
+    assert(single.scanChannel(100) == RADIOLIB_ERR_SPI_CMD_TIMEOUT);
 }
 
 // The driver sets the power it is given. It must not choose a higher one.

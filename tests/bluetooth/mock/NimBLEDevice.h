@@ -104,7 +104,13 @@ struct NimBLEDevice
         static NimBLEAdvertising one;
         return &one;
     }
-    static void init(const char *) {}
+    static inline bool initOk = true, gapOk = true;
+    static inline unsigned initCalls = 0, gapCalls = 0;
+    static bool init(const char *)
+    {
+        ++initCalls;
+        return initOk;
+    }
     static inline bool secured = false, advertising = false;
     static inline uint32_t passkey = 0;
     static inline int power = 0, powerCalls = 0, bondsDeleted = 0;
@@ -115,6 +121,9 @@ struct NimBLEDevice
     static void setSecurityIOCap(uint8_t) {}
     static bool setCustomGapHandler(int (*handler)(ble_gap_event *, void *))
     {
+        ++gapCalls;
+        if (!gapOk)
+            return false;
         gap = handler;
         return true;
     }

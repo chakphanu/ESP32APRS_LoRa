@@ -8,7 +8,7 @@ trap 'rm -rf "$build"' EXIT
 export TMPDIR="$build"
 
 # Compile the application queue and RF2 handoff without Arduino or a board.
-sed -n '/^static SemaphoreHandle_t tx2Mutex/,${ p; /^bool APRS_rf2TxBusy/,/^}/{ /^}/q; }; }' \
+sed -n '/^static StaticSemaphore_t tx2Lock/,${ p; /^bool APRS_rf2TxBusy/,/^}/{ /^}/q; }; }' \
     "$root/lib/LibAPRS_LoRa/radio_rf2.cpp" > "$build/rf2.inc"
 
 for slots in 5 10; do

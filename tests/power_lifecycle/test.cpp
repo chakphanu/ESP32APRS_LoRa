@@ -176,6 +176,10 @@ struct Worker
 std::deque<Worker> workers;
 Worker failedWorker{false};
 Worker aprsWorker{false}, pollWorker{false};
+Worker serialWorker{false}, gpsWorker{false};
+bool failSerial = false, failGps = false;
+unsigned serialAttempts = 0, gpsAttempts = 0;
+TaskHandle_t gpsHandle = nullptr;
 bool failAprs = false, failPoll = false;
 unsigned aprsAttempts = 0, pollAttempts = 0;
 bool failSensor = false, failNetwork = false;
@@ -389,7 +393,17 @@ void receiveRadio()
     check(pollCalls == before + 1, "Expected one real radio poll iteration");
 }
 void taskSerial(void *) {}
-void gnssStartTask() {}
+bool gnssEnsureTask()
+{
+    assert(!readHeld && !gateHeld && taskAPRSPollHandle && config.gnss_enable);
+    if (!gpsHandle)
+    {
+        ++gpsAttempts;
+        if (!failGps)
+            gpsHandle = &gpsWorker;
+    }
+    return gpsHandle != nullptr;
+}
 void defaultConfig(Settings &) {}
 namespace fw::signed_at { bool forgetKey() { return true; } enum class Switched : uint8_t { Ok }; Switched setMode(CommandMode, bool) { return Switched::Ok; } }
 void LED_Status(uint8_t, uint8_t, uint8_t) {}
@@ -458,6 +472,14 @@ int xTaskCreatePinnedToCore(void (*fn)(void *), const char *, int stack, void *a
                            int priority, TaskHandle_t *out, int core)
 {
     assert(!restoreGuardHeld && !gateHeld && !pmuHeld);
+    if (fn == taskSerial)
+    {
+        assert(!readHeld && !*out && taskAPRSPollHandle && config.ext_tnc_enable);
+        assert(stack == STACK_TASK_SERIAL && !arg && priority == 6 && core == 0);
+        ++serialAttempts;
+        *out = failSerial ? &failedWorker : &serialWorker;
+        return failSerial ? 0 : pdPASS;
+    }
     if (fn == taskAPRS || fn == taskAPRSPoll)
     {
         const bool poll = fn == taskAPRSPoll;
@@ -1413,6 +1435,57 @@ void radioBootRetry(bool poll)
     startBootTasks();
     advance(1000);
     check(aprsAttempts == (poll ? 1u : 3u) && pollAttempts == (poll ? 3u : 1u), "Duplicate radio task");
+}
+
+void optionalBootRetry(bool serial)
+{
+    config.ext_tnc_enable = config.gnss_enable = true;
+    failSerial = serial;
+    failGps = !serial;
+    begin(MODE_B);
+    check(taskSerialHandle == (serial ? nullptr : &serialWorker) &&
+          gpsHandle == (serial ? &gpsWorker : nullptr), "Failed worker published a handle");
+    servicePower();
+    CHECK_POWER(Starting, WorkersMissing, None, Changed, 0);
+    advance(999);
+    check(serialAttempts == 1 && gpsAttempts == 1, "Optional retry before deadline");
+    advance(1);
+    CHECK_POWER(Starting, WorkerStartResult, CreateFailed, Retry, 1);
+    check(serialAttempts == (serial ? 2u : 1u) && gpsAttempts == (serial ? 1u : 2u),
+          "Retried a healthy worker");
+    failSerial = failGps = false;
+    readAllowed = false;
+    advance(1000);
+    check(bootTasksPending() && !count(Event::LightSleep), "Busy settings lost the retry");
+    readAllowed = true;
+    advance(1000);
+    CHECK_POWER(Awake, WorkerStartResult, None, Changed, 0);
+    check(awake() && !bootTasksPending() && taskSerialHandle == &serialWorker && gpsHandle == &gpsWorker,
+          "Optional worker did not recover");
+    startBootTasks();
+    advance(3000);
+    checkWake(MODE_B);
+    check(count(Event::LightSleep) == 1 && taskSerialHandle == &serialWorker && gpsHandle == &gpsWorker,
+          "Mode B replaced an optional worker");
+    check(serialAttempts == (serial ? 3u : 1u) && gpsAttempts == (serial ? 1u : 3u) &&
+          aprsAttempts == 1 && pollAttempts == 1, "Boot retry created a duplicate");
+}
+
+void cancelOptionalRetry()
+{
+    config.ext_tnc_enable = config.gnss_enable = true;
+    failSerial = failGps = true;
+    begin(MODE_B);
+    servicePower();
+    config.ext_tnc_enable = config.gnss_enable = false;
+    failSerial = failGps = false;
+    advance(1000);
+    CHECK_POWER(Awake, WorkerStartResult, None, Changed, 0);
+    startBootTasks();
+    advance(3000);
+    checkWake(MODE_B);
+    check(!bootTasksPending() && !taskSerialHandle && !gpsHandle && serialAttempts == 1 && gpsAttempts == 1,
+          "A disabled worker was retried");
 }
 
 void bootRetry(bool manual)
@@ -2679,6 +2752,9 @@ int main(int argc, char **argv)
         else if (test == "boot_retry") bootRetry(false);
         else if (test == "boot_aprs") radioBootRetry(false);
         else if (test == "boot_poll") radioBootRetry(true);
+        else if (test == "boot_serial") optionalBootRetry(true);
+        else if (test == "boot_gnss") optionalBootRetry(false);
+        else if (test == "boot_disable") cancelOptionalRetry();
         else if (test == "force_pending") forcedPending();
         else if (test == "wake_pending") wakePending();
         else if (test == "busy_read") busyRead();

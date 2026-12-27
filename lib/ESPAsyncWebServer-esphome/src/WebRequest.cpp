@@ -208,11 +208,13 @@ void AsyncWebServerRequest::_removeNotInterestingHeaders(){
 
 void AsyncWebServerRequest::_onPoll(){
   //os_printf("p\n");
-  if(_response && _client && _response->_failed()){
+  // Connection: close also applies when the peer waits for our FIN. Only
+  // the next poll may inspect the response after an ACK can upgrade it.
+  if(_response && _client && _response->_finished()){
     _client->close();
     return;
   }
-  if(_response && _client && !_response->_finished()){
+  if(_response && _client){
     // No TCP ACK timer starts if the first write accepted nothing.
     if(uint32_t(millis() - _lastResponseAck) >= 10000){
       _client->close();
@@ -230,9 +232,7 @@ void AsyncWebServerRequest::_onAck(size_t len, uint32_t time){
       if(len) _lastResponseAck = millis();
       _response->_ack(this, len, time);
     } else {
-      AsyncWebServerResponse* r = _response;
-      _response = NULL;
-      delete r;
+      _client->close();
     }
   }
 }

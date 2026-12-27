@@ -21,7 +21,8 @@ static fw::radio::RadioMachine rf2Link;
 
 // Pending frame for the second radio. It is transmitted from APRS_poll() so
 // that all radioHal1 and SPI accesses stay in the poll task.
-static SemaphoreHandle_t tx2Mutex = NULL;
+static StaticSemaphore_t tx2Lock;
+static const SemaphoreHandle_t tx2Mutex = xSemaphoreCreateMutexStatic(&tx2Lock);
 static uint8_t *tx2Pending = NULL;
 static size_t tx2PendingLen = 0;
 static uint32_t tx2QueuedMs = 0;
@@ -33,8 +34,6 @@ static std::atomic<uint32_t> rf2TxDone{0};
 
 bool tx2Enqueue(uint8_t *data, size_t len, uint32_t queuedMs)
 {
-    if (tx2Mutex == NULL)
-        tx2Mutex = xSemaphoreCreateMutex();
     if (tx2Mutex == NULL)
         return false;
 
@@ -94,18 +93,24 @@ static bool tx2PutBack(uint8_t *data, size_t len)
 
 enum class Tx2Slot : uint8_t { Empty, Full, InUse }; // InUse: another task may be filling it.
 
-static Tx2Slot tx2Slot()
+struct Tx2Snapshot
 {
-    if (tx2Mutex == NULL)
-        return Tx2Slot::Empty;
-    if (xSemaphoreTake(tx2Mutex, 0) != pdTRUE)
-        return Tx2Slot::InUse;
-    const Tx2Slot slot = tx2Pending ? Tx2Slot::Full : Tx2Slot::Empty;
-    xSemaphoreGive(tx2Mutex);
-    return slot;
-}
+    Tx2Slot slot;
+    uint32_t queuedMs;
+};
 
-static bool tx2IsPending(void) { return tx2Slot() == Tx2Slot::Full; }
+// Only the poll removes a frame. An empty or busy slot lends no timestamp.
+static Tx2Snapshot tx2Snapshot()
+{
+    if (!tx2Mutex)
+        return {Tx2Slot::Empty, 0};
+    if (xSemaphoreTake(tx2Mutex, 0) != pdTRUE)
+        return {Tx2Slot::InUse, 0};
+    const Tx2Snapshot snapshot = tx2Pending ? Tx2Snapshot{Tx2Slot::Full, tx2QueuedMs}
+                                           : Tx2Snapshot{Tx2Slot::Empty, 0};
+    xSemaphoreGive(tx2Mutex);
+    return snapshot;
+}
 
 // True while a frame is queued or on air on the second radio.
 bool APRS_rf2TxBusy(void)
@@ -310,14 +315,14 @@ static void endRf2Tx(bool sent)
 
 // Starts the queued RF2 frame; a later pass finishes it, so waiting for the
 // radio never blocks the poll task long enough to trip the task watchdog.
-static bool startRf2Frame(bool useCad)
+static bool startRf2Frame(const fw::radio::LinkFacts &facts)
 {
     // A frame being received, an RX event or a busy FIFO worker keep the frame queued.
-    if ((fw::radio::txMayWaitForRx(millis(), tx2QueuedMs) && frameArriving(rf2Port)) || !claimReceiver(rf2Port))
+    if ((fw::radio::txMayWaitForRx(millis(), facts.txQueuedMs) && frameArriving(rf2Port)) || !claimReceiver(rf2Port))
         return false;
     size_t length = 0;
     uint8_t *frame = nullptr;
-    if (rf2Link.pause(millis()) && (!useCad || cadChannelReady(radioHal1, rf2Link.cadGate())))
+    if (rf2Link.pause(millis()) && (!facts.useCad || cadChannelReady(radioHal1, rf2Link.cadGate())))
         frame = tx2Dequeue(&length, true);
     if (!frame)
     {
@@ -356,10 +361,10 @@ static bool rf2TxEnded()
     return rf2TxActive && rf2TxDone.exchange(0) != 0 && radioHal1->transmitDone();
 }
 
-static fw::radio::LinkFacts rf2Facts()
+static fw::radio::LinkFacts rf2Facts(Tx2Snapshot tx)
 {
-    return {rf2Settings.enabled, radioHal1 != nullptr, rxState1.ready(), tx2IsPending(), rf2TxEnded(),
-            rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa, tx2QueuedMs};
+    return {rf2Settings.enabled, radioHal1 != nullptr, rxState1.ready(), tx.slot == Tx2Slot::Full, rf2TxEnded(),
+            rf2Settings.cad && rf2Settings.mode == RF_MODE_LoRa, tx.queuedMs};
 }
 
 static RestAnswer rf2MayRest(bool &frameWaits)
@@ -367,18 +372,17 @@ static RestAnswer rf2MayRest(bool &frameWaits)
     // The facts of a transmit take its end from the ISR, which only the poll may do.
     if (rf2TxActive)
         return RestAnswer::OnAir;
-    const Tx2Slot slot = tx2Slot();
-    if (slot == Tx2Slot::InUse)
+    const Tx2Snapshot tx = tx2Snapshot();
+    if (tx.slot == Tx2Slot::InUse)
         return RestAnswer::Busy;
-    fw::radio::LinkFacts facts = rf2Facts();
-    facts.txQueued = frameWaits = slot == Tx2Slot::Full;
-    return mayRest(rf2Port, facts);
+    frameWaits = tx.slot == Tx2Slot::Full;
+    return mayRest(rf2Port, rf2Facts(tx));
 }
 
 static bool pollRf2()
 {
     using fw::radio::Step;
-    fw::radio::LinkFacts facts = rf2Facts();
+    fw::radio::LinkFacts facts = rf2Facts(tx2Snapshot());
     Step step = rf2Link.next(facts, millis());
     // Also before a frame: a chip that lost its settings must not transmit.
     if ((step == Step::Check || step == Step::Transmit) && !receiverRuns(rf2Port))
@@ -388,7 +392,7 @@ static bool pollRf2()
     if (step == Step::Init)
     {
         setUp(rf2Port);
-        facts = rf2Facts();
+        facts = rf2Facts(tx2Snapshot());
         step = rf2Link.next(facts, millis());
     }
     switch (step)
@@ -397,7 +401,7 @@ static bool pollRf2()
         log_d("RF2 Received");
         return receive(rf2Port);
     case Step::Transmit:
-        return startRf2Frame(facts.useCad);
+        return startRf2Frame(facts);
     case Step::FinishTx:
         // It may have ended since the facts were read.
         return finishRf2Frame(facts.txDone || rf2TxEnded());

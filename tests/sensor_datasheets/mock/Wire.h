@@ -33,6 +33,7 @@ struct TwoWire {
     int shortRead = -1;
     int nack = -1;
     int polls = 0;
+    int statusReads = 0, bursts = 0;
     int busy = 0;
     bool held = false;
     bool present = true;
@@ -43,14 +44,15 @@ struct TwoWire {
     uint32_t getTimeOut() { return 50; }
     void beginTransmission(uint8_t address)
     {
-        assert(address == 0x40 || address == 0x76);
+        assert(address == 0x40 || address == 0x76 || address == 0x5a);
         address_ = address;
         size_ = 0;
     }
     size_t write(const uint8_t *data, size_t size)
     {
         assert(size_ + size <= sizeof(sent_));
-        std::memcpy(sent_ + size_, data, size);
+        if (size)
+            std::memcpy(sent_ + size_, data, size);
         size_ += size;
         return size;
     }
@@ -63,6 +65,8 @@ struct TwoWire {
         if (address_ != 0x40) {
             if (size_ && pointer_ == nack)
                 return 2;
+            if (address_ == 0x5a && pointer_ == 0xff)
+                return 0; // Software reset sequence, not a register block.
             for (size_t i = 1; i < size_; ++i)
                 regs[pointer_ + i - 1] = sent_[i];
             return 0;
@@ -79,6 +83,12 @@ struct TwoWire {
         if (address != 0x40) {
             assert(address == address_ && held);
             at_ = 0;
+            if (address == 0x5a && pointer_ == 0)
+                ++statusReads;
+            if (address == 0x5a && pointer_ == 2) {
+                ++bursts;
+                assert(size == 8);
+            }
             if (pointer_ == 0xf3) {
                 assert(++polls < 32);
                 regs[0xf3] = polls <= busy;

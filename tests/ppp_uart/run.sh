@@ -32,7 +32,7 @@ for version in old new; do
             "$tmp/Print.cpp" "$tmp/noniso.o" -o "$tmp/test"
         for test in busy disabled invalid apn_terminator pin_terminator invalid_pin bad_profile pre_end post_end \
                     no_reset reset_claim reset_tag reset_lost setpins_fail setpins_conflict lost_claim apn_fail pin_fail begin_fail \
-                    late_edit no_sim success cooldown no_mutex retry_after_fail retry_after_no_sim \
+                    late_edit no_sim success success_low begin_fail_low cooldown no_mutex retry_after_fail retry_after_no_sim \
                     registration_timeout link_timeout caller_connected_busy caller_google_busy \
                     caller_disconnected_busy caller_start_busy caller_wrap caller_event \
                     caller_cancel_disable caller_cancel_route caller_zero_cooldown \

@@ -313,7 +313,7 @@ static void testShortResponse()
         for (const auto limit : {5744, 17}) {
             for (int refuse : {-1, 0, 1}) {
                 auto *client = start(path, limit, refuse);
-                for (unsigned i = 0; i < 1000; ++i) {
+                for (unsigned i = 0; i < 1000 && AsyncClient::alive; ++i) {
                     if (client->unacked) client->acknowledge();
                     else client->poll();
                 }
@@ -326,7 +326,7 @@ static void testShortResponse()
                     if (path[1] == 'c') assert(reference.find("abcdef") != std::string::npos);
                 }
                 assert(reference == AsyncClient::output);
-                client->close();
+                assert(!AsyncClient::alive); // The server sent FIN after the last ACK.
             }
         }
     }

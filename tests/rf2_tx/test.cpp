@@ -34,6 +34,38 @@ static void setup(int mode, int type, int8_t dio1)
     init();
 }
 
+// Stop the producer before each handoff. No timestamp is published yet.
+static void queuedTimestamps()
+{
+    assert(!ax25_stateTx && !rf2TxActive && !tx2Pending);
+    rf1QueuedMs = 123;
+    const auto filling = rf1Facts();
+    assert(!filling.txQueued && filling.txQueuedMs == 0);
+    ax25_stateTx = true;
+    const auto ready = rf1Facts();
+    assert(ready.txQueued && ready.txQueuedMs == 123);
+    ax25_stateTx = false;
+
+    taskId = 7;
+    assert(xSemaphoreTake(tx2Mutex, 0) == pdTRUE);
+    tx2QueuedMs = 456;
+    taskId = 0;
+    const auto busy = tx2Snapshot();
+    assert(busy.slot == Tx2Slot::InUse && busy.queuedMs == 0 && APRS_rf2TxBusy());
+    bool waits = false;
+    assert(rf2MayRest(waits) == RestAnswer::Busy);
+    taskId = 7;
+    xSemaphoreGive(tx2Mutex);
+    taskId = 0;
+    const auto empty = tx2Snapshot();
+    assert(empty.slot == Tx2Slot::Empty && empty.queuedMs == 0);
+    queueFrame(17);
+    const auto pending = rf2Facts(tx2Snapshot());
+    assert(pending.txQueued && pending.txQueuedMs == clockMs);
+    assert(clearRf2Frame());
+    assert(tx2Snapshot().queuedMs == 0);
+}
+
 // The FIFO worker owns the receiver between two chunks of a frame.
 static void claimDuringReceive()
 {
@@ -210,6 +242,7 @@ static void lostState()
 
 static void runTests()
 {
+    queuedTimestamps();
     claimDuringReceive();
     packetLengths();
     failures();

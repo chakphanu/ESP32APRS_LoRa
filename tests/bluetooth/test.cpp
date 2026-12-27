@@ -123,6 +123,70 @@ static void restart()
     receive(1, "");
 }
 
+static void atLines()
+{
+    config.at_cmd_bluetooth = true;
+    clockMs = UINT32_MAX - 100;
+    receive(3, "AT+SF=");
+    more("12\r", 999);
+    assert(command.empty());
+    more("\n", 999);
+    assert(command == "AT+SF=12");
+
+    receive(3, "AT+SF=1");
+    more("", 1000);
+    more("AT\n");
+    assert(command.empty());
+    more("AT\n");
+    assert(command == "AT");
+
+    // Frequent fragments cannot keep a command open indefinitely.
+    receive(3, "AT");
+    for (int i = 0; i < 6; ++i)
+        more("x", 900);
+    more("\n");
+    assert(command.empty());
+
+    const std::string full = "AT" + std::string(510, 'x');
+    receive(3, full + "\r\n");
+    assert(command == full);
+    receive(3, full + "y\n");
+    assert(command.empty());
+    receive(3, std::string(3000, 'x') + "AT\n");
+    assert(port.input.size() == 3003 - 1024);
+    pass();
+    pass();
+    assert(port.input.empty() && command.empty());
+    more("AT\n");
+    assert(command == "AT");
+    receive(3, std::string("AT\0abc\n", 7));
+    assert(command.empty());
+    receive(3, "AT\rAT\n");
+    assert(command.empty());
+
+    receive(3, "AT+");
+    config.at_cmd_bluetooth = false;
+    pass();
+    config.at_cmd_bluetooth = true;
+    more("AT\n");
+    assert(command.empty());
+    receive(3, "AT+");
+    receive(0, "");
+    receive(3, "AT\n");
+    assert(command == "AT");
+#ifndef CONFIG_IDF_TARGET_ESP32
+    receive(3, "AT+");
+    ++nus.session;
+    more("AT\n");
+    assert(command == "AT");
+    onLineEnd = [] { ++nus.session; };
+    receive(3, "AT\n");
+    assert(command.empty());
+    more("AT\n");
+    assert(command == "AT");
+#endif
+}
+
 static void tncLines()
 {
     const std::string a = "N0CALL>APRS:a", b = "N0CALL-7>APRS,WIDE1-1:b";
@@ -446,6 +510,34 @@ static void pinOverRestarts()
     nvsFlash.broken = false;
 }
 
+// A new process starts each case with a fresh stack, as in deviceRun().
+static void failedStart(bool partialServer)
+{
+    const pid_t child = fork();
+    assert(child >= 0);
+    if (!child)
+    {
+        config.bt_master = true;
+        NimBLEDevice::initOk = partialServer;
+        NimBLEDevice::gapOk = !partialServer;
+        assert(!bluetooth_init());
+        auto *first = NimBLEDevice::server;
+        assert(NimBLEDevice::initCalls == 1 && NimBLEDevice::gapCalls == unsigned(partialServer));
+        assert(partialServer ? first && !first->callbacks && !first->present : !first);
+        assert(!nus.starts && !NimBLEDevice::gap && !NimBLEDevice::advertising);
+        serviceBluetooth();
+        assert(!NimBLEDevice::powerCalls && !NimBLEDevice::bondsDeleted);
+        NimBLEDevice::initOk = NimBLEDevice::gapOk = true;
+        assert(bluetooth_init() && bluetooth_init());
+        assert(NimBLEDevice::initCalls == 2 && nus.starts == 1 && NimBLEDevice::gap);
+        assert(!first || first == NimBLEDevice::server);
+        assert(NimBLEDevice::server->callbacks && NimBLEDevice::advertising);
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child && status == 0);
+}
+
 // A PIN asks a phone to pair, and sizes what is sent by the phones that have paired.
 static void pairing()
 {
@@ -549,6 +641,8 @@ static void pairing()
 int main()
 {
 #ifndef CONFIG_IDF_TARGET_ESP32
+    failedStart(false);
+    failedStart(true);
     pinOverRestarts();
     pairing();
     // Nobody is connected: nothing is taken and nothing written.
@@ -574,6 +668,7 @@ int main()
     more("", 1000);
     assert(sent.empty()); // Nothing of it is left for the mode that comes next.
 
+    atLines();
     // One line at a time, and without an answer nothing is written.
     answer = "OK";
     config.at_cmd_bluetooth = false;

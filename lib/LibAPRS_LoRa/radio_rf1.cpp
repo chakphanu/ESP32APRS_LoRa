@@ -328,12 +328,12 @@ static int16_t transmitGfsk(size_t length, int16_t &ended)
 
 // Sends the queued RF1 frame unless LoRa CAD keeps it waiting. The transmit
 // blocks, so it ends within this pass. Returns true when one was attempted.
-static bool transmitRf1(bool useCad)
+static bool transmitRf1(const fw::radio::LinkFacts &facts)
 {
     // A frame being received, an RX event or a busy FIFO worker keep the frame queued.
-    if ((fw::radio::txMayWaitForRx(millis(), rf1QueuedMs) && frameArriving(rf1Port)) || !claimReceiver(rf1Port))
+    if ((fw::radio::txMayWaitForRx(millis(), facts.txQueuedMs) && frameArriving(rf1Port)) || !claimReceiver(rf1Port))
         return false;
-    if (!rf1Link.pause(millis()) || (useCad && !cadChannelReady(radioHal, rf1Link.cadGate())))
+    if (!rf1Link.pause(millis()) || (facts.useCad && !cadChannelReady(radioHal, rf1Link.cadGate())))
     {
         // Keep the frame queued and stay in RX until the channel clears
         startRx();
@@ -373,8 +373,10 @@ static bool transmitRf1(bool useCad)
 
 static fw::radio::LinkFacts rf1Facts()
 {
-    return {rf1Settings.enabled, radioHal != nullptr, rxState.ready(), ax25_stateTx, false,
-            rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa, rf1QueuedMs};
+    // The producer owns the timestamp until it publishes the complete frame.
+    const bool queued = ax25_stateTx.load(std::memory_order_acquire);
+    return {rf1Settings.enabled, radioHal != nullptr, rxState.ready(), queued, false,
+            rf1Settings.cad && rf1Settings.mode == RF_MODE_LoRa, queued ? rf1QueuedMs : 0};
 }
 
 static RestAnswer rf1MayRest(bool &frameWaits)
@@ -407,7 +409,7 @@ static bool pollRf1()
     case Step::Receive:
         return receive(rf1Port);
     case Step::Transmit:
-        return transmitRf1(facts.useCad);
+        return transmitRf1(facts);
     case Step::DropFrame:
         dropRf1Frame();
         return false;

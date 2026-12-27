@@ -8,6 +8,7 @@
 #include "devices.h"
 #include "i2c/ina219.h"
 #include "i2c/bme280.h"
+#include "i2c/ccs811.h"
 #include "modbus.h"
 #include "sensors/lifecycle.h"
 #include <cstdio>
@@ -175,9 +176,79 @@ void testBme280()
     Fixture fixture(PORT_BME280_I2C0, 0x76, {SENSOR_TEMPERATURE});
     assert(fixture.read([&](const Reading &reading) {
         const fw::bus::I2cVendorLease lease(device, 0);
-        return driver.read(reading, node, 0) == ReadOutcome::Succeeded;
+        return driver.read(reading, node, 0, lease) == ReadOutcome::Succeeded;
     }));
     fixture.expect({25.08});
+    driver.destroy(node);
+    Wire = {};
+}
+
+void testCcs811()
+{
+    const auto device = fw::bus::I2cDevice::approved(0, 0x5a);
+    const auto &driver = ccs811::driver;
+    void *node;
+    Wire.regs[0x20] = 0x81;
+    Wire.regs[0x24] = 0x20;
+    Wire.regs[0] = 0x98; // A separate STATUS read would still report ready.
+    {
+        const fw::bus::I2cVendorLease lease(device, 0);
+        node = driver.create(lease);
+        assert(node && driver.begin(node, lease));
+    }
+    int statusReads = Wire.statusReads;
+    Fixture fixture(PORT_CCS811_I2C0, 0x5a, {SENSOR_CO2, SENSOR_TVOC});
+    const auto check = [&](ReadOutcome expected) {
+        assert(fixture.read([&](const Reading &reading) {
+            const fw::bus::I2cVendorLease lease(device, 0);
+            const auto result = driver.read(reading, node, 0, lease);
+            assert(result == expected);
+            return result == ReadOutcome::Succeeded;
+        }) == (expected == ReadOutcome::Succeeded));
+        assert(!Wire.held && Wire.statusReads == statusReads);
+    };
+    Wire.regs[2] = 2;
+    Wire.regs[4] = 1;
+    Wire.regs[5] = 2;
+    Wire.regs[6] = 0x98;
+    check(ReadOutcome::Succeeded);
+    fixture.expect({512, 1161});
+    const SensorData previous[] = {fixture.rows[0], fixture.rows[1]};
+    Wire.regs[6] = 0x90; // No fresh sample, same payload.
+    check(ReadOutcome::NotReady);
+    Wire.regs[6] = 0x98;
+    Wire.regs[3] = 1;
+    Wire.shortRead = 2;
+    check(ReadOutcome::Failed);
+    Wire.shortRead = -1;
+    Wire.nack = 2;
+    check(ReadOutcome::Failed);
+    Wire.nack = -1;
+    Wire.regs[6] = 0x99; // DATA_READY and ERROR together.
+    check(ReadOutcome::Restart);
+    for (int i = 0; i < 2; ++i) {
+        const auto &row = fixture.rows[i];
+        assert(row.timeSample == previous[i].timeSample && row.sample == previous[i].sample);
+        assert(row.timeAvg == previous[i].timeAvg && row.counter == previous[i].counter &&
+               row.sum == previous[i].sum);
+    }
+    Wire.regs[6] = 0x98;
+    check(ReadOutcome::Succeeded);
+    assert(Wire.bursts == 5);
+    fixture.expect({513, 1161});
+    Wire.regs[0x24] = 0x11;
+    {
+        const fw::bus::I2cVendorLease lease(device, 0);
+        assert(driver.begin(node, lease));
+    }
+    Wire.regs[0] = Wire.regs[6] = 0x90;
+    statusReads = Wire.statusReads + 1;
+    check(ReadOutcome::NotReady);
+    assert(Wire.bursts == 5);
+    Wire.regs[0] = 0x98;
+    ++statusReads;
+    check(ReadOutcome::Succeeded);
+    assert(Wire.bursts == 6);
     driver.destroy(node);
     Wire = {};
 }
@@ -483,6 +554,7 @@ Stream &Serial = line; // Only for the parts of the libraries that print.
 int main()
 {
     testBme280();
+    testCcs811();
     testIna219();
     testPzem();
     testRealFrames();

@@ -15,6 +15,8 @@ struct NordicUARTService
 };
 struct MockNus : MockSerial
 {
+    uint32_t session = 0;
+    uint32_t inputSession() const { return session; }
     bool peer = false;
     bool isConnected() const { return peer; }
     int starts = 0;

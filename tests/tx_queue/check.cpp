@@ -30,12 +30,8 @@ fw::settings::Edit::~Edit() { settingsHeld = false; }
 fw::radio::SameSettings::SameSettings(uint8_t channel) : same_(read_ && !settingUp[channel - 1]) {}
 
 #ifdef RF2
-static SemaphoreHandle_t xSemaphoreCreateMutex()
-{
-    static std::mutex radioLock;
-    return &radioLock;
-}
 #include "rf2.inc"
+static bool tx2IsPending() { return tx2Snapshot().slot == Tx2Slot::Full; }
 void APRS_sendTNC2Pkt2(uint8_t *data, size_t len, uint32_t queuedMs)
 {
     assert(settingsHeld && tx2Enqueue(data, len, queuedMs));
@@ -500,7 +496,7 @@ static void testFailedRadio()
         assert(push(line, RF2_CHANNEL) && push(line, RF2_CHANNEL | RF_CHANNEL));
         pollAfter();
         pollAfter();
-        assert(rf.size() == expected.size() + 1 && tx2IsPending() && tx2QueuedMs != 0);
+        assert(rf.size() == expected.size() + 1 && tx2IsPending() && tx2Snapshot().queuedMs != 0);
         finish();
         assert(txIdle());
         radioFailed[1] = false;

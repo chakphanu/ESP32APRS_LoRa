@@ -11,6 +11,8 @@ python3 -B ../../tools/product_sensors.py "$tmp"
     -Imock -I../i2c_device/mock -I"$root/include" -I"$root/src" -I"$root/src/sensors" -I"$tmp" -I"$libs/ModbusMaster/src" -I"$libs/Adafruit INA219" -I"$libs/Adafruit BusIO" \
     -I"$libs/Adafruit BME280 Library" -I"$libs/Adafruit Unified Sensor" \
     "$root/src/sensors/i2c/bme280.cpp" "$libs/Adafruit BME280 Library/Adafruit_BME280.cpp" \
+    -I"$libs/Adafruit CCS811 Library" \
+    "$root/src/sensors/i2c/ccs811.cpp" "$libs/Adafruit CCS811 Library/Adafruit_CCS811.cpp" \
     test.cpp "$root/src/sensors/i2c/ina219.cpp" "$root/src/sensors/modbus.cpp" "$root/src/sensors/modbus/"*.cpp \
     "$root/src/sensors/sensor.cpp" "$root/src/sensors/binding.cpp" "$root/src/sensors/core.cpp" "$root/src/sensors/rows.cpp" "$root/src/bus/i2c_device.cpp" \
     "$libs/ModbusMaster/src/ModbusMaster.cpp" "$libs/Adafruit INA219/Adafruit_INA219.cpp" \
