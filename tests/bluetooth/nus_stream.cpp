@@ -21,6 +21,7 @@ size_t NordicUARTService::write(const uint8_t *, size_t size) { return size; }
 
 struct Port : NordicUARTStream
 {
+    using NordicUARTStream::onSubscribe;
     using NordicUARTStream::onUnsubscribe;
     using NordicUARTStream::onWrite;
 };
@@ -68,12 +69,68 @@ int main()
     peerWrites("");
     assert(port.available() == 1 && drain() == "d");
 
-    // A peer left with bytes unread. Emptying the port lets the next connection write.
+    const auto oldSession = port.inputSession();
+    peerWrites("unfinished");
+    peerWrites("next");
+    assert(!port.available() && port.inputSession() != oldSession);
+    peerWrites("recovered");
+    assert(drain() == "recovered");
+
+    // Only the last unsubscribe discards unread bytes.
+    const auto before = port.inputSession();
     peerWrites("old");
     assert(port.read() == 'o');
+    port.onUnsubscribe(1);
+    assert(port.peek() == 'l' && port.inputSession() == before);
     port.onUnsubscribe(0);
-    assert(drain() == "ld");
+    assert(port.inputSession() != before && drain().empty());
+    port.onSubscribe(1);
     peerWrites("new");
     assert(drain() == "new");
+    // Exercise both directions of the handoff without joining between writes.
+    constexpr int packets = 2000;
+    std::thread writer([] {
+        NimBLECharacteristic rx;
+        NimBLEConnInfo peer;
+        for (int i = 0; i < packets; ++i)
+        {
+            rx.value.bytes.assign(1 + i % 127, static_cast<char>(i));
+            port.onWrite(&rx, peer);
+        }
+    });
+    port.setTimeout(2000);
+    for (int i = 0; i < packets; ++i)
+    {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (!port.available())
+        {
+            assert(std::chrono::steady_clock::now() < until);
+            std::this_thread::yield();
+        }
+        const int count = 1 + i % 127;
+        assert(port.available() == count && port.peek() == (i & 255));
+        assert(port.read() == (i & 255));
+        uint8_t bytes[127];
+        assert(port.readBytes(bytes, count - 1) == size_t(count - 1));
+        for (int j = 0; j < count - 1; ++j)
+            assert(bytes[j] == (i & 255));
+    }
+    writer.join();
+
+    // A reader waiting for the rest of a packet must return on disconnect.
+    port.setTimeout(ULONG_MAX);
+    peerWrites("z");
+    uint8_t bytes[2];
+    auto reader = std::async(std::launch::async, [&] { return port.readBytes(bytes, 2); });
+    while (port.available())
+        std::this_thread::yield();
+    port.onUnsubscribe(0);
+    assert(reader.wait_for(std::chrono::seconds(2)) == std::future_status::ready);
+    assert(reader.get() == 1 && bytes[0] == 'z');
+    port.onSubscribe(1);
+    peerWrites("ok");
+    assert(drain() == "ok");
+    port.setTimeout(1);
+    assert(!port.readBytes(bytes, 2));
     std::puts("Bluetooth: the Nordic UART stream passed");
 }

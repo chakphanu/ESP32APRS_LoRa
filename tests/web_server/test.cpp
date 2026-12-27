@@ -1,6 +1,7 @@
 // Runs whole requests through the real web server library, with the guard in
 // front of the routes as in the firmware.
 #include "login.h"
+#include "api_reply.h"
 #include "request_guard.h"
 #include <AsyncEventSource.h>
 #include <AsyncWebSocket.h>
@@ -293,6 +294,49 @@ static void testSocketClose()
         }
 }
 
+static std::weak_ptr<char[]> heldReply;
+
+static void testShortResponse()
+{
+    const auto start = [](const char *path, size_t limit, int refuse) {
+        auto *client = new AsyncClient;
+        AsyncServer::last->accept(AsyncServer::last->owner, client);
+        client->refuseAfter = refuse;
+        client->writeLimit = limit;
+        AsyncClient::output.clear();
+        std::string line = request(std::string("GET ") + path, login);
+        client->receive(line.data(), line.size());
+        return client;
+    };
+    for (const char *path : {"/fixed", "/chunks", "/same", "/missing"}) {
+        std::string reference;
+        for (const auto limit : {5744, 17}) {
+            for (int refuse : {-1, 0, 1}) {
+                auto *client = start(path, limit, refuse);
+                for (unsigned i = 0; i < 1000; ++i) {
+                    if (client->unacked) client->acknowledge();
+                    else client->poll();
+                }
+                assert(heldReply.expired());
+                if (reference.empty()) {
+                    reference = AsyncClient::output;
+                    const char *status = path[1] == 's' ? "304" : path[1] == 'm' ? "404" : "200";
+                    assert(reference.substr(9, 3) == status && reference.find("\r\n\r\n") != std::string::npos);
+                    if (path[1] == 'f') assert(reference.find(std::string(6200, 'x')) != std::string::npos);
+                    if (path[1] == 'c') assert(reference.find("abcdef") != std::string::npos);
+                }
+                assert(reference == AsyncClient::output);
+                client->close();
+            }
+        }
+    }
+    auto *client = start("/fixed", 0, -1);
+    assert(!heldReply.expired());
+    testTime += 10001;
+    client->poll();
+    assert(!AsyncClient::alive && heldReply.expired());
+}
+
 int main()
 {
     fw::web::guardRequests(server);
@@ -310,6 +354,25 @@ int main()
     });
     // As beginResponse() answers for a file that does not exist.
     server.on("/missing", HTTP_GET, [](AsyncWebServerRequest *request) { request->send(static_cast<AsyncWebServerResponse *>(nullptr)); });
+    server.on("/fixed", HTTP_GET, [](AsyncWebServerRequest *request) {
+        std::shared_ptr<char[]> text(new char[6200]);
+        memset(text.get(), 'x', 6200);
+        heldReply = text;
+        fw::web::sendText(request, text, 6200);
+    });
+    server.on("/chunks", HTTP_GET, [](AsyncWebServerRequest *request) {
+        std::shared_ptr<char[]> text(new char[6]);
+        memcpy(text.get(), "abcdef", 6);
+        heldReply = text;
+        request->send(request->beginChunkedResponse("application/json",
+            [text, next = size_t{0}](uint8_t *out, size_t room, size_t index) mutable -> size_t {
+                assert(next == index);
+                const size_t count = std::min(room, 6 - index);
+                memcpy(out, text.get() + next, count);
+                next += count;
+                return count;
+            }));
+    });
     server.addHandler(&socket);
     server.addHandler(new AsyncEventSource("/open"));
     server.onNotFound([](AsyncWebServerRequest *request) { request->send(404); });
@@ -324,5 +387,6 @@ int main()
     testEverySplit();
     testSocketFrames();
     testSocketClose();
+    testShortResponse();
     std::puts("Web server requests passed");
 }

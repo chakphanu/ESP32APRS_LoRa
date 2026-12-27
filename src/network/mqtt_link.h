@@ -18,7 +18,7 @@ namespace fw::network {
 class MqttLink
 {
 public:
-    explicit MqttLink(PubSubClient &client) : client(client) {}
+    explicit MqttLink(PubSubClient &client);
     MqttLink(const MqttLink &) = delete;
     MqttLink &operator=(const MqttLink &) = delete;
 
@@ -56,6 +56,7 @@ private:
         uint16_t port;
     };
 
+    bool prepareBuffer();
     void setOnline(bool value);
     void connect();
     void close();
@@ -64,6 +65,7 @@ private:
     PubSubClient &client;
     MqttSession session;
     Settings settings{};
+    bool bufferReady = false; // Owner only. Retained across reconnects and task restarts.
     std::atomic<bool> online{false};
     std::atomic<bool> resetRequested{false};
     std::atomic<uint32_t> refusals{0};

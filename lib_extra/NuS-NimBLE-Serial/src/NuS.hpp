@@ -16,6 +16,7 @@
 #include <NimBLEServer.h>
 #include <NimBLEService.h>
 #include <NimBLECharacteristic.h>
+#include <atomic>
 #include <cstring>
 
 #if __cplusplus < 202002L
@@ -223,7 +224,7 @@ private:
   NimBLEService *pNus = nullptr;
   NimBLECharacteristic *pTxCharacteristic = nullptr;
   binary_semaphore peerConnected{0};
-  uint32_t _subscriberCount = 0;
+  std::atomic<uint32_t> _subscriberCount{0};
 
   bool notifyPeers(const uint8_t *data, size_t size);
 

@@ -55,6 +55,8 @@ public:
     bool ackNow = true;
     unsigned received = 0;
     void ackLater() { ackNow = false; }
+    int refuseAfter = -1;
+    size_t writeLimit = SIZE_MAX;
     size_t add(const char *text, size_t length) { return write(text, length); }
     bool send() { return true; }
     void setRxTimeout(uint32_t) {}
@@ -62,6 +64,14 @@ public:
     size_t space() const { return 5744; }
     size_t write(const char *text, size_t length)
     {
+        if (refuseAfter == 0) {
+            refuseAfter = -1;
+            return 0;
+        }
+        if (refuseAfter > 0)
+            --refuseAfter;
+        if (length > writeLimit)
+            length = writeLimit;
         output.append(text, length);
         unacked += length;
         return length;

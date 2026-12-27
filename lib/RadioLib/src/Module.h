@@ -373,6 +373,9 @@ class Module {
     */
     int16_t SPItransferStream(const uint8_t* cmd, uint8_t cmdLen, bool write, uint8_t* dataOut, uint8_t* dataIn, size_t numBytes, bool waitForGpio);
 
+    /*! \brief Wait for BUSY to clear within the configured SPI timeout, in milliseconds. */
+    int16_t waitForBusyLow();
+
     // pin number access methods
 
     /*!

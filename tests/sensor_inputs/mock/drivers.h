@@ -43,31 +43,57 @@ struct AddressedAllocation {
     }
 };
 
-struct Adafruit_BME280 : AddressedAllocation {
-    enum { MODE_FORCED, SAMPLING_X2, SAMPLING_X4, FILTER_X16 };
-    TwoWire *wire = nullptr;
-    int address = 0;
+// The BME280 adapter uses checked BusIO transfers during startup.
+enum {
+    BME280_REGISTER_CHIPID = 0xd0, BME280_REGISTER_SOFTRESET = 0xe0,
+    BME280_REGISTER_STATUS = 0xf3, BME280_REGISTER_CONTROL = 0xf4,
+    BME280_REGISTER_CONTROLHUMID = 0xf2, BME280_REGISTER_CONFIG = 0xf5,
+    BME280_REGISTER_DIG_T1 = 0x88, BME280_REGISTER_DIG_H2 = 0xe1
+};
+
+struct Adafruit_I2CDevice {
+    int address;
+    TwoWire *wire;
     bool ready = false;
-
-    Adafruit_BME280() { addressedMock.allocate(0); }
-    ~Adafruit_BME280() { addressedMock.release(0); }
-
-    bool begin(int addr, TwoWire *w) {
-        wire = w;
-        address = addr;
+    Adafruit_I2CDevice(uint8_t addr, TwoWire *w) : address(addr), wire(w) {}
+    bool begin() {
         events.push_back({"bme.begin", wire->bus, address, wire->mutex.held, millis()});
         ioPoint("bme.begin", address);
         return ready = addressedMock.beginSucceeds;
     }
+    bool write_then_read(const uint8_t *reg, size_t, uint8_t *data, size_t count) {
+        for (size_t i = 0; i < count; ++i)
+            data[i] = *reg == BME280_REGISTER_CHIPID ? 0x60 : 0;
+        return ready;
+    }
+    bool write(const uint8_t *, size_t) { return ready; }
+};
+
+struct Adafruit_BME280 : AddressedAllocation {
+    enum { MODE_SLEEP = 0, MODE_FORCED = 1, MODE_NORMAL = 3, SAMPLING_X2 = 2,
+           SAMPLING_X4 = 3, SAMPLING_X16 = 5, FILTER_X16 = 4 };
+    Adafruit_I2CDevice *i2c_dev = nullptr;
+    int _sensorID = 0;
+    struct {
+        int dig_T1, dig_T2, dig_T3, dig_P1, dig_P2, dig_P3, dig_P4, dig_P5, dig_P6;
+        int dig_P7, dig_P8, dig_P9, dig_H1, dig_H2, dig_H3, dig_H4, dig_H5, dig_H6;
+    } _bme280_calib;
+
+    Adafruit_BME280() { addressedMock.allocate(0); }
+    ~Adafruit_BME280() { delete i2c_dev; addressedMock.release(0); }
+
     int sensorID() { return 0; }
     void setSampling(int, int, int, int, int) {}
     bool takeForcedMeasurement() {
+        const auto &wire = i2c_dev->wire;
+        const int address = i2c_dev->address;
+        const bool ready = i2c_dev->ready;
         events.push_back({ready ? "bme.read" : "bme.unready", wire->bus,
                           addressedMock.distinctValues ? address : 0, wire->mutex.held, millis()});
         ioPoint("bme.read", address);
         return ready;
     }
-    float readTemperature() { return addressedMock.temperature + addressedMock.offset(address, 0x76, wire); }
+    float readTemperature() { return addressedMock.temperature + addressedMock.offset(i2c_dev->address, 0x76, i2c_dev->wire); }
     float readHumidity() { return 0; }
     float readPressure() { return 0; }
 };

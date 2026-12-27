@@ -6,6 +6,11 @@ that the new version has its own fix. The newer places carry the mark `ESP32APRS
 
 - `WebRequest.cpp`: release the multipart buffer when an upload disconnects early.
 - `WebRequest.cpp`, `ESPAsyncWebServer.h`: limit the head of a request, answer 431.
+- WebSocket keeps a per-frame cursor through short writes and partial ACKs.
+  Control frames wait for a data frame already in flight. See tests/web_live.
+- HTTP keeps one rendered block until TCP accepts it, releases callback
+  storage on the final ACK and closes a stalled response from poll.
+  See tests/web_server for retry, partial write and teardown cases.
 - `WebResponses.cpp`: no Content-Length with a 304.
 - `WebRequest.cpp`: answer an empty first line instead of closing the client in use.
 - `AsyncWebSocket.cpp`, `_onData()`: read and unmask only the bytes of the packet.

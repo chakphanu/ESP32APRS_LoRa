@@ -29,13 +29,24 @@ struct Ina219Chip {
 
 struct TwoWire {
     Ina219Chip chip;
+    uint8_t regs[256]{};
+    int shortRead = -1;
+    int nack = -1;
+    int polls = 0;
+    int busy = 0;
+    bool held = false;
     bool present = true;
 
     bool begin() { return true; }
     void end() {}
     void setClock(uint32_t) {}
     uint32_t getTimeOut() { return 50; }
-    void beginTransmission(uint8_t address) { assert(address == 0x40); size_ = 0; }
+    void beginTransmission(uint8_t address)
+    {
+        assert(address == 0x40 || address == 0x76);
+        address_ = address;
+        size_ = 0;
+    }
     size_t write(const uint8_t *data, size_t size)
     {
         assert(size_ + size <= sizeof(sent_));
@@ -49,6 +60,13 @@ struct TwoWire {
             return 2;
         if (size_)
             pointer_ = sent_[0];
+        if (address_ != 0x40) {
+            if (size_ && pointer_ == nack)
+                return 2;
+            for (size_t i = 1; i < size_; ++i)
+                regs[pointer_ + i - 1] = sent_[i];
+            return 0;
+        }
         if (size_ == 3)
         {
             assert(pointer_ == 0 || pointer_ == 5);
@@ -58,12 +76,23 @@ struct TwoWire {
     }
     uint8_t requestFrom(uint8_t address, uint8_t size, uint8_t)
     {
+        if (address != 0x40) {
+            assert(address == address_ && held);
+            at_ = 0;
+            if (pointer_ == 0xf3) {
+                assert(++polls < 32);
+                regs[0xf3] = polls <= busy;
+            }
+            return pointer_ == shortRead ? size - 1 : size;
+        }
         assert(address == 0x40 && size == 2);
         at_ = 0;
         return present ? size : 0;
     }
     int read()
     {
+        if (address_ != 0x40)
+            return regs[pointer_ + at_++];
         const uint16_t value = chip.reg(pointer_);
         if (at_ && pointer_ == 2 && chip.notReady > 0)
             --chip.notReady;
@@ -71,6 +100,7 @@ struct TwoWire {
     }
 
 private:
+    uint8_t address_ = 0;
     uint8_t sent_[8]{}, pointer_ = 0, at_ = 0;
     size_t size_ = 0;
 };

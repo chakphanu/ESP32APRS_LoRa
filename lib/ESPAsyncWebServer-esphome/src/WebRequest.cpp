@@ -208,8 +208,18 @@ void AsyncWebServerRequest::_removeNotInterestingHeaders(){
 
 void AsyncWebServerRequest::_onPoll(){
   //os_printf("p\n");
-  if(_response != NULL && _client != NULL && _client->canSend() && !_response->_finished()){
-    _response->_ack(this, 0, 0);
+  if(_response && _client && _response->_failed()){
+    _client->close();
+    return;
+  }
+  if(_response && _client && !_response->_finished()){
+    // No TCP ACK timer starts if the first write accepted nothing.
+    if(uint32_t(millis() - _lastResponseAck) >= 10000){
+      _client->close();
+      return;
+    }
+    if(_client->canSend())
+      _response->_ack(this, 0, 0);
   }
 }
 
@@ -217,6 +227,7 @@ void AsyncWebServerRequest::_onAck(size_t len, uint32_t time){
   //os_printf("a:%u:%u\n", len, time);
   if(_response != NULL){
     if(!_response->_finished()){
+      if(len) _lastResponseAck = millis();
       _response->_ack(this, len, time);
     } else {
       AsyncWebServerResponse* r = _response;
@@ -749,6 +760,7 @@ void AsyncWebServerRequest::send(AsyncWebServerResponse *response){
   }
   else {
     _client->setRxTimeout(0);
+    _lastResponseAck = millis();
     _response->_respond(this);
   }
 }

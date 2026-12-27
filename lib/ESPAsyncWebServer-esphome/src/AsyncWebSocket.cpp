@@ -41,71 +41,54 @@ size_t webSocketSendFrameWindow(AsyncClient *client){
   return space - 8;
 }
 
-size_t webSocketSendFrame(AsyncClient *client, bool final, uint8_t opcode, bool mask, uint8_t *data, size_t len){
-  if(!client->canSend())
-    return 0;
-  size_t space = client->space();
-  if(space < 2)
-    return 0;
-  uint8_t mbuf[4] = {0,0,0,0};
-  uint8_t headLen = 2;
-  if(len && mask){
-    headLen += 4;
-    mbuf[0] = rand() % 0xFF;
-    mbuf[1] = rand() % 0xFF;
-    mbuf[2] = rand() % 0xFF;
-    mbuf[3] = rand() % 0xFF;
+void AsyncWebSocketFrame::begin(bool final, uint8_t opcode, bool mask, uint16_t length){
+  _length = length;
+  _written = _acked = 0;
+  _header[0] = (opcode & 0x0f) | (final ? 0x80 : 0);
+  _header[1] = length < 126 ? length : 126;
+  _headLen = 2;
+  if(length >= 126){
+    _header[_headLen++] = length >> 8;
+    _header[_headLen++] = length & 0xff;
   }
-  if(len > 125)
-    headLen += 2;
-  if(space < headLen)
-    return 0;
-  space -= headLen;
-
-  if(len > space) len = space;
-
-  uint8_t *buf = (uint8_t*)malloc(headLen);
-  if(buf == NULL){
-    //os_printf("could not malloc %u bytes for frame header\n", headLen);
-    return 0;
+  if(mask){
+    _header[1] |= 0x80;
+    for(unsigned i = 0; i < 4; ++i)
+      _header[_headLen++] = rand() % 256;
   }
-
-  buf[0] = opcode & 0x0F;
-  if(final)
-    buf[0] |= 0x80;
-  if(len < 126)
-    buf[1] = len & 0x7F;
-  else {
-    buf[1] = 126;
-    buf[2] = (uint8_t)((len >> 8) & 0xFF);
-    buf[3] = (uint8_t)(len & 0xFF);
-  }
-  if(len && mask){
-    buf[1] |= 0x80;
-    memcpy(buf + (headLen - 4), mbuf, 4);
-  }
-  if(client->add((const char *)buf, headLen) != headLen){
-    //os_printf("error adding %lu header bytes\n", headLen);
-    free(buf);
-    return 0;
-  }
-  free(buf);
-
-  if(len){
-    if(len && mask){
-      size_t i;
-      for(i=0;i<len;i++)
-        data[i] = data[i] ^ mbuf[i%4];
-    }
-    if(client->add((const char *)data, len) != len){
-      //os_printf("error adding %lu data bytes\n", len);
-      return 0;
-    }
-  }
-  if (!client->send()) return 0;
-  return len;
 }
 
+size_t AsyncWebSocketFrame::write(AsyncClient *client, const uint8_t *data){
+  const size_t before = _written;
+  if(_written < _headLen)
+    _written += client->add((const char *)_header + _written, _headLen - _written);
+  if(_written >= _headLen && pending()){
+    const size_t offset = _written - _headLen;
+    const size_t left = _length - offset;
+    if(_header[1] & 0x80){
+      // A broadcast body is shared. Never mask it in place.
+      uint8_t bytes[128];
+      const size_t count = left < sizeof(bytes) ? left : sizeof(bytes);
+      for(size_t i = 0; i < count; ++i)
+        bytes[i] = data[offset + i] ^ _header[_headLen - 4 + ((offset + i) % 4)];
+      _written += client->add((const char *)bytes, count);
+    } else {
+      _written += client->add((const char *)data + offset, left);
+    }
+  }
+  // AsyncTCP retains accepted bytes even if tcp_output needs to retry.
+  if(_written != before)
+    client->send();
+  return _written - before;
+}
+
+bool AsyncWebSocketFrame::ack(size_t len){
+  _acked += len < _written - _acked ? len : _written - _acked;
+  if(pending() || _acked != _written)
+    return false;
+  _headLen = 0;
+  return true;
+}
 
 /*
  *    AsyncWebSocketMessageBuffer
@@ -234,226 +217,95 @@ class AsyncWebSocketControl {
     uint8_t *_data;
     size_t _len;
     bool _mask;
-    bool _finished;
+    AsyncWebSocketFrame _frame;
   public:
     AsyncWebSocketControl(uint8_t opcode, uint8_t *data=NULL, size_t len=0, bool mask=false)
-      :_opcode(opcode)
-      ,_len(len)
-      ,_mask(len && mask)
-      ,_finished(false)
-  {
-      if(data == NULL)
-        _len = 0;
+      :_opcode(opcode), _data(nullptr), _len(data ? (len > 125 ? 125 : len) : 0), _mask(mask)
+    {
       if(_len){
-        if(_len > 125)
-          _len = 125;
         _data = (uint8_t*)malloc(_len);
-        if(_data == NULL)
+        if(_data)
+          memcpy(_data, data, _len);
+        else
           _len = 0;
-        else memcpy(_data, data, len);
-      } else _data = NULL;
+      }
     }
-    virtual ~AsyncWebSocketControl(){
-      if(_data != NULL)
-        free(_data);
-    }
-    virtual bool finished() const { return _finished; }
-    uint8_t opcode(){ return _opcode; }
-    uint8_t len(){ return _len + 2; }
+    ~AsyncWebSocketControl(){ free(_data); }
+    uint8_t opcode() const { return _opcode; }
+    bool active() const { return _frame.active(); }
+    bool pending() const { return !active() || _frame.pending(); }
+    bool ack(size_t len){ return _frame.ack(len); }
     size_t send(AsyncClient *client){
-      _finished = true;
-      return webSocketSendFrame(client, true, _opcode & 0x0F, _mask, _data, _len);
+      if(!_frame.active())
+        _frame.begin(true, _opcode, _mask, _len);
+      return _frame.write(client, _data);
     }
 };
 
-/*
- * Basic Buffered Message
- */
-
-
-AsyncWebSocketBasicMessage::AsyncWebSocketBasicMessage(const char * data, size_t len, uint8_t opcode, bool mask)
-  :_len(len)
-  ,_sent(0)
-  ,_ack(0)
-  ,_acked(0)
+AsyncWebSocketBasicMessage::AsyncWebSocketBasicMessage(const char *data, size_t len, uint8_t opcode, bool mask)
+  :AsyncWebSocketBasicMessage(opcode, mask)
 {
-  _opcode = opcode & 0x07;
-  _mask = mask;
-  _data = (uint8_t*)malloc(_len+1);
-  if(_data == NULL){
-    _len = 0;
-    _status = WS_MSG_ERROR;
-  } else {
+  _data = (uint8_t*)malloc(len + 1);
+  if(_data){
+    _len = len;
     _status = WS_MSG_SENDING;
-    memcpy(_data, data, _len);
-    _data[_len] = 0;
+    memcpy(_data, data, len);
+    _data[len] = 0;
   }
 }
-AsyncWebSocketBasicMessage::AsyncWebSocketBasicMessage(uint8_t opcode, bool mask)
-  :_len(0)
-  ,_sent(0)
-  ,_ack(0)
-  ,_acked(0)
-  ,_data(NULL)
+
+AsyncWebSocketBasicMessage::AsyncWebSocketBasicMessage(uint8_t opcode, bool mask){
+  _opcode = opcode & 0x07;
+  _mask = mask;
+}
+
+AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage(){
+  free(_data);
+}
+
+AsyncWebSocketMultiMessage::AsyncWebSocketMultiMessage(AsyncWebSocketMessageBuffer *buffer, uint8_t opcode, bool mask)
+  :_WSbuffer(buffer)
 {
   _opcode = opcode & 0x07;
   _mask = mask;
-
-}
-
-
-AsyncWebSocketBasicMessage::~AsyncWebSocketBasicMessage() {
-  if(_data != NULL)
-    free(_data);
-}
-
- void AsyncWebSocketBasicMessage::ack(size_t len, uint32_t time)  {
-   (void)time;
-  _acked += len;
-  if(_sent == _len && _acked == _ack){
-    _status = WS_MSG_SENT;
-  }
-}
- size_t AsyncWebSocketBasicMessage::send(AsyncClient *client)  {
-  if(_status != WS_MSG_SENDING)
-    return 0;
-  if(_acked < _ack){
-    return 0;
-  }
-  if(_sent == _len){
-    if(_acked == _ack)
-      _status = WS_MSG_SENT;
-    return 0;
-  }
-  if(_sent > _len){
-      _status = WS_MSG_ERROR;
-      return 0;
-  }
-
-  size_t toSend = _len - _sent;
-  size_t window = webSocketSendFrameWindow(client);
-
-  if(window < toSend) {
-      toSend = window;
-  }
-
-  _sent += toSend;
-  _ack += toSend + ((toSend < 126)?2:4) + (_mask * 4);
-
-  bool final = (_sent == _len);
-  uint8_t* dPtr = (uint8_t*)(_data + (_sent - toSend));
-  uint8_t opCode = (toSend && _sent == toSend)?_opcode:(uint8_t)WS_CONTINUATION;
-
-  size_t sent = webSocketSendFrame(client, final, opCode, _mask, dPtr, toSend);
-  _status = WS_MSG_SENDING;
-  if(toSend && sent != toSend){
-      _sent -= (toSend - sent);
-      _ack -= (toSend - sent);
-  }
-  return sent;
-}
-
-// bool AsyncWebSocketBasicMessage::reserve(size_t size) {
-//   if (size) {
-//     _data = (uint8_t*)malloc(size +1);
-//     if (_data) {
-//       memset(_data, 0, size);
-//       _len = size;
-//       _status = WS_MSG_SENDING;
-//       return true;
-//     }
-//   }
-//   return false;
-//  }
-
-
-/*
- * AsyncWebSocketMultiMessage Message
- */
-
-
-AsyncWebSocketMultiMessage::AsyncWebSocketMultiMessage(AsyncWebSocketMessageBuffer * buffer, uint8_t opcode, bool mask)
-  :_len(0)
-  ,_sent(0)
-  ,_ack(0)
-  ,_acked(0)
-  ,_WSbuffer(nullptr)
-{
-
-  _opcode = opcode & 0x07;
-  _mask = mask;
-
-  if (buffer) {
-    _WSbuffer = buffer;
-    (*_WSbuffer)++;
+  if(buffer){
+    (*buffer)++;
     _data = buffer->get();
     _len = buffer->length();
-    _status = WS_MSG_SENDING;
-    //ets_printf("M: %u\n", _len);
-  } else {
-    _status = WS_MSG_ERROR;
-  }
-
-}
-
-
-AsyncWebSocketMultiMessage::~AsyncWebSocketMultiMessage() {
-  if (_WSbuffer) {
-    (*_WSbuffer)--; // decreases the counter.
+    if(_data)
+      _status = WS_MSG_SENDING;
   }
 }
 
- void AsyncWebSocketMultiMessage::ack(size_t len, uint32_t time)  {
-   (void)time;
-  _acked += len;
-  if(_sent >= _len && _acked >= _ack){
-    _status = WS_MSG_SENT;
-  }
-  //ets_printf("A: %u\n", len);
+AsyncWebSocketMultiMessage::~AsyncWebSocketMultiMessage(){
+  if(_WSbuffer)
+    (*_WSbuffer)--;
 }
- size_t AsyncWebSocketMultiMessage::send(AsyncClient *client)  {
+
+void AsyncWebSocketDataMessage::ack(size_t len, uint32_t){
+  if(_frame.active() && _frame.ack(len)){
+    _sent += _frame.length();
+    if(_sent == _len)
+      _status = WS_MSG_SENT;
+  }
+}
+
+size_t AsyncWebSocketDataMessage::send(AsyncClient *client){
   if(_status != WS_MSG_SENDING)
     return 0;
-  if(_acked < _ack){
-    return 0;
-  }
-  if(_sent == _len){
-    _status = WS_MSG_SENT;
-    return 0;
-  }
-  if(_sent > _len){
-      _status = WS_MSG_ERROR;
-      //ets_printf("E: %u > %u\n", _sent, _len);
+  if(!_frame.active()){
+    const size_t window = webSocketSendFrameWindow(client);
+    if(!window)
       return 0;
+    size_t count = _len - _sent;
+    if(count > window)
+      count = window;
+    if(count > 65535)
+      count = 65535;
+    _frame.begin(_sent + count == _len, _sent ? (uint8_t)WS_CONTINUATION : _opcode, _mask, count);
   }
-
-  size_t toSend = _len - _sent;
-  size_t window = webSocketSendFrameWindow(client);
-
-  if(window < toSend) {
-      toSend = window;
-  }
-
-  _sent += toSend;
-  _ack += toSend + ((toSend < 126)?2:4) + (_mask * 4);
-
-  //ets_printf("W: %u %u\n", _sent - toSend, toSend);
-
-  bool final = (_sent == _len);
-  uint8_t* dPtr = (uint8_t*)(_data + (_sent - toSend));
-  uint8_t opCode = (toSend && _sent == toSend)?_opcode:(uint8_t)WS_CONTINUATION;
-
-  size_t sent = webSocketSendFrame(client, final, opCode, _mask, dPtr, toSend);
-  _status = WS_MSG_SENDING;
-  if(toSend && sent != toSend){
-      //ets_printf("E: %u != %u\n", toSend, sent);
-      _sent -= (toSend - sent);
-      _ack -= (toSend - sent);
-  }
-  //ets_printf("S: %u %u\n", _sent, sent);
-  return sent;
+  return _frame.write(client, _data + _sent);
 }
-
 
 /*
  * Async WebSocket Client
@@ -495,27 +347,30 @@ AsyncWebSocketClient::~AsyncWebSocketClient(){
 
 void AsyncWebSocketClient::_onAck(size_t len, uint32_t time){
   _lastMessageTime = millis();
-  if(!_controlQueue.isEmpty()){
+  if(!_controlQueue.isEmpty() && _controlQueue.front()->active()){
     auto head = _controlQueue.front();
-    if(head->finished()){
-      len -= head->len();
-      if(_status == WS_DISCONNECTING && head->opcode() == WS_DISCONNECT){
-        _controlQueue.remove(head);
+    if(head->ack(len)){
+      const bool closing = _status == WS_DISCONNECTING && head->opcode() == WS_DISCONNECT;
+      _controlQueue.remove(head);
+      if(closing){
         _status = WS_DISCONNECTED;
         _client->close();
         return;
       }
-      _controlQueue.remove(head);
     }
-  }
-  if(len && !_messageQueue.isEmpty()){
+  } else if(len && !_messageQueue.isEmpty()){
     _messageQueue.front()->ack(len, time);
   }
   _runQueue();
 }
 
 void AsyncWebSocketClient::_onPoll(){
-  if(_client->canSend() && (!_controlQueue.isEmpty() || !_messageQueue.isEmpty())){
+  // No ACK timeout is armed when TCP refuses the very first byte.
+  if(_stalled && uint32_t(millis() - _stalledSince) >= 10000){
+    _client->close();
+    return;
+  }
+  if(!_controlQueue.isEmpty() || !_messageQueue.isEmpty()){
     _runQueue();
   } else if(_keepAlivePeriod > 0 && _controlQueue.isEmpty() && _messageQueue.isEmpty() && (millis() - _lastMessageTime) >= _keepAlivePeriod){
     ping((uint8_t *)AWSC_PING_PAYLOAD, AWSC_PING_PAYLOAD_LEN);
@@ -533,10 +388,25 @@ void AsyncWebSocketClient::_runQueue(){
   if(released)
     _server->_cleanBuffers();
 
-  if(!_controlQueue.isEmpty() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames()) && webSocketSendFrameWindow(_client) > (size_t)(_controlQueue.front()->len() - 1)){
-    _controlQueue.front()->send(_client);
-  } else if(!_messageQueue.isEmpty() && _messageQueue.front()->betweenFrames() && webSocketSendFrameWindow(_client)){
-    _messageQueue.front()->send(_client);
+  // Never interleave control bytes with an unfinished data frame.
+  size_t written = 0;
+  bool pending = false;
+  if(!_controlQueue.isEmpty() && (_messageQueue.isEmpty() || _messageQueue.front()->betweenFrames())){
+    auto head = _controlQueue.front();
+    if(_client->canSend())
+      written = head->send(_client);
+    pending = head->pending();
+  } else if(!_messageQueue.isEmpty()){
+    auto head = _messageQueue.front();
+    if(_client->canSend())
+      written = head->send(_client);
+    pending = head->pending();
+  }
+  if(!pending || written)
+    _stalled = false;
+  else if(!_stalled){
+    _stalled = true;
+    _stalledSince = millis();
   }
 }
 
@@ -1320,15 +1190,19 @@ AsyncWebSocketResponse::AsyncWebSocketResponse(const String& key, AsyncWebSocket
 }
 
 void AsyncWebSocketResponse::_respond(AsyncWebServerRequest *request){
-  String out = _assembleHead(request->version());
-  request->client()->write(out.c_str(), _headLength);
-  _state = RESPONSE_WAIT_ACK;
+  _content = _assembleHead(request->version());
+  _state = RESPONSE_HEADERS;
+  _ack(request, 0, 0);
 }
 
-size_t AsyncWebSocketResponse::_ack(AsyncWebServerRequest *request, size_t len, uint32_t time){
-  (void)time;
-  if(len){
-    new AsyncWebSocketClient(request, _server);
+size_t AsyncWebSocketResponse::_ack(AsyncWebServerRequest *request, size_t len, uint32_t){
+  _ackedLength += len;
+  if(_writtenLength < _headLength){
+    const size_t written = request->client()->write(_content.c_str() + _writtenLength, _headLength - _writtenLength);
+    _writtenLength += written;
+    return written;
   }
+  if(len && _ackedLength >= _headLength)
+    new AsyncWebSocketClient(request, _server);
   return 0;
 }

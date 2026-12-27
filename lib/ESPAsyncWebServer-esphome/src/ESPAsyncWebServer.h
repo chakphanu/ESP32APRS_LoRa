@@ -141,6 +141,7 @@ class AsyncWebServerRequest {
     AsyncWebServer* _server;
     AsyncWebHandler* _handler;
     AsyncWebServerResponse* _response;
+    uint32_t _lastResponseAck = 0;
     StringArray _interestingHeaders;
     ArDisconnectHandler _onDisconnectfn;
 

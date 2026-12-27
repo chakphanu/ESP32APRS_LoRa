@@ -7,6 +7,7 @@
 #include "bus/uart.h"
 #include "devices.h"
 #include "i2c/ina219.h"
+#include "i2c/bme280.h"
 #include "modbus.h"
 #include "sensors/lifecycle.h"
 #include <cstdio>
@@ -126,6 +127,60 @@ struct Fixture {
         }
     }
 };
+
+void testBme280()
+{
+    const auto device = fw::bus::I2cDevice::approved(0, 0x76);
+    const auto &driver = bme280::driver;
+    void *node = nullptr;
+    const auto start = [&] {
+        const fw::bus::I2cVendorLease lease(device, 0);
+        if (!node)
+            node = driver.create(lease);
+        assert(node);
+        return driver.begin(node, lease);
+    };
+
+    Wire.regs[0xd0] = 0x60;
+    Wire.nack = 0xf3;
+    assert(!start() && !Wire.held && Wire.polls == 0);
+    Wire.nack = -1;
+    Wire.shortRead = 0xf3;
+    assert(!start() && !Wire.held && Wire.polls == 1);
+    Wire.shortRead = -1;
+    Wire.polls = 0;
+    Wire.busy = 100;
+    nowMs = UINT32_MAX - 50;
+    const uint32_t before = nowMs;
+    assert(!start() && !Wire.held && Wire.polls > 1 && Wire.polls <= 10);
+    assert(nowMs - before <= 120);
+    Wire.busy = 0;
+    for (int reg : {0x88, 0xe1}) {
+        Wire.shortRead = reg;
+        assert(!start() && !Wire.held);
+    }
+    Wire.shortRead = -1;
+    Wire.nack = 0xf5;
+    assert(!start() && !Wire.held);
+    Wire.nack = -1;
+    Wire.polls = 0;
+    Wire.busy = 2;
+    // Bosch compensation example: T1=27504, T2=26435, T3=-1000, adc_T=519888.
+    const uint8_t coefficients[] = {0x70, 0x6b, 0x43, 0x67, 0x18, 0xfc};
+    std::memcpy(Wire.regs + 0x88, coefficients, sizeof(coefficients));
+    Wire.regs[0xfa] = 0x7e;
+    Wire.regs[0xfb] = 0xed;
+    assert(start() && !Wire.held && Wire.polls == 3);
+    assert(Wire.regs[0xf4] == 0xb7 && Wire.regs[0xf2] == 5);
+    Fixture fixture(PORT_BME280_I2C0, 0x76, {SENSOR_TEMPERATURE});
+    assert(fixture.read([&](const Reading &reading) {
+        const fw::bus::I2cVendorLease lease(device, 0);
+        return driver.read(reading, node, 0) == ReadOutcome::Succeeded;
+    }));
+    fixture.expect({25.08});
+    driver.destroy(node);
+    Wire = {};
+}
 
 // Current_LSB = 0.04096 / (calibration * shunt), and one step of power is 20 of current.
 void testIna219()
@@ -415,10 +470,10 @@ ModbusLease::ModbusLease(const settings::SerialSettings &, int) : stream_(&line)
 ModbusLease::~ModbusLease() = default;
 void ModbusLease::setTransmit(bool) { std::abort(); }
 
-I2cLease::I2cLease(int, uint32_t) {}
+I2cLease::I2cLease(int, uint32_t) { assert(!Wire.held); Wire.held = true; }
 I2cLease::I2cLease(int, uint32_t, Access) {}
 I2cLease::I2cLease(int, uint32_t, bool, int, int) {}
-I2cLease::~I2cLease() = default;
+I2cLease::~I2cLease() { Wire.held = false; }
 TwoWire *I2cLease::wire() const { return &Wire; }
 uint32_t I2cLease::generation() const { return 1; }
 } // namespace fw::bus
@@ -427,6 +482,7 @@ Stream &Serial = line; // Only for the parts of the libraries that print.
 
 int main()
 {
+    testBme280();
     testIna219();
     testPzem();
     testRealFrames();

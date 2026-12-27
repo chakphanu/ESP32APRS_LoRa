@@ -119,6 +119,43 @@ static void testBroadcastLifetime()
     }
 }
 
+static void testShortWrites()
+{
+    for (int refusal : {0, 1, -1}) {
+        auto *client = open(Live::Nmea);
+        auto *socket = static_cast<AsyncWebSocketClient *>(client->owner);
+        auto &buffers = socket->server()->_buffers;
+        const std::string data(4096, 'z');
+        output.clear();
+        client->refuseAfter = refusal;
+        if (refusal < 0) client->writeLimit = 2;
+        show(Live::Nmea, data);
+        client->poll();
+        for (int i = 0; i < 2100 && !buffers.isEmpty(); ++i) {
+            if (client->unacked) client->acknowledge();
+            client->poll();
+        }
+        assert(output == std::string("\x81\x7e\x10\x00", 4) + data && buffers.isEmpty());
+        output.clear();
+        client->writeLimit = 1;
+        socket->text("test", 4);
+        socket->ping();
+        for (int i = 0; i < 12; ++i) {
+            client->poll();
+            if (client->unacked) client->acknowledge();
+        }
+        assert(output == std::string("\x81\x04test\x89\x00", 8));
+        client->close();
+    }
+    auto *client = open(Live::Packet);
+    client->writeLimit = 0;
+    show(Live::Packet, "held");
+    client->poll();
+    testTime += 10001;
+    client->poll();
+    assert(!AsyncClient::alive && !someoneWatches(Live::Packet));
+}
+
 static void testBounds()
 {
     auto *client = open(Live::Packet);
@@ -345,6 +382,7 @@ int main()
     server = AsyncServer::last;
     fw::web::registerLive(streams);
     streams.begin();
+    testShortWrites();
     testBroadcastLifetime();
     testStreams();
     testBounds();

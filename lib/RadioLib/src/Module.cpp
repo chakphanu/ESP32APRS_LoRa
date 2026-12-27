@@ -313,6 +313,26 @@ int16_t Module::SPIcheckStream() {
   return(state);
 }
 
+// Some chips assert BUSY again after the command transfer has completed.
+// Keep the short GPIO waits responsive and let the idle task run on a stuck pin.
+int16_t Module::waitForBusyLow() {
+  if(this->gpioPin == RADIOLIB_NC) {
+    return(RADIOLIB_ERR_NONE);
+  }
+  const uint32_t start = this->hal->millis();
+  while(this->hal->digitalRead(this->gpioPin)) {
+    this->hal->yield();
+    const uint32_t elapsed = this->hal->millis() - start;
+    if(elapsed >= this->spiConfig.timeout) {
+      return(RADIOLIB_ERR_SPI_CMD_TIMEOUT);
+    }
+    if(elapsed >= 5) {
+      this->hal->delay(1);
+    }
+  }
+  return(RADIOLIB_ERR_NONE);
+}
+
 int16_t Module::SPItransferStream(const uint8_t* cmd, uint8_t cmdLen, bool write, uint8_t* dataOut, uint8_t* dataIn, size_t numBytes, bool waitForGpio) {
   // prepare the output buffer
   size_t buffLen = cmdLen + numBytes;
@@ -341,18 +361,12 @@ int16_t Module::SPItransferStream(const uint8_t* cmd, uint8_t cmdLen, bool write
   // ensure GPIO is low
   if(this->gpioPin == RADIOLIB_NC) {
     this->hal->delay(50);
-  } else {
-    RadioLibTime_t start = this->hal->millis();
-    while(this->hal->digitalRead(this->gpioPin)) {
-      this->hal->yield();
-      if(this->hal->millis() - start >= this->spiConfig.timeout) {
-        RADIOLIB_DEBUG_BASIC_PRINTLN("GPIO pre-transfer timeout, is it connected?");
-        #if !RADIOLIB_STATIC_ONLY
-          delete[] buffOut;
-        #endif
-        return(RADIOLIB_ERR_SPI_CMD_TIMEOUT);
-      }
-    }
+  } else if(this->waitForBusyLow() != RADIOLIB_ERR_NONE) {
+    RADIOLIB_DEBUG_BASIC_PRINTLN("GPIO pre-transfer timeout, is it connected?");
+    #if !RADIOLIB_STATIC_ONLY
+      delete[] buffOut;
+    #endif
+    return(RADIOLIB_ERR_SPI_CMD_TIMEOUT);
   }
 
   // prepare the input buffer
@@ -375,17 +389,13 @@ int16_t Module::SPItransferStream(const uint8_t* cmd, uint8_t cmdLen, bool write
       this->hal->delay(1);
     } else {
       this->hal->delayMicroseconds(1);
-      RadioLibTime_t start = this->hal->millis();
-      while(this->hal->digitalRead(this->gpioPin)) {
-        this->hal->yield();
-        if(this->hal->millis() - start >= this->spiConfig.timeout) {
-          RADIOLIB_DEBUG_BASIC_PRINTLN("GPIO post-transfer timeout, is it connected?");
-          #if !RADIOLIB_STATIC_ONLY
-            delete[] buffOut;
-            delete[] buffIn;
-          #endif
-          return(RADIOLIB_ERR_SPI_CMD_TIMEOUT);
-        }
+      if(this->waitForBusyLow() != RADIOLIB_ERR_NONE) {
+        RADIOLIB_DEBUG_BASIC_PRINTLN("GPIO post-transfer timeout, is it connected?");
+        #if !RADIOLIB_STATIC_ONLY
+          delete[] buffOut;
+          delete[] buffIn;
+        #endif
+        return(RADIOLIB_ERR_SPI_CMD_TIMEOUT);
       }
     }
   }

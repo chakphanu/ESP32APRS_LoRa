@@ -12,6 +12,8 @@
 #define __NUSTREAM_HPP__
 
 #include <climits>
+#include <condition_variable>
+#include <mutex>
 #include <Stream.h>
 #include "NuS.hpp"
 
@@ -27,6 +29,7 @@ public:
 
 protected:
     // Overriden Methods
+    void onSubscribe(size_t subscriberCount) override;
     virtual void onUnsubscribe(size_t subscriberCount) override;
     void onWrite(
         NimBLECharacteristic *pCharacteristic,
@@ -106,9 +109,14 @@ public:
         return NordicUARTService::write(buffer, size);
     };
 
+    // A disconnect can be followed by a new connection between two reads.
+    uint32_t inputSession();
+
 private:
-    binary_semaphore dataConsumed{1};
-    binary_semaphore dataAvailable{0};
+    // One packet at a time. A wait on changed releases the lock.
+    std::mutex inputMutex;
+    std::condition_variable changed;
+    uint32_t session = 0;
     NimBLEAttValue incomingPacket;
     bool disconnected = false;
     size_t unreadByteCount = 0;

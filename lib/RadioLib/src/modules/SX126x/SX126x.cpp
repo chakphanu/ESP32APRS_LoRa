@@ -566,12 +566,8 @@ int16_t SX126x::startTransmit(uint8_t* data, size_t len, uint8_t addr) {
   state = setTx(RADIOLIB_SX126X_TX_TIMEOUT_NONE);
   RADIOLIB_ASSERT(state);
 
-  // wait for BUSY to go low (= PA ramp up done)
-  while(this->mod->hal->digitalRead(this->mod->getGpio())) {
-    this->mod->hal->yield();
-  }
-
-  return(state);
+  // On timeout the caller must stop the PA before moving the RF switch.
+  return(this->mod->waitForBusyLow());
 }
 
 int16_t SX126x::finishTransmit() {
@@ -2121,9 +2117,8 @@ int16_t SX126x::config(uint8_t modem) {
 
   // wait for calibration completion
   this->mod->hal->delay(5);
-  while(this->mod->hal->digitalRead(this->mod->getGpio())) {
-    this->mod->hal->yield();
-  }
+  state = this->mod->waitForBusyLow();
+  RADIOLIB_ASSERT(state);
 
   // check calibration result
   state = this->mod->SPIcheckStream();

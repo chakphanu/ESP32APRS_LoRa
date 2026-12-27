@@ -1,5 +1,6 @@
 #include "../../src/network/mqtt_link.h"
 #include "at_command.h"
+#include "app/memory_ledger.h"
 
 #include <algorithm>
 #include <cassert>
@@ -12,6 +13,17 @@ using fw::network::mqttReconnect;
 using Lines = std::vector<std::string>;
 
 #define clientMQTT (*PubSubClient::built)
+
+static uint32_t heapBytes, heapNotes;
+void fw::memory::noteMemory(const char *owner, Kind kind, uint32_t bytes)
+{
+    assert(!strcmp(owner, "MQTT"));
+    if (kind == Kind::Heap)
+    {
+        heapBytes = bytes;
+        ++heapNotes;
+    }
+}
 
 Configuration config;
 bool settingsBusy;
@@ -48,6 +60,36 @@ static Lines sent()
 }
 
 static const Lines greeting = {"connect 00AB00000001 host 1883 :", "station/out Connected", "subscribe station/in"};
+
+static void allocationFailure()
+{
+    assert(!clientMQTT.allocated && clientMQTT.getBufferSize() == MQTT_MAX_PACKET_SIZE);
+    assert(clientMQTT.resizeAttempts == 1 && !heapBytes);
+    mqttReconnect();
+    service(false);
+    fw::network::mqttLink.parked();
+    service(false);
+    assert(clientMQTT.resizeAttempts == 1 && !mqttConnected());
+    config.en_mqtt = true;
+    strcpy(config.mqtt_host, "host");
+    strcpy(config.mqtt_topic, "station/out");
+    strcpy(config.mqtt_subscribe, "station/in");
+    config.mqtt_port = 1883;
+    service();
+    assert(clientMQTT.resizeAttempts == 2 && !clientMQTT.attempts && !heapBytes);
+    assert(!mqttPublish("t", "dropped"));
+    clientMQTT.canAllocate = true;
+    now += 4999;
+    service();
+    assert(clientMQTT.resizeAttempts == 2 && !mqttConnected());
+    ++now;
+    service();
+    assert(clientMQTT.resizeAttempts == 3 && mqttConnected() && sent() == greeting);
+    assert(heapNotes == 1 && heapBytes == MQTT_MAX_PACKET_SIZE);
+    mqttReconnect();
+    service();
+    assert(clientMQTT.resizeAttempts == 3 && heapNotes == 1 && mqttConnected());
+}
 
 static void setup()
 {
@@ -372,6 +414,7 @@ static void receiving()
 
 int main()
 {
+    allocationFailure();
     connecting();
     sending();
     losing();

@@ -155,6 +155,8 @@ struct StreamChip : Chip
     // BUSY stays high after this many further commands, until a reset or for good.
     int stuckAfter = -1;
     bool stuck = false, stuckForGood = false;
+    int stickAfterCommand = -1;
+    bool stickOnNextLow = false;
     // The receiver goes to standby after a frame or a header error, except in
     // continuous mode: then the next frame follows the last one in the buffer.
     bool continuous = false;
@@ -195,6 +197,7 @@ struct StreamChip : Chip
         irq = irqMask = dioMask = 0;
         dio2 = frequency = hangs = false;
         stuck = stuck && stuckForGood;
+        stickOnNextLow = false;
         level[wiring.irq] = 0;
         busyUntil = now + 100;
     }
@@ -279,6 +282,7 @@ struct StreamChip : Chip
         if (std::exchange(waking, false))
             return;
         busyUntil = now + (current == Fault::SlowBusy ? 1200000 : 20);
+        stickOnNextLow = command() == stickAfterCommand;
         if (stuckAfter > 0 && --stuckAfter == 0)
             stuck = true;
         if (current == Fault::Ignored || (refusesStandby && a[0] == 0x80 && mode == Tx))
@@ -501,9 +505,18 @@ uint8_t spiTransfer(uint8_t value)
 int digitalRead(int pin)
 {
     advance(1);
-    for (const Chip *chip : chips)
+    for (Chip *chip : chips)
         if (pin == chip->wiring.busy)
-            return chip->powered() && chip->busy();
+        {
+            const bool busy = chip->powered() && chip->busy();
+            // SPI completes successfully. The next BUSY sample sees a stuck chip.
+            if (auto *stream = dynamic_cast<StreamChip *>(chip); stream && !busy && stream->stickOnNextLow)
+            {
+                stream->stickOnNextLow = false;
+                stream->stuck = true;
+            }
+            return busy;
+        }
     return level[pin];
 }
 void digitalWrite(int pin, int value)
@@ -733,6 +746,43 @@ static void slowStart(const Radio &radio)
     frame(radio);
     if (!radio.chip->receives() || radio.chip->sent != sent + 1)
         unsafe("a radio that started late does not work", 0);
+}
+
+// The final BUSY check is outside the SPI transfer. Keep the fault through
+// both calibration attempts, or the attempt to stop an already active PA.
+static void busyAfterTransfer(const Radio &radio)
+{
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
+    if (!chip)
+        return;
+    if (!chip->sx128x)
+    {
+        chip->stickAfterCommand = RADIOLIB_SX126X_CMD_CALIBRATE;
+        const uint64_t start = now;
+        if (setUpRadio(radio) || now - start > 2500000 || !chip->stuck ||
+            radio.port.link.status().code != RADIOLIB_ERR_SPI_CMD_TIMEOUT)
+            unsafe("calibration did not time out", 0);
+        chip->stickAfterCommand = -1;
+        if (!setUpRadio(radio))
+            unsafe("failed to set up after a calibration timeout", 0);
+    }
+
+    chip->stickAfterCommand = RADIOLIB_SX126X_CMD_SET_TX;
+    chip->txUs = 100000000; // Only a reset will stop this transmission in time.
+    char text[] = "N0CALL>APE32L:>test";
+    radio.send(reinterpret_cast<uint8_t *>(text), strlen(text), millis());
+    const uint64_t start = now;
+    passes(1);
+    if (now - start > 2500000 || !chip->stuck || !chip->paOn ||
+        radio.port.link.status().code != RADIOLIB_ERR_SPI_CMD_TIMEOUT)
+        unsafe("SetTx did not time out with the switch held", 0);
+    chip->stickAfterCommand = -1;
+    chip->txUs = 20000;
+    passes(12);
+    if (chip->paOn || !chip->receives())
+        unsafe("failed to stop the PA after the timeout", 0);
+    for (const Radio &each : radios)
+        recovers(each);
 }
 
 // The chip is still on air when the driver gives up.
@@ -1241,6 +1291,7 @@ int main(int argc, char **argv)
                            static_cast<int>(kind), faultNames[static_cast<int>(kind)], static_cast<unsigned long long>(at));
                 return count;
             };
+            check("BUSY after SPI", busyAfterTransfer, Fault::None, 0);
             check("overrun", overrun, Fault::None, 0);
             check("long frame", longFrame, Fault::None, 0);
             check("late receive", lateReceive, Fault::None, 0);

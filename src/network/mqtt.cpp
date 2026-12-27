@@ -19,9 +19,23 @@ PubSubClient brokerClient(brokerSocket);
 namespace fw::network {
 
 MqttLink mqttLink(brokerClient);
-[[maybe_unused]] static const bool noted =
-    (fw::memory::noteMemory("MQTT", fw::memory::Kind::Fixed, sizeof(mqttLink)),
-     fw::memory::noteMemory("MQTT", fw::memory::Kind::Heap, brokerClient.getBufferSize()), true);
+MqttLink::MqttLink(PubSubClient &client) : client(client)
+{
+    fw::memory::noteMemory("MQTT", fw::memory::Kind::Fixed, sizeof(*this));
+    prepareBuffer();
+}
+
+bool MqttLink::prepareBuffer()
+{
+    // PubSubClient 2.8 records the requested size even if its constructor's
+    // malloc failed. A checked resize to the same size retries a null block.
+    if (!bufferReady && client.setBufferSize(MQTT_MAX_PACKET_SIZE))
+    {
+        bufferReady = true;
+        fw::memory::noteMemory("MQTT", fw::memory::Kind::Heap, client.getBufferSize());
+    }
+    return bufferReady;
+}
 
 namespace {
 
@@ -82,7 +96,7 @@ void MqttLink::service(bool linkUp)
         session.restart();
     }
     // This also closes a socket that the peer has closed.
-    setOnline(client.connected());
+    setOnline(bufferReady && client.connected());
     switch (session.next(millis(), config.en_mqtt, linkUp, online))
     {
     case MqttSession::Step::Connect:
@@ -113,6 +127,12 @@ void MqttLink::connect()
         memcpy(settings.subscribe, config.mqtt_subscribe, sizeof(settings.subscribe));
         settings.port = config.mqtt_port;
     }
+    if (!prepareBuffer())
+    {
+        log_w("MQTT buffer unavailable");
+        session.failed(millis());
+        return;
+    }
     char id[13];
     fw::chip::formatId(ESP.getEfuseMac(), id);
     log_d("Attempting MQTT connection...");
@@ -135,8 +155,12 @@ void MqttLink::connect()
 // What was accepted before still goes out.
 void MqttLink::close()
 {
-    sendQueued();
-    client.disconnect();
+    // Even disconnect() writes its packet into the client buffer.
+    if (bufferReady)
+    {
+        sendQueued();
+        client.disconnect();
+    }
     setOnline(false);
 }
 

@@ -1079,8 +1079,8 @@ bool addressedWakeTest(bool recreate, bool post)
         ok &= workerFor(11800);
     } else {
         delay_hook = [] {
-            if (millis() == 10800) mutationSucceeded = fw::sensor::requestPark();
-            if (millis() == 11500 && fw::sensor::parked()) {
+            if (millis() >= 10800 && !mutationSucceeded) mutationSucceeded = fw::sensor::requestPark();
+            if (millis() >= 11500 && fw::sensor::parked()) {
                 sensorInvalidate();
                 if (postOnWake) fw::sensor::requestReset();
                 fw::sensor::wake();

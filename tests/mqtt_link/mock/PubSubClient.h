@@ -20,7 +20,18 @@ public:
     // The client that the owner builds, for the test to look into.
     static inline PubSubClient *built = nullptr;
     PubSubClient() = default;
-    explicit PubSubClient(WiFiClient &) { built = this; }
+    // The global client simulates a failed constructor allocation. A default
+    // client stands in for an already allocated buffer between tests.
+    explicit PubSubClient(WiFiClient &) : allocated(false), canAllocate(false) { built = this; }
+    bool allocated = true, canAllocate = true;
+    unsigned resizeAttempts = 0;
+    bool setBufferSize(uint16_t size)
+    {
+        assert(size == sizeof(buffer));
+        ++resizeAttempts;
+        allocated = allocated || canAllocate;
+        return allocated;
+    }
     std::vector<std::string> log;      // What the broker sees.
     std::vector<std::string> incoming; // One per loop().
     bool brokerUp = true;
@@ -31,7 +42,7 @@ public:
     const char *host = nullptr;
     uint16_t port = 0, timeout = 15;
 
-    bool connected() { return socket; }
+    bool connected() { assert(allocated); return socket; }
     int state() { return socket ? 0 : -1; }
     void setServer(const char *name, uint16_t number) { host = name, port = number; }
     void setCallback(Callback function) { callback = function; }
@@ -40,6 +51,7 @@ public:
     bool connect(const char *id) { return connect(id, "", ""); }
     bool connect(const char *id, const char *user, const char *pass)
     {
+        assert(allocated);
         ++attempts;
         assert(timeout == 5);
         socket = brokerUp;
@@ -49,6 +61,7 @@ public:
     }
     void disconnect()
     {
+        assert(allocated);
         if (socket)
             log.push_back("disconnect");
         socket = false;
@@ -64,6 +77,7 @@ public:
     }
     bool publish(const char *topic, const uint8_t *payload, unsigned int length)
     {
+        assert(allocated);
         if (!killAfter--)
             throw Killed();
         if (!failAfter--)
@@ -85,6 +99,7 @@ public:
     }
     bool loop()
     {
+        assert(allocated);
         if (incoming.empty())
             return socket;
         const std::string text = incoming.front();

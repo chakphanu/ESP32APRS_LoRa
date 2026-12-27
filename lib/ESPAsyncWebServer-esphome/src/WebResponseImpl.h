@@ -27,10 +27,13 @@
 #undef max
 #endif
 #include <vector>
+#include <memory>
+#include <cstdlib>
 // It is possible to restore these defines, but one can use _min and _max instead. Or std::min, std::max.
 
 class AsyncBasicResponse: public AsyncWebServerResponse {
   private:
+    String _head;
     String _content;
   public:
     AsyncBasicResponse(int code, const String& contentType=String(), const String& content=String());
@@ -42,7 +45,11 @@ class AsyncBasicResponse: public AsyncWebServerResponse {
 class AsyncAbstractResponse: public AsyncWebServerResponse {
   private:
     String _head;
-    // Data is inserted into cache at begin(). 
+    // One rendered block at most. A filler can already have advanced its cursor.
+    std::unique_ptr<uint8_t, decltype(&std::free)> _pending{nullptr, std::free};
+    size_t _pendingBytes = 0, _pendingOffset = 0, _pendingBody = 0;
+    size_t _drain(AsyncClient *client);
+    // Data is inserted into cache at begin().
     // This is inefficient with vector, but if we use some other container, 
     // we won't be able to access it as contiguous array of bytes when reading from it,
     // so by gaining performance in one place, we'll lose it in another.
@@ -51,6 +58,7 @@ class AsyncAbstractResponse: public AsyncWebServerResponse {
     size_t _fillBufferAndProcessTemplates(uint8_t* buf, size_t maxLen);
   protected:
     AwsTemplateProcessor _callback;
+    virtual void _releaseSource() {}
   public:
     AsyncAbstractResponse(AwsTemplateProcessor callback=nullptr);
     void _respond(AsyncWebServerRequest *request);
@@ -91,6 +99,7 @@ class AsyncStreamResponse: public AsyncAbstractResponse {
 class AsyncCallbackResponse: public AsyncAbstractResponse {
   private:
     AwsResponseFiller _content;
+    void _releaseSource() override { _content = nullptr; }
     size_t _filledLength;
   public:
     AsyncCallbackResponse(const String& contentType, size_t len, AwsResponseFiller callback, AwsTemplateProcessor templateCallback=nullptr);
@@ -101,6 +110,7 @@ class AsyncCallbackResponse: public AsyncAbstractResponse {
 class AsyncChunkedResponse: public AsyncAbstractResponse {
   private:
     AwsResponseFiller _content;
+    void _releaseSource() override { _content = nullptr; }
     size_t _filledLength;
   public:
     AsyncChunkedResponse(const String& contentType, AwsResponseFiller callback, AwsTemplateProcessor templateCallback=nullptr);

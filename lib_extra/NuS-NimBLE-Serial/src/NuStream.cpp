@@ -10,117 +10,119 @@
 
 #include "NuStream.hpp"
 #include <chrono>
+#include <utility>
 
 //-----------------------------------------------------------------------------
 // GATT server events
 //-----------------------------------------------------------------------------
 
-void NordicUARTStream::onUnsubscribe(size_t subscriberCount)
+uint32_t NordicUARTStream::inputSession()
 {
-    if (subscriberCount == 0)
-    {
-        // Awake task at readBytes()
-        disconnected = true;
-        dataAvailable.release();
-    }
-};
-
-//-----------------------------------------------------------------------------
-// NordicUARTService implementation
-//-----------------------------------------------------------------------------
-
-void NordicUARTStream::onWrite(
-    NimBLECharacteristic *pCharacteristic,
-    NimBLEConnInfo &connInfo)
-{
-    // An empty write holds nothing, so no read() would give dataConsumed back.
-    if (pCharacteristic->getLength() == 0)
-        return;
-
-    // Wait for previous data to get consumed
-    dataConsumed.acquire();
-
-    // Hold data until next read
-    incomingPacket = pCharacteristic->getValue();
-    unreadByteCount = incomingPacket.size();
-    disconnected = false;
-
-    // signal available data
-    dataAvailable.release();
+    const std::lock_guard<std::mutex> lock(inputMutex);
+    return session;
 }
 
-//-----------------------------------------------------------------------------
-// Reading with no active wait
-//-----------------------------------------------------------------------------
+void NordicUARTStream::onSubscribe(size_t)
+{
+    const std::lock_guard<std::mutex> lock(inputMutex);
+    disconnected = false;
+}
+
+void NordicUARTStream::onUnsubscribe(size_t subscriberCount)
+{
+    if (subscriberCount)
+        return;
+    {
+        const std::lock_guard<std::mutex> lock(inputMutex);
+        ++session;
+        unreadByteCount = 0;
+        disconnected = true;
+    }
+    changed.notify_all();
+}
+
+void NordicUARTStream::onWrite(NimBLECharacteristic *characteristic, NimBLEConnInfo &)
+{
+    const size_t length = characteristic->getLength();
+    if (!length)
+        return;
+
+    // The NimBLE host serializes writers. Wait for the previous packet before
+    // allocating its replacement. Only the callback touches the characteristic.
+    std::unique_lock<std::mutex> lock(inputMutex);
+    const uint32_t writer = session;
+    // The same host task also delivers disconnects. Never block it forever
+    // if the reader stopped. Discard both fragments and invalidate the parser.
+    if (!changed.wait_for(lock, std::chrono::seconds(1),
+                          [&] { return !unreadByteCount || session != writer; }))
+    {
+        ++session;
+        unreadByteCount = 0;
+        lock.unlock();
+        changed.notify_all();
+        return;
+    }
+    if (session != writer)
+        return;
+    lock.unlock();
+    auto packet = characteristic->getValue();
+    if (!packet.data() || packet.size() != length)
+        return;
+
+    lock.lock();
+    if (session != writer)
+        return;
+    incomingPacket = std::move(packet);
+    unreadByteCount = length;
+    disconnected = false;
+    lock.unlock();
+    changed.notify_all();
+}
 
 size_t NordicUARTStream::readBytes(uint8_t *buffer, size_t size)
 {
-    size_t totalReadCount = 0;
-    while (size > 0)
+    std::unique_lock<std::mutex> lock(inputMutex);
+    const uint32_t reader = session;
+    const auto ready = [&] { return unreadByteCount || disconnected || session != reader; };
+    size_t total = 0;
+    while (total < size)
     {
-        // copy previously available data, if any
-        if (unreadByteCount > 0)
-        {
-            const uint8_t *incomingData = incomingPacket.data() + incomingPacket.size() - unreadByteCount;
-            size_t readBytesCount = (unreadByteCount > size) ? size : unreadByteCount;
-            memcpy(buffer, incomingData, readBytesCount);
-            buffer = buffer + readBytesCount;
-            unreadByteCount = unreadByteCount - readBytesCount;
-            totalReadCount = totalReadCount + readBytesCount;
-            size = size - readBytesCount;
-        } // note: at this point (unreadByteCount == 0) || (size == 0)
-        if (unreadByteCount == 0)
-        {
-            dataConsumed.release();
-            // xSemaphoreGive(dataConsumed);
-        }
-        if (size > 0)
-        {
-            // wait for more data or timeout or disconnection
-            bool waitResult = true;
-            if (_timeout == ULONG_MAX)
-                dataAvailable.acquire();
-            else
-                waitResult = dataAvailable.try_acquire_for(std::chrono::milliseconds(_timeout));
-            if (!waitResult || disconnected)
-                size = 0; // break;
-            // Note: at this point, readBuffer and unreadByteCount were updated thanks to onWrite()
-        }
+        if (_timeout == ULONG_MAX)
+            changed.wait(lock, ready);
+        else if (!changed.wait_for(lock, std::chrono::milliseconds(_timeout), ready))
+            break;
+        if (disconnected || session != reader)
+            break;
+        const size_t left = size - total;
+        const size_t count = unreadByteCount < left ? unreadByteCount : left;
+        memcpy(buffer + total, incomingPacket.data() + incomingPacket.size() - unreadByteCount, count);
+        unreadByteCount -= count;
+        total += count;
+        if (!unreadByteCount)
+            changed.notify_all();
     }
-    return totalReadCount;
+    return total;
 }
-
-//-----------------------------------------------------------------------------
-// Stream implementation
-//-----------------------------------------------------------------------------
 
 int NordicUARTStream::available()
 {
+    const std::lock_guard<std::mutex> lock(inputMutex);
     return unreadByteCount;
 }
 
 int NordicUARTStream::peek()
 {
-    if (unreadByteCount > 0)
-    {
-        const uint8_t *readBuffer = incomingPacket.data();
-        size_t index = incomingPacket.size() - unreadByteCount;
-        return readBuffer[index];
-    }
-    return -1;
+    const std::lock_guard<std::mutex> lock(inputMutex);
+    return unreadByteCount ? incomingPacket.data()[incomingPacket.size() - unreadByteCount] : -1;
 }
 
 int NordicUARTStream::read()
 {
-    if (unreadByteCount > 0)
-    {
-        const uint8_t *readBuffer = incomingPacket.data();
-        size_t index = incomingPacket.size() - unreadByteCount;
-        int result = readBuffer[index];
-        unreadByteCount--;
-        if (unreadByteCount == 0)
-            dataConsumed.release();
-        return result;
-    }
-    return -1;
+    const std::lock_guard<std::mutex> lock(inputMutex);
+    if (!unreadByteCount)
+        return -1;
+    const int result = incomingPacket.data()[incomingPacket.size() - unreadByteCount];
+    if (!--unreadByteCount)
+        changed.notify_all();
+    return result;
 }

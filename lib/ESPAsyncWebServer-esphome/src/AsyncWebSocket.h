@@ -125,38 +125,49 @@ class AsyncWebSocketMessage {
     virtual size_t send(AsyncClient *client __attribute__((unused))){ return 0; }
     virtual bool finished(){ return _status != WS_MSG_SENDING; }
     virtual bool betweenFrames() const { return false; }
+    virtual bool pending() const { return false; }
 };
 
-class AsyncWebSocketBasicMessage: public AsyncWebSocketMessage {
-  private:
-    size_t _len;
-    size_t _sent;
-    size_t _ack;
-    size_t _acked;
-    uint8_t * _data;
+// The header and body can enter TCP in different calls. Keep both cursors
+// until every byte of this frame has been acknowledged.
+class AsyncWebSocketFrame {
+    uint8_t _header[8];
+    uint8_t _headLen = 0;
+    uint16_t _length = 0;
+    size_t _written = 0, _acked = 0;
+  public:
+    bool active() const { return _headLen != 0; }
+    bool pending() const { return _written < _headLen + _length; }
+    size_t length() const { return _length; }
+    void begin(bool final, uint8_t opcode, bool mask, uint16_t length);
+    size_t write(AsyncClient *client, const uint8_t *data);
+    bool ack(size_t len);
+};
+
+class AsyncWebSocketDataMessage: public AsyncWebSocketMessage {
+  protected:
+    AsyncWebSocketFrame _frame;
+    size_t _len = 0, _sent = 0;
+    uint8_t *_data = nullptr;
+  public:
+    bool betweenFrames() const override { return !_frame.active(); }
+    bool pending() const override { return _frame.active() ? _frame.pending() : _sent < _len; }
+    void ack(size_t len, uint32_t time) override;
+    size_t send(AsyncClient *client) override;
+};
+
+class AsyncWebSocketBasicMessage: public AsyncWebSocketDataMessage {
 public:
     AsyncWebSocketBasicMessage(const char * data, size_t len, uint8_t opcode=WS_TEXT, bool mask=false);
     AsyncWebSocketBasicMessage(uint8_t opcode=WS_TEXT, bool mask=false);
     virtual ~AsyncWebSocketBasicMessage() override;
-    virtual bool betweenFrames() const override { return _acked == _ack; }
-    virtual void ack(size_t len, uint32_t time) override ;
-    virtual size_t send(AsyncClient *client) override ;
 };
 
-class AsyncWebSocketMultiMessage: public AsyncWebSocketMessage {
-  private:
-    uint8_t * _data;
-    size_t _len;
-    size_t _sent;
-    size_t _ack;
-    size_t _acked;
-    AsyncWebSocketMessageBuffer * _WSbuffer; 
+class AsyncWebSocketMultiMessage: public AsyncWebSocketDataMessage {
+    AsyncWebSocketMessageBuffer * _WSbuffer;
 public:
-    AsyncWebSocketMultiMessage(AsyncWebSocketMessageBuffer * buffer, uint8_t opcode=WS_TEXT, bool mask=false); 
+    AsyncWebSocketMultiMessage(AsyncWebSocketMessageBuffer * buffer, uint8_t opcode=WS_TEXT, bool mask=false);
     virtual ~AsyncWebSocketMultiMessage() override;
-    virtual bool betweenFrames() const override { return _acked == _ack; }
-    virtual void ack(size_t len, uint32_t time) override ;
-    virtual size_t send(AsyncClient *client) override ;
 };
 
 class AsyncWebSocketClient {
@@ -174,6 +185,8 @@ class AsyncWebSocketClient {
 
     uint32_t _lastMessageTime;
     uint32_t _keepAlivePeriod;
+    uint32_t _stalledSince = 0;
+    bool _stalled = false;
 
     void _queueMessage(AsyncWebSocketMessage *dataMessage);
     void _queueControl(AsyncWebSocketControl *controlMessage);

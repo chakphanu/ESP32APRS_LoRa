@@ -541,12 +541,8 @@ int16_t SX128x::startTransmit(uint8_t* data, size_t len, uint8_t addr) {
   state = setTx(RADIOLIB_SX128X_TX_TIMEOUT_NONE);
   RADIOLIB_ASSERT(state);
 
-  // wait for BUSY to go low (= PA ramp up done)
-  while(this->mod->hal->digitalRead(this->mod->getGpio())) {
-    this->mod->hal->yield();
-  }
-
-  return(state);
+  // On timeout the caller must stop the PA before moving the RF switch.
+  return(this->mod->waitForBusyLow());
 }
 
 int16_t SX128x::finishTransmit() {

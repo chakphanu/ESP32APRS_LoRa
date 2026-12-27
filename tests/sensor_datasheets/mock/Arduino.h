@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <cstring>
 
+using byte = uint8_t;
+
 #define log_d(...) ((void)0)
 #define log_e(...) ((void)0)
 #define HEX 16

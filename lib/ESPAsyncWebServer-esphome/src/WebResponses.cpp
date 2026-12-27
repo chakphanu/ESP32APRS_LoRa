@@ -181,66 +181,37 @@ AsyncBasicResponse::AsyncBasicResponse(int code, const String& contentType, cons
 }
 
 void AsyncBasicResponse::_respond(AsyncWebServerRequest *request){
+  _head = _assembleHead(request->version());
   _state = RESPONSE_HEADERS;
-  String out = _assembleHead(request->version());
-  size_t outLen = out.length();
-  size_t space = request->client()->space();
-  if(!_contentLength && space >= outLen){
-    _writtenLength += request->client()->write(out.c_str(), outLen);
-    _state = RESPONSE_WAIT_ACK;
-  } else if(_contentLength && space >= outLen + _contentLength){
-    out += _content;
-    outLen += _contentLength;
-    _writtenLength += request->client()->write(out.c_str(), outLen);
-    _state = RESPONSE_WAIT_ACK;
-  } else if(space && space < outLen){
-    String partial = out.substring(0, space);
-    _content = out.substring(space) + _content;
-    _contentLength += outLen - space;
-    _writtenLength += request->client()->write(partial.c_str(), partial.length());
-    _state = RESPONSE_CONTENT;
-  } else if(space > outLen && space < (outLen + _contentLength)){
-    size_t shift = space - outLen;
-    outLen += shift;
-    _sentLength += shift;
-    out += _content.substring(0, shift);
-    _content = _content.substring(shift);
-    _writtenLength += request->client()->write(out.c_str(), outLen);
-    _state = RESPONSE_CONTENT;
-  } else {
-    _content = out + _content;
-    _contentLength += outLen;
-    _state = RESPONSE_CONTENT;
-  }
+  _ack(request, 0, 0);
 }
 
-size_t AsyncBasicResponse::_ack(AsyncWebServerRequest *request, size_t len, uint32_t time){
-  (void)time;
+size_t AsyncBasicResponse::_ack(AsyncWebServerRequest *request, size_t len, uint32_t){
   _ackedLength += len;
+  const size_t before = _writtenLength;
+  auto *client = request->client();
+  if(_state == RESPONSE_HEADERS){
+    _writtenLength += client->write(_head.c_str() + _writtenLength, _headLength - _writtenLength);
+    if(_writtenLength < _headLength)
+      return _writtenLength - before;
+    _head = String();
+    _state = RESPONSE_CONTENT;
+  }
   if(_state == RESPONSE_CONTENT){
-    size_t available = _contentLength - _sentLength;
-    size_t space = request->client()->space();
-    //we can fit in this packet
-    if(space > available){
-      _writtenLength += request->client()->write(_content.c_str(), available);
+    if(_sentLength < _contentLength){
+      const size_t accepted = client->write(_content.c_str() + _sentLength, _contentLength - _sentLength);
+      _writtenLength += accepted;
+      _sentLength += accepted;
+    }
+    if(_sentLength == _contentLength){
       _content = String();
       _state = RESPONSE_WAIT_ACK;
-      return available;
-    }
-    //send some data, the rest on ack
-    String out = _content.substring(0, space);
-    _content = _content.substring(space);
-    _sentLength += space;
-    _writtenLength += request->client()->write(out.c_str(), space);
-    return space;
-  } else if(_state == RESPONSE_WAIT_ACK){
-    if(_ackedLength >= _writtenLength){
-      _state = RESPONSE_END;
     }
   }
-  return 0;
+  if(_state == RESPONSE_WAIT_ACK && _ackedLength >= _writtenLength)
+    _state = RESPONSE_END;
+  return _writtenLength - before;
 }
-
 
 /*
  * Abstract Response
@@ -263,107 +234,95 @@ void AsyncAbstractResponse::_respond(AsyncWebServerRequest *request){
   _ack(request, 0, 0);
 }
 
-size_t AsyncAbstractResponse::_ack(AsyncWebServerRequest *request, size_t len, uint32_t time){
-  (void)time;
-  if(!_sourceValid()){
-    _state = RESPONSE_FAILED;
-    request->client()->close();
+// The generated body cursor can advance only once. Retry the unsent suffix,
+// including any chunk framing, before calling the producer again.
+size_t AsyncAbstractResponse::_drain(AsyncClient *client){
+  const size_t accepted = client->write((const char*)_pending.get() + _pendingOffset,
+                                        _pendingBytes - _pendingOffset);
+  _writtenLength += accepted;
+  _pendingOffset += accepted;
+  if(_pendingOffset == _pendingBytes){
+    _pending.reset();
+    _sentLength += _pendingBody;
+    if((_chunked && !_pendingBody) || (!_sendContentLength && !_pendingBody) ||
+       (!_chunked && _sendContentLength && _sentLength == _contentLength))
+      _state = RESPONSE_WAIT_ACK;
+  }
+  return accepted;
+}
+
+size_t AsyncAbstractResponse::_ack(AsyncWebServerRequest *request, size_t len, uint32_t){
+  _ackedLength += len;
+  auto *client = request->client();
+  if(_pending)
+    return _drain(client);
+  if(_state == RESPONSE_WAIT_ACK){
+    if(_ackedLength >= _writtenLength){
+      _state = RESPONSE_END;
+      _releaseSource();
+      if(!_chunked && !_sendContentLength)
+        client->close();
+    }
     return 0;
   }
-  _ackedLength += len;
-  size_t space = request->client()->space();
-
-  size_t headLen = _head.length();
-  if(_state == RESPONSE_HEADERS){
-    if(space >= headLen){
-      _state = RESPONSE_CONTENT;
-      space -= headLen;
-    } else {
-      String out = _head.substring(0, space);
-      _head = _head.substring(space);
-      _writtenLength += request->client()->write(out.c_str(), out.length());
-      return out.length();
-    }
+  if(!_sourceValid()){
+    _state = RESPONSE_FAILED;
+    _releaseSource();
+    return 0;
   }
 
-  if(_state == RESPONSE_CONTENT){
-    size_t outLen;
-    if(_chunked){
-      if(space <= 8){
-        return 0;
-      }
-      outLen = space;
-    } else if(!_sendContentLength){
-      outLen = space;
-    } else {
-      outLen = ((_contentLength - _sentLength) > space)?space:(_contentLength - _sentLength);
-    }
-
-    uint8_t *buf = (uint8_t *)malloc(outLen+headLen);
-    if (!buf) {
-      // os_printf("_ack malloc %d failed\n", outLen+headLen);
+  size_t space = client->space();
+  const size_t headLen = _head.length() - (_state == RESPONSE_HEADERS ? _writtenLength : 0);
+  if(headLen && (space <= headLen || (_chunked && space - headLen <= 8))){
+    const size_t count = space < headLen ? space : headLen;
+    if(!count)
       return 0;
+    const size_t accepted = client->write(_head.c_str() + _writtenLength, count);
+    _writtenLength += accepted;
+    if(accepted == headLen){
+      _head = String();
+      _state = _sendContentLength && !_contentLength && !_chunked ? RESPONSE_WAIT_ACK : RESPONSE_CONTENT;
     }
-
-    if(headLen){
-      memcpy(buf, _head.c_str(), _head.length());
-    }
-
-    size_t readLen = 0;
-
-    if(_chunked){
-      // HTTP 1.1 allows leading zeros in chunk length. Or spaces may be added.
-      // See RFC2616 sections 2, 3.6.1.
-      readLen = _fillBufferAndProcessTemplates(buf+headLen+6, outLen - 8);
-      if(readLen == RESPONSE_TRY_AGAIN){
-          free(buf);
-          return 0;
-      }
-      outLen = sprintf((char*)buf+headLen, "%x", readLen) + headLen;
-      while(outLen < headLen + 4) buf[outLen++] = ' ';
-      buf[outLen++] = '\r';
-      buf[outLen++] = '\n';
-      outLen += readLen;
-      buf[outLen++] = '\r';
-      buf[outLen++] = '\n';
-    } else {
-      readLen = _fillBufferAndProcessTemplates(buf+headLen, outLen);
-      if(readLen == RESPONSE_TRY_AGAIN){
-          free(buf);
-          return 0;
-      }
-      outLen = readLen + headLen;
-    }
-
-    if(headLen){
-        _head = String();
-    }
-
-    if(outLen){
-        _writtenLength += request->client()->write((const char*)buf, outLen);
-    }
-
-    if(_chunked){
-        _sentLength += readLen;
-    } else {
-        _sentLength += outLen - headLen;
-    }
-
-    free(buf);
-
-    if((_chunked && readLen == 0) || (!_sendContentLength && outLen == 0) || (!_chunked && _sentLength == _contentLength)){
-      _state = RESPONSE_WAIT_ACK;
-    }
-    return outLen;
-
-  } else if(_state == RESPONSE_WAIT_ACK){
-    if(!_sendContentLength || _ackedLength >= _writtenLength){
-      _state = RESPONSE_END;
-      if(!_chunked && !_sendContentLength)
-        request->client()->close();
-    }
+    return accepted;
   }
-  return 0;
+  space -= headLen;
+  if(_chunked && space <= 8)
+    return 0;
+  // Four hex digits, two CRLF pairs.
+  const size_t room = _chunked ? std::min<size_t>(space - 8, 65535) :
+                      _sendContentLength ? std::min(space, _contentLength - _sentLength) : space;
+  if(!room && !headLen && !_chunked)
+    return 0;
+  const size_t prefix = headLen + (_chunked ? 6 : 0);
+  const size_t size = headLen + room + (_chunked ? 8 : 0);
+  std::unique_ptr<uint8_t, decltype(&std::free)> buf((uint8_t*)malloc(size), std::free);
+  if(!buf)
+    return 0;
+  if(headLen)
+    memcpy(buf.get(), _head.c_str() + _writtenLength, headLen);
+  const size_t readLen = room ? _fillBufferAndProcessTemplates(buf.get() + prefix, room) : 0;
+  if(readLen == RESPONSE_TRY_AGAIN)
+    return 0;
+  if(readLen > room){
+    _state = RESPONSE_FAILED;
+    _releaseSource();
+    return 0;
+  }
+  if(_chunked){
+    size_t at = headLen + sprintf((char*)buf.get() + headLen, "%x", (unsigned)readLen);
+    while(at < headLen + 4) buf.get()[at++] = ' ';
+    buf.get()[at++] = '\r';
+    buf.get()[at] = '\n';
+    buf.get()[prefix + readLen] = '\r';
+    buf.get()[prefix + readLen + 1] = '\n';
+  }
+  _head = String();
+  _state = RESPONSE_CONTENT;
+  _pending = std::move(buf);
+  _pendingBytes = prefix + readLen + (_chunked ? 2 : 0);
+  _pendingOffset = 0;
+  _pendingBody = readLen;
+  return _drain(client);
 }
 
 size_t AsyncAbstractResponse::_readDataFromCacheOrContent(uint8_t* data, const size_t len)
