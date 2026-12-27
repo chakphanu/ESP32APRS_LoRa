@@ -7,6 +7,17 @@
 bool wireguard_active(); // The tunnel interface exists.
 bool wireguard_connected(); // The server has answered lately. For tasks, not under a lock of the settings.
 
+// How the tunnel is, for the pages. Waiting is for an uplink or the time of day.
+enum class VpnState : uint8_t { Off, Waiting, Connecting, Online, Offline, NoAddress, BadKey };
+struct VpnStatus
+{
+    VpnState state;
+    int32_t handshakeAge; // seconds since the last one, -1 without one
+    bool overlap;         // the tunnel has addresses of the network of the station
+};
+VpnStatus wireguard_status(); // As wireguard_connected().
+void wireguard_reconnect();   // The network task starts the tunnel over.
+
 // For taskNetwork only.
 namespace fw::network {
 

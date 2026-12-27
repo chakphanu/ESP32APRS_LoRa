@@ -9,8 +9,10 @@
 #include "config.h"
 #include "config_paths.h"
 #include "config_persistence.h"
+#include "core/features.h"
 #include "messaging/owner_acts.h"
 #include "messaging/signed_at.h"
+#include "wireguard_vpn.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
@@ -55,6 +57,12 @@ void sendNetwork(AsyncWebServerRequest *request)
 void sendDone(AsyncWebServerRequest *request) { sendJson(request, 200, "{}"); }
 
 // The library closes the connection after the answer, or when the browser is gone.
+void reconnectVpn(AsyncWebServerRequest *request)
+{
+    wireguard_reconnect();
+    sendDone(request);
+}
+
 void restartAfterAnswer(AsyncWebServerRequest *request)
 {
     request->onDisconnect([] {
@@ -149,6 +157,8 @@ void registerDeviceApi(AsyncWebServer &server)
     server.on("/api/v1/device/restart", HTTP_POST, withLogin<restartAfterAnswer>);
     server.on("/api/v1/device/factory", HTTP_POST, withLogin<resetToFactory>);
     server.on("/api/v1/device/reload", HTTP_POST, withLogin<reloadSettings>);
+    if constexpr (fw::feature::vpn)
+        server.on("/api/v1/device/vpn", HTTP_POST, withLogin<reconnectVpn>);
     server.on("/api/v1/device/time", HTTP_POST, setTime, nullptr, receiveBody<maxBody>);
 }
 

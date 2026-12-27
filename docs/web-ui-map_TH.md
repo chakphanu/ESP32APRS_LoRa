@@ -41,6 +41,7 @@ label กับ `web/text.js`
 | MSG | CHAT MESSAGE อยู่เหนือ Message Configuration | คนเปิดหน้านี้เพื่ออ่านและเขียน |
 | MSG | มีคำเตือนใต้ AES Key ขณะเปิด Encryption ด้วย key ของอุปกรณ์ใหม่ | key นั้นเป็นที่รู้กันทั่ว |
 | MSG | บนโทรศัพท์แต่ละข้อความเป็นบล็อก โดยข้อความอยู่ใต้ callsign | เดิมข้อความเหลือบรรทัดละคำเดียว |
+| VPN | ช่องค่าใต้ Enable พับอยู่ใน Manual fields และใช้ไฟล์ .conf กรอกให้ได้ | ไม่ต้องพิมพ์ key และวิธีปกติคือใช้ไฟล์ |
 
 ## Radio
 
@@ -478,6 +479,12 @@ label กับ `web/text.js`
 | Gateway |  | `vpn.gateway` |
 | Public Server Key |  | `vpn.public_key` |
 | Private Client Key |  | `vpn.private_key` |
+| - | Preshared Key | `vpn.preshared_key` |
+| - | Keepalive | `vpn.keepalive` |
+| - | Allowed IPs | `vpn.allowed_ips` |
+
+สิ่งใหม่ในหน้านี้: สถานะของ tunnel พร้อมปุ่ม Reconnect และตัวเลือก Setup (.conf file, Free service, Manual) ช่องค่าทั้งหมด
+ใต้ Enable พับอยู่ใน Manual fields ไฟล์ .conf ถูกอ่านในเบราว์เซอร์และบันทึกด้วยปุ่ม Save and restart
 
 ### Helper: Free VPN Wireguard for Web Service
 

@@ -357,6 +357,9 @@ constexpr Entry allEntries[] = {
     SAVED("vpnGW", wg_gw_address),
     SAVED("vpnPubKey", wg_public_key),
     SAVED("vpnPriKey", wg_private_key),
+    SAVED("vpnPSK", wg_preshared_key),
+    SAVED("vpnKeep", wg_keepalive),
+    SAVED("vpnAllowed", wg_allowed_ips),
     // System
     SAVED("httpUser", http_username),
     SAVED("httpPass", http_password),

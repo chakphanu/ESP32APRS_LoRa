@@ -1,11 +1,19 @@
-// The WireGuard VPN, and the free service that gives a device its keys.
-import { h, card, get, pieces } from "./core.js";
-import { text } from "./text.js";
+// The WireGuard VPN: the state of the tunnel, and three ways to set it up: a
+// .conf file, the free service that gives a device its keys, or by hand.
+import { h, api, card, get, pieces, poll, words } from "./core.js";
+import { text, labels, ownLabels, vpnStates } from "./text.js";
 import { help } from "./help.js";
-import { settingsForm } from "./form.js";
+import { sheet } from "./form.js";
+import { parseWireguard } from "./wg_file.js";
+import { reachHelp, waitForStart } from "./reach.js";
 
 const service = "http://hs1.hs5tqa.ampr.org:81/wg/create";
 const link = (address) => h("a", { target: "_blank", rel: "noreferrer", href: address }, address);
+// The settings that the sheet folds away, in the order of the group.
+const manual = ["server", "port", "vpn_address", "netmask", "gateway", "public_key", "private_key", "preshared_key", "keepalive", "allowed_ips"];
+const labelOf = (key) => ownLabels["vpn." + key] || labels[key];
+const row = (name, ...content) => h("div", { className: "field" }, h("span", null, name), h("div", null, content));
+const age = (s) => (s < 120 ? s + " s" : s < 7200 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h") + " " + text.ago;
 
 // The service gives each address 10.44.a.b two names that work from anywhere.
 function publicLinks(address) {
@@ -15,9 +23,124 @@ function publicLinks(address) {
   return pieces(help.vpnPublic, { first: link(`http://hs${a}.hs5tqa.ampr.org:${port}`), second: link(`http://vpn.nakhonthai.net:${port}`) });
 }
 
+// The device stores no way of setup: the values tell which one it was.
+function setupOf(value) {
+  if (value("keepalive") || value("allowed_ips")) return "conf";
+  if (/^10\.44\./.test(value("vpn_address") || "")) return "service";
+  return value("public_key") ? "manual" : "conf";
+}
+
 export default function vpn(page) {
-  const links = h("p"), result = h("span", { role: "status" });
-  const form = settingsForm("vpn", text.vpnTitle, { warn: () => help.vpnWarning, onDraw: (value) => links.replaceChildren(...publicLinks(value("vpn_address") || "")) });
+  // The state of the tunnel.
+  const state = h("span", null, "-"), since = h("span", null, "-"), hint = h("small"), told = h("small", { role: "status" });
+  const overlap = h("p", { className: "warning", hidden: true }, help.vpnOverlap);
+  const again = h("button", { type: "button", disabled: true, onclick: reconnect }, text.vpnReconnect);
+  function drawState(now) {
+    state.textContent = vpnStates[now.vpn_state] || now.vpn_state || "-";
+    since.textContent = now.vpn_handshake == null ? "-" : age(now.vpn_handshake);
+    hint.textContent = help.vpnHints[now.vpn_state] || "";
+    overlap.hidden = !now.vpn_overlap;
+    again.disabled = !now.vpn_state || now.vpn_state === "off";
+  }
+  async function reconnect() {
+    told.textContent = "";
+    try {
+      await api("POST", "device/vpn");
+      told.textContent = text.done;
+    } catch (e) {
+      told.textContent = e.message;
+    }
+  }
+
+  // The settings, and the way to set them up.
+  const fold = h("details", null, h("summary", null, text.vpnFields)), links = h("p");
+  let chosen = false, form;
+  const setup = h("select", { id: "vpn-setup", onchange: () => { chosen = true; show(setup.value); } },
+    h("option", { value: "conf" }, text.vpnConfFile), h("option", { value: "service" }, text.vpnService), h("option", { value: "manual" }, text.vpnManual));
+  const whole = sheet(text.vpnTitle, [row(text.vpnState, state, " ", again, hint, told), row(text.vpnHandshake, since), overlap, "vpn.enable",
+    h("div", { className: "field" }, h("label", { htmlFor: "vpn-setup" }, text.vpnSetup), h("div", null, setup)), fold]);
+  fold.append(...manual.map((key) => whole.build("vpn." + key)));
+
+  // The .conf file. Its values are only in "picked" and in the request.
+  let picked;
+  const file = h("input", { type: "file", id: "vpn-conf", accept: ".conf", onchange: choose });
+  const found = h("div"), said = h("span", { role: "status" });
+  const apply = h("button", { type: "button", className: "primary", disabled: true, onclick: saveAndRestart }, text.vpnSaveRestart);
+  const confCard = card(text.vpnConfTitle, h("p", null, help.vpnConfHelp), h("label", { htmlFor: "vpn-conf" }, text.file), " ", file, found,
+    h("div", { className: "actions" }, said, apply));
+
+  function say(sentence, bad) {
+    said.textContent = sentence;
+    said.className = bad ? "error" : "";
+  }
+  // What the file gives: the server and the addresses tell whether it is the right
+  // one, the rest, the keys among it, by the names only.
+  function summary({ values, ignored }) {
+    const empty = (key) => values[key] === "" || (key === "keepalive" && !values[key]);
+    const keys = Object.keys(values);
+    const plain = [["server", values.server + ":" + values.port], ["vpn_address", values.vpn_address], ["allowed_ips", values.allowed_ips]];
+    const names = [[text.vpnSaved, keys.filter((key) => !empty(key)).map(labelOf)], [text.vpnEmpty, keys.filter(empty).map(labelOf)], [text.vpnIgnored, ignored]]
+      .filter(([, list]) => list.length).map(([title, list]) => [title, list.join(", ")]);
+    return h("dl", null, [...plain.map(([key, value]) => [labelOf(key), value]), ...names].map(([title, words]) => [h("dt", null, title), h("dd", null, words)]));
+  }
+  async function choose() {
+    picked = undefined;
+    apply.disabled = true;
+    found.replaceChildren();
+    say("");
+    const [source] = file.files;
+    if (!source) return;
+    let got;
+    try {
+      got = parseWireguard(await source.text());
+    } catch (e) {
+      return say(help.confUnread, true);
+    }
+    if (file.files[0] !== source) return;
+    if (got.refused) {
+      const { line, key, fault } = got.refused;
+      return say([line && text.line + " " + line, key, help.confFaults[fault]].filter(Boolean).join(": "), true);
+    }
+    picked = got.values;
+    apply.disabled = false;
+    found.replaceChildren(summary(got));
+  }
+  async function saveAndRestart() {
+    if (!picked || apply.disabled || !confirm(help.vpnImportQuestion + "\n\n" + reachHelp)) return;
+    apply.disabled = file.disabled = true;
+    say(text.saving);
+    try {
+      const { tag } = await get("settings/vpn");
+      const answer = await api("PATCH", "settings/vpn", { values: picked }, tag);
+      // A refused value leaves all the old ones.
+      if (answer.error) say([words(answer), ...answer.fields.filter((f) => f.issue).map((f) => labelOf(f.key) + ": " + help.issues[f.issue])].join(" "), true);
+      // In use but not stored: a restart would lose it.
+      else if (answer.saved !== true) say(help.notSaved, true);
+      else {
+        picked = undefined;
+        await restart();
+      }
+    } catch (e) {
+      say(e.message, true);
+    }
+    file.disabled = false;
+    apply.disabled = !picked;
+  }
+  async function restart() {
+    try {
+      await api("POST", "device/restart");
+    } catch (e) {
+      return say(help.vpnNoRestart + " " + e.message, true);
+    }
+    say(text.restarting);
+    await waitForStart((sentence) => say(sentence));
+    found.replaceChildren();
+    file.value = "";
+    await form.reload();
+  }
+
+  // The free service.
+  const result = h("span", { role: "status" });
   async function register() {
     result.textContent = text.vpnAsking;
     try {
@@ -28,12 +151,32 @@ export default function vpn(page) {
       // The service spells it this way.
       const [server, port] = got.Enpoint.split(":");
       await form.fill({ enable: true, server, port: Number(port), vpn_address: got.Address, netmask: "255.255.255.0", gateway: got.Gateway,
-        public_key: got.PublicKey, private_key: got.PrivateKey });
+        public_key: got.PublicKey, private_key: got.PrivateKey, preshared_key: "", keepalive: 0, allowed_ips: "" });
+      fold.open = true;
       result.textContent = help.vpnFilled;
     } catch (e) {
       result.textContent = help.vpnFailed;
     }
   }
-  page.append(form.node, card(text.vpnFree, h("p", null, help.vpnFreeHelp), links,
-    h("div", { className: "actions" }, result, h("button", { type: "button", onclick: register }, text.vpnRegister))));
+  const freeCard = card(text.vpnFree, h("p", null, help.vpnFreeHelp), links,
+    h("div", { className: "actions" }, result, h("button", { type: "button", onclick: register }, text.vpnRegister)));
+
+  function show(way) {
+    setup.value = way;
+    confCard.hidden = way !== "conf";
+    freeCard.hidden = way !== "service";
+    fold.open = way === "manual";
+  }
+  show("conf");
+  form = whole.add("vpn", {
+    warn: () => help.vpnWarning,
+    onCurrent: (value) => { if (!chosen) show(setupOf(value)); },
+    onDraw: (value) => {
+      links.replaceChildren(...publicLinks(value("vpn_address") || ""));
+      // A refused value must not hide in the closed part.
+      if (manual.some((key) => form.refused(key))) fold.open = true;
+    },
+  });
+  page.append(whole.node, confCard, freeCard);
+  poll(page, "state", 5, drawState);
 }

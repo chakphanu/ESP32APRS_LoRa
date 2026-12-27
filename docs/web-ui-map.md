@@ -41,6 +41,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | MSG | CHAT MESSAGE is above Message Configuration | People open the page to read and write |
 | MSG | A warning below AES Key while Encryption is on with the key of a new device | That key is public |
 | MSG | On a phone each message is a block with the text below the call sign | The text had one word in a line |
+| VPN | The fields below Enable are folded under Manual fields, and a .conf file can fill them | Nobody has to type keys, and the usual way is a file |
 
 ## Radio
 
@@ -478,6 +479,13 @@ The type decides on the unit, so Unit is there only for the type Other. The unit
 | Gateway |  | `vpn.gateway` |
 | Public Server Key |  | `vpn.public_key` |
 | Private Client Key |  | `vpn.private_key` |
+| - | Preshared Key | `vpn.preshared_key` |
+| - | Keepalive | `vpn.keepalive` |
+| - | Allowed IPs | `vpn.allowed_ips` |
+
+New on this page: the state of the tunnel with the button Reconnect, and the choice Setup (.conf file, Free service,
+Manual). All fields below Enable are folded under Manual fields. A .conf file is read in the browser and saved by the
+button Save and restart.
 
 ### Helper: Free VPN Wireguard for Web Service
 

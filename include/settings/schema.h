@@ -42,6 +42,7 @@ enum Trait : uint16_t
     Station = 4096, // like Call, but with the SSID in the same text: "HS5TQA-12"
     HexDigits = 8192, // a text of hexadecimal digits only
     Host = 16384, // the name or address of a server: spaces around it are left out
+    Network = 32768, // an IPv4 network, "a.b.c.d/n"
 };
 
 struct Field
@@ -89,7 +90,7 @@ struct Group
     // Sets the values that follow from others, before the draft of a client is checked.
     void (*settle)(void *draft) = nullptr;
 };
-inline constexpr unsigned maxFields = 32, maxDraft = 192;
+inline constexpr unsigned maxFields = 32, maxDraft = 256;
 
 // A value that a client sent. Null clears a text.
 struct Value

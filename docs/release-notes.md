@@ -6,6 +6,29 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### VPN: set up from a WireGuard .conf file
+
+- The page VPN has a choice **Setup**: **.conf file**, **Free service** or **Manual**. Nothing of the choice is stored;
+  the page tells it from the stored values.
+- Choose the standard `.conf` file of wg-quick, then **Save and restart**. The browser reads the file and checks it,
+  asks once, saves the values and restarts the device. A file or value that is refused changes nothing.
+- One `[Peer]` and one IPv4 network in `AllowedIPs` are taken, and a server name of up to 31 characters. IPv6 entries
+  are left out. `DNS`, `MTU`, `ListenPort`, `Table`, `PreUp`, `PostUp` and the like are not used, and commands never run.
+- Three new settings: **Preshared Key**, **Keepalive** (seconds, 0 is off) and **Allowed IPs** (empty is every address,
+  as before). An update leaves them empty or 0, so a working tunnel stays as it is.
+- The other fields stand under **Manual fields**.
+- The page shows the state of the tunnel, the age of the last handshake and a warning when the network of the tunnel
+  overlaps that of the device. **Reconnect** sets the tunnel up again without a restart.
+- The device looks up the name of the server again when the network under the tunnel comes back, and when there has
+  been no handshake for 5 minutes. A setup that fails is tried again after 2 s, then after twice the wait, up to 60 s.
+- There is still one tunnel. A change of the settings takes effect after a restart. If you open the pages through the
+  present VPN, that page is lost when you replace it. With another server, the addresses of the free service stop
+  working.
+- The private key goes to the device over plain HTTP, as when it is typed in. Do it in a network that you trust.
+- For programs: `/api/v1/state` has `vpn_state` (`off`, `waiting`, `connecting`, `online`, `offline`, `no_address`,
+  `bad_key`), `vpn_handshake` (seconds or `null`) and `vpn_overlap`. `POST /api/v1/device/vpn` reconnects.
+- Guide: [WireGuard for gw.in.th](wireguard-gw.in.th.md).
+
 ### DashBoard: a row for each radio and one for the Internet
 
 - This changes how LAST HEARD counts. A row is now a call sign, object, packet type and radio. A station heard on RF1,
@@ -332,7 +355,7 @@ stopped the network task for some 14 seconds and failed: for the VPN, APRS-IS, M
 by name. Each link keeps its own name servers now, and those of the link that carries the traffic are used.
 
 If the address of the VPN server is not found, the log says so (`VPN: no address found for ...`), and the device asks
-again after 1 minute, then after twice the wait, up to 10 minutes. Before, it tried only once a day.
+again after 2 seconds, then after twice the wait, up to 60 seconds. Before, it tried only once a day.
 
 ### The memory on the web pages
 

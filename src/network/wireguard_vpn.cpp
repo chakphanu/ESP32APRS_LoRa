@@ -5,7 +5,10 @@
 #include "network/modem.h"
 #include <Arduino.h>
 #include <WiFi.h>
+#include <atomic>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <lwip/tcpip.h>
 
@@ -34,7 +37,49 @@ bool answered = false;
 // The tunnel waits for an uplink and the address of its server.
 bool setUpWaits = false;
 MillisTimer setUpTimer;
-uint32_t setUpAgainMs = firstWarnMs; // Doubles with each failure.
+constexpr uint32_t firstSetUpMs = 2000, longestSetUpMs = 60000;
+uint32_t setUpAgainMs = firstSetUpMs; // Doubles with each failure.
+
+// For wireguard_status().
+bool badKey = false;    // lwIP or the library refused a key.
+bool noAddress = false; // The name of the server led nowhere.
+bool overlap = false;
+uint32_t tunnelAddress, tunnelMask;
+std::atomic<bool> reconnectAsked{false};
+// WireGuard makes new keys every 180 s and asks for them again every 5 s.
+constexpr time_t longestSilence = 210;
+
+void lookForOverlap()
+{
+    ip_addr_t lan, mask;
+    IP_ADDR4(&lan, 0, 0, 0, 0);
+    IP_ADDR4(&mask, 0, 0, 0, 0);
+    overlap = WiFi.isConnected() && ipaddr_aton(WiFi.localIP().toString().c_str(), &lan) &&
+              ipaddr_aton(WiFi.subnetMask().toString().c_str(), &mask) &&
+              !((ip_2_ip4(&lan)->addr ^ tunnelAddress) & ip_2_ip4(&mask)->addr & tunnelMask);
+}
+
+// The address that the name of the server led to, and when it was last asked.
+uint32_t serverAddress;
+uint32_t askedMs;
+constexpr uint32_t askAgainMs = 300000; // while the server does not answer
+
+// "a.b.c.d/n", empty or anything else: every address is behind the server.
+void allowedNetwork(const char *text, ip_addr_t &address, ip_addr_t &mask)
+{
+    IP_ADDR4(&address, 0, 0, 0, 0);
+    IP_ADDR4(&mask, 0, 0, 0, 0);
+    const char *const slash = std::strchr(text, '/');
+    char host[16];
+    if (slash == nullptr || slash - text >= static_cast<int>(sizeof(host)))
+        return;
+    snprintf(host, sizeof(host), "%.*s", static_cast<int>(slash - text), text);
+    const int prefix = std::atoi(slash + 1);
+    if (prefix < 1 || prefix > 32 || !ipaddr_aton(host, &address))
+        return;
+    const uint32_t bits = 0xFFFFFFFFu << (32 - prefix);
+    IP_ADDR4(&mask, bits >> 24, bits >> 16 & 255, bits >> 8 & 255, bits & 255);
+}
 
 void setUp(const IPAddress &hostIp)
 {
@@ -49,6 +94,8 @@ void setUp(const IPAddress &hostIp)
     ipaddr_aton(config.wg_netmask_address,&netmask);
     ipaddr_aton(config.wg_gw_address,&gateway);
     ipaddr_aton(hostIp.toString().c_str(), &peer_address);
+    tunnelAddress = ip_2_ip4(&ipaddr)->addr;
+    tunnelMask = ip_2_ip4(&netmask)->addr;
     // Setup the WireGuard device structure
     wg.private_key = config.wg_private_key;
     wg.listen_port = config.wg_port+1;
@@ -71,6 +118,7 @@ void setUp(const IPAddress &hostIp)
         if (wg_netif == NULL)
         {
             log_e("VPN: no tunnel, check the private key");
+            badKey = true;
             return;
         }
     }
@@ -78,10 +126,20 @@ void setUp(const IPAddress &hostIp)
     // Initialise the first WireGuard peer structure
     wireguardif_peer_init(&peer);
     peer.public_key = config.wg_public_key;
-    peer.preshared_key = NULL;
-    // Allow all IPs through tunnel
-    IP_ADDR4(&peer.allowed_ip, 0, 0, 0, 0);
-    IP_ADDR4(&peer.allowed_mask, 0, 0, 0, 0);
+    uint8_t preshared[32]; // the peer keeps a copy
+    size_t length = sizeof(preshared);
+    if (config.wg_preshared_key[0])
+    {
+        if (!wireguard_base64_decode(config.wg_preshared_key, preshared, &length) || length != sizeof(preshared))
+        {
+            log_e("VPN: check the preshared key");
+            badKey = true;
+            return;
+        }
+        peer.preshared_key = preshared;
+    }
+    peer.keep_alive = config.wg_keepalive;
+    allowedNetwork(config.wg_allowed_ips, peer.allowed_ip, peer.allowed_mask);
 
     // If we know the endpoint's address can add here
     ip_addr_set(&peer.endpoint_ip, &peer_address);
@@ -98,18 +156,22 @@ void setUp(const IPAddress &hostIp)
 
     snprintf(peerName, sizeof(peerName), "%s", config.wg_peer_address);
     peerPort = config.wg_port;
-    lookedMs = warnedMs = millis();
+    serverAddress = ip_2_ip4(&peer_address)->addr;
+    lookedMs = warnedMs = askedMs = millis();
     warnEveryMs = firstWarnMs;
     answered = false;
+    lookForOverlap();
 }
 
-uint32_t twice(uint32_t waitMs) { return waitMs < longestWarnMs / 2 ? waitMs * 2 : longestWarnMs; }
+uint32_t twice(uint32_t waitMs, uint32_t longestMs) { return waitMs < longestMs / 2 ? waitMs * 2 : longestMs; }
 
 void trySetUp()
 {
     IPAddress server;
     const bool uplink = WiFi.isConnected() || fw::network::modemUp();
     setUpWaits = !uplink || !WiFi.hostByName(config.wg_peer_address, server);
+    noAddress = uplink && setUpWaits;
+    badKey = false;
     if (!setUpWaits)
     {
         setUp(server);
@@ -119,7 +181,32 @@ void trySetUp()
     if (uplink)
         log_w("VPN: no address found for %s", config.wg_peer_address);
     setUpTimer.restart(millis(), setUpAgainMs);
-    setUpAgainMs = twice(setUpAgainMs);
+    setUpAgainMs = twice(setUpAgainMs, longestSetUpMs);
+}
+
+// The name of the server may lead elsewhere by now. A new address is taken over;
+// the tunnel also starts over if asked for.
+void askForServer(bool startOver)
+{
+    askedMs = millis();
+    if (wg_netif == NULL || wireguard_peer_index_local == WIREGUARDIF_INVALID_INDEX)
+        return;
+    IPAddress server;
+    ip_addr_t address;
+    IP_ADDR4(&address, 0, 0, 0, 0);
+    if (WiFi.hostByName(peerName, server))
+        ipaddr_aton(server.toString().c_str(), &address);
+    const bool moved = !ip_addr_isany(&address) && ip_2_ip4(&address)->addr != serverAddress;
+    if (!moved && !startOver)
+        return;
+    LOCK_TCPIP_CORE();
+    if (moved)
+    {
+        serverAddress = ip_2_ip4(&address)->addr;
+        wireguardif_update_endpoint(wg_netif, wireguard_peer_index_local, &address, peerPort);
+    }
+    wireguardif_connect(wg_netif, wireguard_peer_index_local);
+    UNLOCK_TCPIP_CORE();
 }
 
 // Tells in the log whether the server answers, looked at every 5 s.
@@ -129,7 +216,10 @@ void watchServer()
     if (!config.vpn || wg_netif == NULL || now - lookedMs < 5000)
         return;
     lookedMs = now;
+    lookForOverlap();
     const bool answers = wireguard_connected();
+    if (!answers && now - askedMs >= askAgainMs)
+        askForServer(false);
     if (answers != answered)
     {
         answered = answers;
@@ -143,7 +233,7 @@ void watchServer()
     else if (!answers && now - warnedMs >= warnEveryMs)
     {
         warnedMs = now;
-        warnEveryMs = twice(warnEveryMs);
+        warnEveryMs = twice(warnEveryMs, longestWarnMs);
         // The same text each time: the page Logging shows a repeated line once.
         log_w("VPN: no answer from %s:%u", peerName, unsigned(peerPort));
     }
@@ -153,17 +243,39 @@ void watchServer()
 
 bool wireguard_active() { return wg_netif != NULL; }
 
-bool wireguard_connected()
+static time_t lastHandshake()
 {
-    // WireGuard makes new keys every 180 s and asks for them again every 5 s.
-    constexpr time_t longest = 210;
-    if (wg_netif == NULL)
-        return false;
     LOCK_TCPIP_CORE();
     const time_t last = wireguardif_latest_handshake(wg_netif, wireguard_peer_index_local);
     UNLOCK_TCPIP_CORE();
-    return last != 0 && time(nullptr) - last <= longest;
+    return last;
 }
+
+bool wireguard_connected()
+{
+    if (wg_netif == NULL)
+        return false;
+    const time_t last = lastHandshake();
+    return last != 0 && time(nullptr) - last <= longestSilence;
+}
+
+VpnStatus wireguard_status()
+{
+    if (!config.vpn)
+        return {VpnState::Off, -1, false};
+    if (badKey)
+        return {VpnState::BadKey, -1, false};
+    const bool uplink = WiFi.isConnected() || fw::network::modemUp();
+    if (wg_netif == NULL)
+        return {noAddress && uplink ? VpnState::NoAddress : VpnState::Waiting, -1, false};
+    const time_t last = lastHandshake();
+    const int32_t age = last ? static_cast<int32_t>(time(nullptr) - last) : -1;
+    const VpnState state = !uplink ? VpnState::Waiting : !last ? VpnState::Connecting
+                           : age <= longestSilence ? VpnState::Online : VpnState::Offline;
+    return {state, age, overlap};
+}
+
+void wireguard_reconnect() { reconnectAsked = true; }
 
 namespace fw::network {
 
@@ -176,7 +288,7 @@ void vpnClockSet()
     if (wireguard_active())
         return;
     log_d("Setup Wireguard VPN!");
-    setUpAgainMs = firstWarnMs;
+    setUpAgainMs = firstSetUpMs;
     trySetUp();
 }
 
@@ -190,6 +302,19 @@ void vpnRenewAt(uint32_t atMs)
 
 void vpnService()
 {
+    if (reconnectAsked.exchange(false) && config.vpn)
+    {
+        if (wg_netif != NULL)
+        {
+            connected = false;
+            renewTimer.restart(millis(), 0);
+        }
+        else if (setUpWaits)
+        {
+            setUpAgainMs = firstSetUpMs;
+            setUpTimer.restart(millis(), 0);
+        }
+    }
     watchServer();
     if (setUpWaits && config.vpn && !wireguard_active() && setUpTimer.due(millis()))
         trySetUp();
@@ -202,6 +327,7 @@ void vpnService()
         LOCK_TCPIP_CORE();
         wireguardif_changedevice(wg_netif);
         UNLOCK_TCPIP_CORE();
+        askForServer(true);
     }
     connected = true;
 }

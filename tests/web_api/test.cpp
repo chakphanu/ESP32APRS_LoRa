@@ -40,6 +40,8 @@ bool aprsFeedActive() { assert(!held); return feed; }
 bool wireguard_active() { assert(!held); return tunnel; }
 static bool answered = true;
 bool wireguard_connected() { assert(!held); return tunnel && answered; }
+static VpnStatus vpnNow{VpnState::Off, -1, false};
+VpnStatus wireguard_status() { assert(!held); return vpnNow; }
 fw::data::ReadStatus fw::gnss::copyLatest(fw::position::PositionSnapshot &out)
 {
     assert(!held);
@@ -325,15 +327,23 @@ int main()
     std::strcpy(config.host_name, "my \"node\"");
 
     assert(get("/api/v1/state") == "{\"commands_insecure\":false,\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"
-                                   "\"aprs_is_rx\":false,\"aprs_is_state\":\"off\",\"vpn\":false,\"vpn_waits\":false,\"ppp\":false,\"mqtt\":false}");
+                                   "\"aprs_is_rx\":false,\"aprs_is_state\":\"off\",\"vpn\":false,\"vpn_waits\":false,\"vpn_state\":\"off\",\"vpn_handshake\":null,\"vpn_overlap\":false,\"ppp\":false,\"mqtt\":false}");
     config.igate_en = config.digi_en = config.wx_en = config.trk_en = config.gnss_enable = true;
     feed = tunnel = modemOnline = true;
     linkState = AprsIsState::ReadOnly;
     broker = true;
-    assert(has(get("/api/v1/state"), "\"tracker\":true,\"aprs_is\":false,\"aprs_is_rx\":true,\"aprs_is_state\":\"read_only\",\"vpn\":true,\"vpn_waits\":false,\"ppp\":true,\"mqtt\":true}"));
+    assert(has(get("/api/v1/state"), "\"tracker\":true,\"aprs_is\":false,\"aprs_is_rx\":true,\"aprs_is_state\":\"read_only\",\"vpn\":true,\"vpn_waits\":false,\"vpn_state\":\"off\",\"vpn_handshake\":null,\"vpn_overlap\":false,\"ppp\":true,\"mqtt\":true}"));
     answered = false; // The tunnel is there, but its server is silent.
     assert(has(get("/api/v1/state"), "\"vpn\":false,\"vpn_waits\":true,"));
     answered = true;
+    vpnNow = {VpnState::Online, 42, true};
+    assert(has(get("/api/v1/state"), "\"vpn_state\":\"online\",\"vpn_handshake\":42,\"vpn_overlap\":true,"));
+    for (const auto &[state, name] : {std::pair{VpnState::Waiting, "waiting"}, {VpnState::Connecting, "connecting"}, {VpnState::Offline, "offline"},
+                                      {VpnState::NoAddress, "no_address"}, {VpnState::BadKey, "bad_key"}})
+    {
+        vpnNow = {state, -1, false};
+        assert(has(get("/api/v1/state"), (std::string("\"vpn_state\":\"") + name + "\",\"vpn_handshake\":null,").c_str()));
+    }
     uplink = true;
     linkState = AprsIsState::Verified;
     assert(has(get("/api/v1/state"), "\"aprs_is\":true,\"aprs_is_rx\":false,\"aprs_is_state\":\"verified\""));

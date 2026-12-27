@@ -40,6 +40,11 @@ export default {
   vpnFreeHelp: "The service at hs5tqa.ampr.org gives the device a VPN address. It gets the hardware address of the device as its name and knows the private key. The browser needs the Internet for it. Check the values above, save them and restart the device.",
   vpnFilled: "The values are filled in above. They are not saved yet.", vpnFailed: "The service did not give the values.",
   vpnPublic: "This address can be reached from everywhere at {first} {second}",
+  vpnConfHelp: "Choose the WireGuard .conf file that the operator of the server gave you. It holds one server and one IPv4 network. DNS, MTU and other lines of wg-quick are not used, and commands in the file never run. The private key goes to the device over this connection, so use a network that you trust.",
+  vpnImportQuestion: "Replace the VPN settings by those of the file, save them and restart the device?\n\nIf this browser reaches the device through the present VPN, this page is lost. With a wrong value the device can then only be reached in its WiFi network.",
+  vpnNoRestart: "The values are saved, but the restart failed. Restart the device under System.",
+  vpnOverlap: "The network of the tunnel overlaps the network that the device is in. Some addresses of one of them cannot be reached.",
+  confUnread: "The file could not be read.",
   afterRestart: "Bluetooth uses the PIN and RF Power at once, the rest after a restart. A new PIN disconnects every phone. Then remove the device from the Bluetooth list of the phone and pair again.",
   insecure: "Any station can change and restart this device by APRS message.",
   keyFailed: "The memory cannot be read. Do not store a key now.",
@@ -119,6 +124,23 @@ export default {
     read_only: "The server does not take packets from this call sign.",
   },
 
+  // Why a .conf file is refused (web/wg_file.js).
+  confFaults: {
+    unknown: "This line is not understood.", section: "Only [Interface] and [Peer] are known.", second_peer: "There is a second server. The device takes one [Peer].",
+    twice: "This is given twice.", missing: "This line is missing.", empty: "There is no value.",
+    bad_key: "This is not a key. It has 44 characters and ends with =.", bad_address: "This is not an IPv4 address or network.",
+    no_ipv4: "There is no IPv4 network. The device does not use IPv6.", many: "There is more than one IPv4 network. The device takes one.",
+    outside: "The address of the server is not in the network of Address.", bad_endpoint: "This is not a name or IPv4 address with a port.",
+    long_name: "The name of the server has more than 31 characters.", bad_port: "The port must be from 1 to 65534.", bad_number: "This is not a number of seconds from 0 to 65535.",
+  },
+
+  // By the state of the tunnel. A state without words explains itself.
+  vpnHints: {
+    waiting: "The tunnel waits for the network and the time of day.", connecting: "The server has not answered yet.",
+    offline: "The server does not answer. Check its name, the port and the keys. The device keeps trying.",
+    no_address: "No address was found for the name of the server.", bad_key: "A key is not valid. Enter the keys again.",
+  },
+
   // By the RadioLib code. The device tries a failed radio again every 30 s.
   radioReasons: {
     "-2": "The chip does not answer. Check the chip type, the pins and the power supply.",
@@ -174,6 +196,8 @@ export default {
     wifi_password: "8 to 62 characters. An empty one means a network without a password.",
     user: "Empty when the broker asks for none.",
     subscribe: "A topic. The radio sends what arrives there. A text that starts with AT is a command, and runs only when MQTT is on under AT-COMMAND CHANNEL on the page MOD. Empty listens to nothing.",
+    preshared_key: "Only if the server gives one.", keepalive: "Seconds between two packets that keep the way through a router open. 0 sends none.",
+    allowed_ips: "The one IPv4 network behind the server, such as 10.0.0.1/32. Empty stands for every address.",
     bt_pin: "6 digits. With one, a phone must pair before it can send or receive. Without one everybody can connect. After 5 wrong PINs no new phone can pair until the PIN is changed, also after a restart. Phones that have paired still connect.",
     bt_power: "Less power, less range. 9 dBm is the most.",
     de_pin: "Switches the RS-485 driver to sending. -1 without one.", modem_uart: "The modem has it for itself, whatever is set for the port.",

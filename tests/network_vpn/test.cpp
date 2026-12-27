@@ -21,7 +21,10 @@ uint32_t now = 1000;
 bool randomFails = false, netifFails = false;
 bool randomReady = false;
 time_t handshake = 0;
-int netifs = 0, peers = 0, connects = 0, changes = 0;
+int netifs = 0, peers = 0, connects = 0, changes = 0, moves = 0;
+wireguardif_peer added; // the last peer, and its preshared key
+uint8_t addedKey[32];
+ip_addr_t endpoint;
 
 std::vector<std::string> said;
 
@@ -44,7 +47,22 @@ static void pass(uint32_t laterMs)
     assert(!coreLocked);
 }
 extern "C" {
-int ipaddr_aton(const char *, ip_addr_t *address) { address->v4.addr = 1; return 1; }
+int ipaddr_aton(const char *text, ip_addr_t *address)
+{
+    unsigned a, b, c, d;
+    if (std::sscanf(text, "%u.%u.%u.%u", &a, &b, &c, &d) != 4)
+        return 0;
+    IP_ADDR4(address, a, b, c, d);
+    return 1;
+}
+bool wireguard_base64_decode(const char *text, uint8_t *out, size_t *length)
+{
+    if (std::strlen(text) != 44 || *length < 32)
+        return false;
+    std::memset(out, text[0], 32);
+    *length = 32;
+    return true;
+}
 err_t ip_input(void *, netif *) { return 0; }
 netif *netif_add(netif *n, const ip4_addr_t *, const ip4_addr_t *, const ip4_addr_t *, void *,
                  netif_init_fn, netif_input_fn)
@@ -63,9 +81,12 @@ esp_err_t wireguard_platform_init()
 }
 err_t wireguardif_init(netif *) { return 0; }
 void wireguardif_peer_init(wireguardif_peer *peer) { *peer = {}; }
-err_t wireguardif_add_peer(netif *n, wireguardif_peer *, uint8_t *index)
+err_t wireguardif_add_peer(netif *n, wireguardif_peer *peer, uint8_t *index)
 {
     assert(n);
+    added = *peer;
+    if (peer->preshared_key)
+        std::memcpy(addedKey, peer->preshared_key, sizeof(addedKey));
     ++peers;
     *index = 0;
     return 0;
@@ -73,15 +94,40 @@ err_t wireguardif_add_peer(netif *n, wireguardif_peer *, uint8_t *index)
 err_t wireguardif_connect(netif *n, uint8_t) { assert(n); ++connects; return 0; }
 time_t wireguardif_latest_handshake(netif *n, uint8_t index) { assert(n && coreLocked && index == 0); return handshake; }
 err_t wireguardif_changedevice(netif *n) { assert(n && coreLocked); ++changes; return 0; }
+err_t wireguardif_update_endpoint(netif *n, uint8_t, const ip_addr_t *address, uint16_t port)
+{
+    assert(n && coreLocked && port == 51820);
+    endpoint = *address;
+    ++moves;
+    return 0;
+}
 }
 
-int main()
+// The tunnel is set up once in a run, so each setup with other values has a run of its own.
+static void testServerWishes(const char *allowed, uint32_t address, uint32_t mask)
+{
+    std::memset(config.wg_preshared_key, 'k', 43), std::strcpy(config.wg_preshared_key + 43, "=");
+    config.wg_keepalive = 25;
+    std::strcpy(config.wg_allowed_ips, allowed);
+    fw::network::vpnClockSet();
+    assert(added.preshared_key && addedKey[0] == 'k' && addedKey[31] == 'k' && added.keep_alive == 25);
+    assert(added.allowed_ip.v4.addr == address && added.allowed_mask.v4.addr == mask);
+    puts("VPN server wishes passed");
+}
+
+int main(int argc, char **argv)
 {
     using namespace fw::network;
+    if (argc > 1 && std::string(argv[1]) == "host")
+        return testServerWishes("10.66.0.1/32", 10u | 66u << 8 | 1u << 24, 0xFFFFFFFFu), 0;
+    if (argc > 1)
+        return testServerWishes("10.66.0.0/24", 10u | 66u << 8, 0x00FFFFFFu), 0;
     config.vpn = false;
     vpnClockSet();
     assert(!wireguard_active() && netifs == 0);
+    assert(wireguard_status().state == VpnState::Off);
     config.vpn = true;
+    assert(wireguard_status().state == VpnState::Waiting && wireguard_status().handshakeAge == -1);
 
     randomFails = true;
     vpnClockSet();
@@ -93,35 +139,38 @@ int main()
     vpnClockSet();
     assert(!wireguard_connected());
     assert(!coreLocked && !wireguard_active() && netifs == 1 && peers == 0 && connects == 0);
+    assert(wireguard_status().state == VpnState::BadKey);
     now += 20000;
     vpnService();
     assert(changes == 0);
     netifFails = false;
 
     // Without an address of the server there is no tunnel, and it is asked for again: after
-    // a minute, then after twice the wait, up to ten minutes.
+    // 2 s, then after twice the wait, up to a minute.
     WiFi.known = false;
     WiFi.lookups = 0;
     said.clear();
     vpnClockSet();
-    pass(59000);
+    pass(1999);
     assert(WiFi.lookups == 1 && netifs == 1 && !wireguard_active());
     assert(said.size() == 1 && said[0] == "W VPN: no address found for 192.0.2.1");
-    pass(1000);
+    assert(wireguard_status().state == VpnState::NoAddress);
+    pass(1);
     assert(WiFi.lookups == 2);
-    pass(119000);
+    pass(3999);
     assert(WiFi.lookups == 2);
-    pass(1000);
+    pass(1);
     assert(WiFi.lookups == 3);
-    for (int i = 0; i < 24 * 60; ++i)
-        pass(60000);
-    assert(WiFi.lookups >= 145 && WiFi.lookups <= 148 && netifs == 1 && peers == 0);
+    for (int i = 0; i < 24 * 3600; ++i)
+        pass(1000);
+    assert(WiFi.lookups >= 1440 && WiFi.lookups <= 1446 && netifs == 1 && peers == 0);
     // Without an uplink nothing is asked, and nothing is said. Nor when the VPN is off.
     WiFi.up = false;
     WiFi.lookups = 0;
     said.clear();
     pass(600000);
     pass(600000);
+    assert(wireguard_status().state == VpnState::Waiting);
     WiFi.up = true;
     config.vpn = false;
     pass(600000);
@@ -133,10 +182,17 @@ int main()
     assert(!coreLocked && wireguard_active() && netifs == 2 && peers == 1 && connects == 1);
     // The interface alone is no connection, and an old answer of the server is none either.
     assert(!wireguard_connected() && !coreLocked);
+    handshake = 0;
+    assert(wireguard_status().state == VpnState::Connecting && wireguard_status().handshakeAge == -1 && !coreLocked);
     handshake = time(nullptr) - 185;
     assert(wireguard_connected() && !coreLocked);
+    assert(wireguard_status().state == VpnState::Online && wireguard_status().handshakeAge >= 185);
     handshake = time(nullptr) - 240;
     assert(!wireguard_connected());
+    assert(wireguard_status().state == VpnState::Offline && wireguard_status().handshakeAge >= 240);
+    WiFi.up = false; // Without an uplink it waits for one.
+    assert(wireguard_status().state == VpnState::Waiting);
+    WiFi.up = true;
 
     vpnClockSet(); // The clock is set once a day, the tunnel stays.
     assert(netifs == 2 && peers == 1 && WiFi.lookups == 1);
@@ -195,9 +251,56 @@ int main()
     pass(60000);
     assert(said.size() == 2 && said[1].find("192.0.2.1:51820") != std::string::npos);
 
+    // A tunnel in the addresses of the network of the station would hide a part of it.
+    assert(!wireguard_status().overlap);
+    WiFi.lan = "10.0.0.7";
+    pass(5000);
+    assert(wireguard_status().overlap);
+    WiFi.lan = "192.168.7.20";
+    pass(5000);
+    assert(!wireguard_status().overlap);
+    // On request the tunnel starts over at once.
+    const int before = connects, changed = changes;
+    wireguard_reconnect();
+    pass(1);
+    assert(connects == before + 1 && changes == changed + 1);
+    pass(1);
+    assert(connects == before + 1);
+    handshake = 0;
     config.vpn = false;
     said.clear();
     pass(120000);
     assert(said.empty());
+
+    // The first tunnel had no preshared key, no keepalive and every address behind it.
+    assert(!added.preshared_key && added.keep_alive == 0 && added.allowed_ip.v4.addr == 0 && added.allowed_mask.v4.addr == 0);
+    config.vpn = true;
+    std::strcpy(config.wg_peer_address, "192.0.2.1");
+
+    // With no answer the name is asked again every 5 minutes; a new address is taken over.
+    handshake = 0;
+    moves = 0;
+    WiFi.lookups = 0;
+    const int connected = connects;
+    for (int i = 0; i < 61; ++i)
+        pass(5000);
+    assert(WiFi.lookups == 1 && moves == 0 && connects == connected);
+    WiFi.server = "192.0.2.9";
+    for (int i = 0; i < 60; ++i)
+        pass(5000);
+    assert(WiFi.lookups == 2 && moves == 1 && connects == connected + 1 && endpoint.v4.addr == (192u | 0 << 8 | 2u << 16 | 9u << 24));
+    // While the server answers, nobody asks.
+    handshake = time(nullptr);
+    for (int i = 0; i < 200; ++i)
+    {
+        handshake = time(nullptr);
+        pass(5000);
+    }
+    assert(WiFi.lookups == 2);
+    // After the uplink has changed it asks at once and starts over.
+    vpnRenewAt(now);
+    pass(1);
+    assert(WiFi.lookups == 3 && connects == connected + 2);
+
     puts("VPN start passed");
 }

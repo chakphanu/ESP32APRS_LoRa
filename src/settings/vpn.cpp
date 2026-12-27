@@ -13,6 +13,10 @@ constexpr Field rows[] = {
     {"gateway", nullptr, Kind::Text, 0, 0, Ip, SETTINGS_MEMBER(Configuration, wg_gw_address)},
     {"public_key", nullptr, Kind::Text, 0, 0, Key, SETTINGS_MEMBER(Configuration, wg_public_key)},
     {"private_key", nullptr, Kind::Secret, 0, 0, Key, SETTINGS_MEMBER(Configuration, wg_private_key)},
+    // What a server may want besides the keys. Each may stay empty.
+    {"preshared_key", nullptr, Kind::Secret, 0, 0, Key, SETTINGS_MEMBER(Configuration, wg_preshared_key)},
+    {"keepalive", "s", Kind::Number, 0, 65535, Whole, SETTINGS_MEMBER(Configuration, wg_keepalive)},
+    {"allowed_ips", nullptr, Kind::Text, 0, 0, Network, SETTINGS_MEMBER(Configuration, wg_allowed_ips)},
 };
 constexpr auto table = place(rows);
 static_assert(table.size <= maxDraft);
@@ -21,7 +25,7 @@ static_assert(table.size <= maxDraft);
 // again after each restart. So the VPN goes on only when all of it is there.
 void narrow(unsigned index, const void *draft, Limits &limits)
 {
-    limits.needed = index && table.flag(0, draft);
+    limits.needed = index && index < table.at("preshared_key") && table.flag(0, draft);
 }
 
 } // namespace

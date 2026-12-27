@@ -40,6 +40,11 @@ export default {
   vpnFreeHelp: "บริการที่ hs5tqa.ampr.org ให้ VPN address แก่อุปกรณ์ โดยใช้ hardware address ของอุปกรณ์เป็นชื่อ และผู้ให้บริการรู้ private key ด้วย เบราว์เซอร์ต้องต่ออินเทอร์เน็ต ตรวจค่าด้านบน บันทึก แล้ว restart อุปกรณ์",
   vpnFilled: "เติมค่าด้านบนให้แล้ว แต่ยังไม่ได้บันทึก", vpnFailed: "บริการไม่ได้ส่งค่ามาให้",
   vpnPublic: "address นี้เข้าถึงได้จากทุกที่ ผ่าน {first} {second}",
+  vpnConfHelp: "เลือกไฟล์ WireGuard .conf ที่ผู้ดูแล server ให้มา รองรับ server หนึ่งตัวและเครือข่าย IPv4 หนึ่งวง บรรทัด DNS, MTU และบรรทัดอื่นของ wg-quick ไม่ถูกใช้ และคำสั่งในไฟล์จะไม่ถูกรัน private key ถูกส่งไปยังอุปกรณ์ผ่านการเชื่อมต่อนี้ จึงควรใช้เครือข่ายที่ไว้ใจได้",
+  vpnImportQuestion: "แทนค่า VPN ด้วยค่าจากไฟล์ บันทึก แล้ว restart อุปกรณ์หรือไม่\n\nหากเบราว์เซอร์นี้เข้าถึงอุปกรณ์ผ่าน VPN ปัจจุบัน หน้านี้จะหลุด และหากมีค่าใดผิด จะเข้าถึงอุปกรณ์ได้ผ่านเครือข่าย WiFi เท่านั้น",
+  vpnNoRestart: "บันทึกค่าแล้ว แต่ restart ไม่สำเร็จ ให้ restart อุปกรณ์ที่หน้า System",
+  vpnOverlap: "เครือข่ายของ tunnel ซ้อนกับเครือข่ายที่อุปกรณ์อยู่ บาง address ของเครือข่ายใดเครือข่ายหนึ่งจะเข้าถึงไม่ได้",
+  confUnread: "อ่านไฟล์ไม่ได้",
   afterRestart: "PIN และ RF Power มีผลทันที ค่าอื่นมีผลหลัง restart เมื่อเปลี่ยน PIN โทรศัพท์ทุกเครื่องจะหลุด ให้ลบอุปกรณ์นี้ออกจากรายการ Bluetooth ในโทรศัพท์แล้ว pair ใหม่",
   insecure: "สถานีใดก็แก้ค่าและ restart อุปกรณ์นี้ได้ด้วย APRS message",
   keyFailed: "อ่านหน่วยความจำไม่ได้ อย่าเพิ่งเก็บ key ตอนนี้",
@@ -119,6 +124,23 @@ export default {
     read_only: "server ไม่รับ packet จาก callsign นี้",
   },
 
+  // Why a .conf file is refused (web/wg_file.js).
+  confFaults: {
+    unknown: "ไม่เข้าใจบรรทัดนี้", section: "รองรับเฉพาะ [Interface] และ [Peer]", second_peer: "มี server ตัวที่สอง อุปกรณ์รับ [Peer] เดียว",
+    twice: "มีค่านี้ซ้ำสองครั้ง", missing: "ไม่มีบรรทัดนี้", empty: "ไม่มีค่า",
+    bad_key: "ไม่ใช่ key ซึ่งต้องมี 44 ตัวอักษรและลงท้ายด้วย =", bad_address: "ไม่ใช่ address หรือเครือข่าย IPv4",
+    no_ipv4: "ไม่มีเครือข่าย IPv4 อุปกรณ์ไม่ใช้ IPv6", many: "มีเครือข่าย IPv4 มากกว่าหนึ่งวง อุปกรณ์รับวงเดียว",
+    outside: "address ของ server ไม่อยู่ในเครือข่ายของ Address", bad_endpoint: "ไม่ใช่ชื่อหรือ IPv4 address ที่มี port",
+    long_name: "ชื่อ server ยาวเกิน 31 ตัวอักษร", bad_port: "port ต้องอยู่ระหว่าง 1 ถึง 65534", bad_number: "ไม่ใช่จำนวนวินาทีระหว่าง 0 ถึง 65535",
+  },
+
+  // By the state of the tunnel. A state without words explains itself.
+  vpnHints: {
+    waiting: "tunnel รอเครือข่ายและเวลาปัจจุบัน", connecting: "server ยังไม่ตอบ",
+    offline: "server ไม่ตอบ ให้ตรวจชื่อ, port และ key อุปกรณ์จะลองใหม่ต่อไป",
+    no_address: "หา address ของชื่อ server ไม่พบ", bad_key: "มี key ที่ใช้ไม่ได้ ให้ใส่ key ใหม่",
+  },
+
   // By the RadioLib code. The device tries a failed radio again every 30 s.
   radioReasons: {
     "-2": "ชิปวิทยุไม่ตอบ ตรวจ Chip Type, ขาที่ต่อ และไฟเลี้ยง",
@@ -174,6 +196,8 @@ export default {
     wifi_password: "8 ถึง 62 ตัวอักษร เว้นว่างคือเครือข่ายที่ไม่มี password",
     user: "เว้นว่างถ้า broker ไม่ถาม",
     subscribe: "ใส่ Topic แล้ววิทยุจะส่งข้อความที่เข้ามาทาง Topic นี้ออกอากาศ ข้อความที่ขึ้นต้นด้วย AT ถือเป็นคำสั่ง และทำงานเฉพาะเมื่อเปิด MQTT ใน AT-COMMAND CHANNEL ที่หน้า MOD เว้นว่างคือไม่รับ",
+    preshared_key: "ใส่เฉพาะเมื่อ server ให้มา", keepalive: "จำนวนวินาทีระหว่าง packet ที่ส่งเพื่อให้เส้นทางผ่าน router ยังเปิดอยู่ 0 คือไม่ส่ง",
+    allowed_ips: "เครือข่าย IPv4 หนึ่งวงที่อยู่หลัง server เช่น 10.0.0.1/32 เว้นว่างคือทุก address",
     bt_pin: "ตัวเลข 6 หลัก ถ้าตั้ง โทรศัพท์ต้อง pair ก่อนจึงส่งและรับได้ ถ้าไม่ตั้ง ใครก็เชื่อมต่อได้ ถ้าใส่ PIN ผิดครบ 5 ครั้ง เครื่องใหม่จะ pair ไม่ได้จนกว่าจะเปลี่ยน PIN แม้จะ restart แล้ว ส่วนโทรศัพท์ที่ pair ไว้แล้วยังใช้ได้",
     bt_power: "ยิ่งต่ำ ระยะยิ่งสั้น สูงสุด 9 dBm",
     de_pin: "ขาที่สั่งให้ตัวขับ RS-485 เปลี่ยนเป็นส่ง ใส่ -1 ถ้าไม่มี", modem_uart: "modem ใช้ PORT นี้เพียงผู้เดียว ไม่ว่าจะตั้ง PORT นี้ไว้อย่างไร",

@@ -342,5 +342,5 @@ export function settingsForm(group, title, { onDraw = () => {}, onCurrent, onEdi
   const stored = (key) => (edits.has(key) ? undefined : rows.get(key)?.field);
   const note = (key, words) => { rows.get(key).error.textContent = words; };
   const line = (key) => rows.get(key).line, refused = (key) => Boolean(rows.get(key)?.field.issue);
-  return { node, form: bar.form, fill, value, stored, refused, note, line };
+  return { node, form: bar.form, fill, value, stored, refused, note, line, reload: undo };
 }

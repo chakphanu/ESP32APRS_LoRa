@@ -123,7 +123,7 @@ static bool change(const Group &group, unsigned index, uint8_t *draft)
     {
         value.type = Value::Type::Text;
         const std::string longest(field.size - 1, '7');
-        for (const char *text : {longest.c_str(), "0123456789ABCDEF0123456789ABCDEF", "HS5TQA", "HS5TQA-12", "10.1.2.3", "/>", "4321", "654321",
+        for (const char *text : {longest.c_str(), "0123456789ABCDEF0123456789ABCDEF", "HS5TQA", "HS5TQA-12", "10.1.2.3", "10.1.2.3/32", "/>", "4321", "654321",
                                  "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
         {
             value.text = text;

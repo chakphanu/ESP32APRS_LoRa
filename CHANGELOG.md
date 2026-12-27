@@ -92,6 +92,9 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 ### Added
 
+- **VPN from a WireGuard .conf file:** choose the file on the page VPN, then save and restart. New settings Preshared
+  Key, Keepalive and Allowed IPs, the state of the tunnel with the age of the last handshake, a Reconnect button and a
+  warning when the tunnel overlaps the LAN. Guide: [WireGuard for gw.in.th](docs/wireguard-gw.in.th.md).
 - **Truncate Long Frames**, a setting of each radio for an SX127x with G3RUH or GFSK. Such a radio sends at most 64
   bytes without DIO1, and radio 2 always. A longer frame is not sent, as before; with the box ticked the information
   field is shortened and the frame is encoded again. The page Radio warns of the limit. Off by default.
@@ -128,6 +131,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 ### Changed
 
+- The VPN looks up its server again when the uplink returns and after 5 minutes without a handshake. A failed setup is
+  tried again after 2 to 60 seconds.
 - NAWS4 builds the libraries of the core again and has about 17 KB more free RAM. It has no IPv6, and joins Wi-Fi only
   with WPA2 PSK or open, not with WPA3 only or WPA Enterprise.
 - The web server uses `ESP32Async/AsyncTCP` 3.6.1.

@@ -54,6 +54,9 @@ export const text = {
   bluetooth: "Bluetooth Master (BLE)",
   vpnFree: "Helper: Free VPN Wireguard for Web Service", vpnRegister: "New Register",
   vpnAsking: "Asking...",
+  vpnSetup: "Setup", vpnConfFile: ".conf file", vpnService: "Free service", vpnManual: "Manual", vpnFields: "Manual fields",
+  vpnConfTitle: "WireGuard .conf File", vpnSaveRestart: "Save and restart", vpnSaved: "Will be saved", vpnEmpty: "Left empty", vpnIgnored: "Not used",
+  vpnState: "State", vpnHandshake: "Last Handshake", ago: "ago", vpnReconnect: "Reconnect",
 
   commands: "Signed commands", thisDevice: "This device", deviceId: "Device ID", key: "Key", signatures: "Signatures used", nextBatch: "Next batch",
   noKey: "None yet",
@@ -177,6 +180,7 @@ export const labels = {
   pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Query", pass_buoy: "Buoy", pass_mice: "Mic-E", pass_thirdparty: "Third party", pass_all: "ALL",
   sensor: "Sensor", precision: "Precision", factor: "Factor", offset: "Offset",
   vpn_address: "Local Address", netmask: "Netmask", gateway: "Gateway", public_key: "Public Server Key", private_key: "Private Client Key",
+  preshared_key: "Preshared Key", keepalive: "Keepalive", allowed_ips: "Allowed IPs",
   user: "User", password: "Password", topic: "Topic", subscribe: "Subscription", mqtt_packets: "TNC", mqtt_weather: "Weather",
   wifi_power: "WiFi RF Power", network: "WiFi SSID", wifi_password: "WiFi PASSWORD",
   bt_mode: "MODE", bt_name: "NAME", bt_pin: "PIN", bt_power: "RF Power", bt_service: "UUID", bt_receive: "UUID RX", bt_send: "UUID TX",
@@ -203,6 +207,9 @@ export const ownLabels = {
   "wifi_own.wifi_password": "WiFi AP PASSWORD", "commands.uart_or_usb": "UART PORT", "gnss.server": "TCP Host", "gnss.port": "TCP Port",
   "display.enable": "OLED/TFT Enable",
 };
+
+// By the state of the tunnel in the answer of the device (vpn_state).
+export const vpnStates = { off: "Off", waiting: "Waiting", connecting: "Connecting", online: "Online", offline: "Offline", no_address: "No address", bad_key: "Bad key" };
 
 // By the number of the option. LOW and HIGH, Fix and GPS are those of a switch.
 export const choices = {

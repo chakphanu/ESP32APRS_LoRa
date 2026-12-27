@@ -69,6 +69,8 @@ void fw::network::applyConfiguredNtp(bool fallback)
 }
 uint16_t TLM_SEQ, IGATE_TLM_SEQ, DIGI_TLM_SEQ;
 static unsigned restarts = 0;
+static unsigned reconnects = 0;
+void wireguard_reconnect() { ++reconnects; }
 static bool answered = false;
 void systemRestart(const char *)
 {
@@ -438,8 +440,10 @@ static std::string another(JsonObjectConst field, unsigned n)
 {
     const std::string key = field["key"];
     const JsonVariantConst value = field["value"];
+    if (key == "allowed_ips")
+        return n ? "" : "\"10.44.1.1/32\"";
     if (field["set"].is<bool>())
-        return n ? "" : key == "bt_pin" || key == "sim_pin" ? "\"012345\"" : key == "private_key" ? goodKey : key == "aes_key" ? "\"FFEEDDCCBBAA99887766554433221100\"" : "\"Z9Z9Z9Z9\"";
+        return n ? "" : key == "bt_pin" || key == "sim_pin" ? "\"012345\"" : key == "private_key" || key == "preshared_key" ? goodKey : key == "aes_key" ? "\"FFEEDDCCBBAA99887766554433221100\"" : "\"Z9Z9Z9Z9\"";
     if (key == "public_key")
         return n ? "" : goodKey;
     if (key == "vpn_address" || key == "netmask" || key == "gateway")
@@ -922,8 +926,24 @@ static void testVpn()
     const Answer done = send("{\"enable\":true," + rest + ",\"private_key\":" + goodKey + "}");
     assert(done.status == 200 && config.vpn && std::strlen(config.wg_private_key) == 44);
     assert(done.field("private_key") == "{\"key\":\"private_key\",\"set\":true,\"max\":44}");
+    // A preshared key and a network of the server are not needed. A new device has neither.
+    assert(done.field("preshared_key") == "{\"key\":\"preshared_key\",\"set\":false,\"max\":44}" && !config.wg_allowed_ips[0] && !config.wg_keepalive);
+    assert(send("{\"preshared_key\":\"hunter2\"}").has("\"issue\":\"bad_key\"") && !config.wg_preshared_key[0]);
+    const Answer more = send("{\"preshared_key\":" + goodKey + ",\"keepalive\":25,\"allowed_ips\":\"10.66.0.1/32\"}");
+    assert(more.status == 200 && std::strlen(config.wg_preshared_key) == 44 && config.wg_keepalive == 25);
+    assert(std::string(config.wg_allowed_ips) == "10.66.0.1/32");
+    assert(more.field("preshared_key") == "{\"key\":\"preshared_key\",\"set\":true,\"max\":44}");
+    for (const char *network : {"10.66.0.1", "10.66.0.1/", "10.66.0.1/33", "10.66.0.1/08", "10.66.0.256/32", "vpn/24", "10.66.0.1/32,::/0", "10.66.0.1/32 "})
+        assert(send(std::string("{\"allowed_ips\":\"") + network + "\"}").has("\"issue\":\"bad_address\""));
+    for (const char *network : {"0.0.0.0/0", "10.66.0.0/24", "255.255.255.255/32", ""})
+        assert(send(std::string("{\"allowed_ips\":\"") + network + "\"}").status == 200);
+    assert(send("{\"keepalive\":65536}").status == 422 && send("{\"preshared_key\":\"\"}").status == 200 && !config.wg_preshared_key[0]);
     // Nothing that is needed can be taken away while it is on.
     assert(send("{\"private_key\":\"\"}").status == 422 && send("{\"enable\":false,\"private_key\":null}").status == 200 && !config.wg_private_key[0]);
+
+    // Reconnect is for who is logged in.
+    assert(talk(request("POST /api/v1/device/vpn", "")).status == 401 && !reconnects);
+    assert(talk(request("POST /api/v1/device/vpn", login)).status == 200 && reconnects == 1);
 
     const std::string path = "/api/v1/device/id";
     assert(talk(request("GET " + path, "")).status == 401);
@@ -1192,6 +1212,7 @@ static void testSecrets()
     mark(config.wifi_ap_ssid);
     mark(config.wifi_ap_pass);
     mark(config.wg_private_key);
+    mark(config.wg_preshared_key);
     mark(config.ppp_pin);
     mark(config.mqtt_pass);
     mark(config.msg_key);

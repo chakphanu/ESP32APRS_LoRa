@@ -127,6 +127,11 @@ bool describeState(JsonObject &json, const Shown &shown)
         const bool up = wireguard_connected();
         json.flag("vpn", up);
         json.flag("vpn_waits", !up && wireguard_active());
+        static const char *const vpnStates[] = {"off", "waiting", "connecting", "online", "offline", "no_address", "bad_key"};
+        const VpnStatus status = wireguard_status();
+        json.text("vpn_state", vpnStates[static_cast<unsigned>(status.state)]);
+        json.real("vpn_handshake", status.handshakeAge >= 0, status.handshakeAge, 0);
+        json.flag("vpn_overlap", status.overlap);
     }
     if constexpr (feature::pppos)
         json.flag("ppp", network::modemUp());

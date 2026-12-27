@@ -111,6 +111,24 @@ bool isAddress(const char *text, size_t length)
 }
 
 // 32 bytes are 43 characters and one to fill up.
+bool isNetwork(const char *text, size_t length)
+{
+    size_t slash = 0;
+    while (slash < length && text[slash] != '/')
+        ++slash;
+    const size_t digits = slash < length ? length - slash - 1 : 0;
+    if (!digits || digits > 2 || (digits == 2 && text[slash + 1] == '0') || !isAddress(text, slash))
+        return false;
+    unsigned prefix = 0;
+    for (size_t i = slash + 1; i < length; ++i)
+    {
+        if (!isDigit(text[i]))
+            return false;
+        prefix = prefix * 10 + (text[i] - '0');
+    }
+    return prefix <= 32;
+}
+
 bool isKey(const char *text, size_t length)
 {
     if (length != 44 || text[43] != '=')
@@ -207,6 +225,8 @@ Issue check(const Group &group, unsigned index, const void *draft)
         if (!length)
             return limits.needed ? Issue::Missing : Issue::None;
         if (field.traits & Ip && !isAddress(text, length))
+            return Issue::BadAddress;
+        if (field.traits & Network && !isNetwork(text, length))
             return Issue::BadAddress;
         return field.traits & Key && !isKey(text, length) ? Issue::BadKey : Issue::None;
     }
