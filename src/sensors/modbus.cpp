@@ -108,8 +108,20 @@ private:
             frame_[size_++] = port_->read();
             if (size_ < shortest)
                 continue;
-            if (frame_[0] != slave_ || frame_[1] != function_)
-                ready_ = true; // An exception or the frame of another module.
+            if (frame_[0] == slave_ && frame_[1] == (function_ | 0x80))
+            {
+                // ModbusMaster returns a nonzero exception before checking its CRC.
+                // Code zero would report success without loading any registers.
+                uint16_t crc = 0xffff;
+                for (uint8_t i = 0; i < shortest; ++i)
+                    crc = crc16_update(crc, frame_[i]);
+                if (crc != 0 || frame_[2] == 0)
+                    refuse(ModbusMaster::ku8MBInvalidCRC);
+                else
+                    ready_ = true;
+            }
+            else if (frame_[0] != slave_ || frame_[1] != function_)
+                ready_ = true; // The library rejects a different slave or function.
             else if (frame_[2] != dataBytes_ || shortest + dataBytes_ > sizeof(frame_))
                 refuse(ModbusMaster::ku8MBInvalidCRC);
             else

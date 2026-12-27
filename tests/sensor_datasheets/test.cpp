@@ -425,6 +425,31 @@ void testPzem()
         assert((line.requests == std::vector<Bytes>{request(slave, 0x04), request(slave, 0x03)}));
     }
 
+    // A bad exception must neither change the register bank nor expose the
+    // preceding meter's values, even when the zero exception has a valid CRC.
+    for (const uint8_t code : {0, 1, 2})
+    {
+        static Bytes invalid;
+        const uint8_t slave = 0x40 + code;
+        invalid = frame({slave, 0x84, code});
+        if (code)
+            invalid.back() ^= 1;
+        Fixture meter(PORT_PZEM, slave, {SENSOR_VOLTAGE, SENSOR_CURRENT});
+        line.requests.clear();
+        line.answer = [](const Bytes &request) {
+            return request[1] == 0x04 ? invalid : reply(request[0], 0x03);
+        };
+        assert(!meter.read(readModbusSensor));
+        assert(!meter.rows[0].visable && !meter.rows[1].visable);
+        assert((line.requests == std::vector<Bytes>{request(slave, 0x04), request(slave, 0x04)}));
+
+        line.requests.clear();
+        line.answer = [](const Bytes &request) { return reply(request[0], request[1]); };
+        assert(meter.read(readModbusSensor));
+        assert(line.requests == std::vector<Bytes>{request(slave, 0x04)});
+        meter.expect({230.5, 70.0});
+    }
+
     // One wrong bit anywhere in the answer, or an answer that ends early: no value.
     static Bytes damaged;
     Fixture fixture(PORT_PZEM, 0x01, {SENSOR_VOLTAGE, SENSOR_CURRENT});
