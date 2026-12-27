@@ -1,0 +1,85 @@
+# Builds every env of platformio.ini for a tag and publishes the images as a release.
+# A tag with a hyphen, such as V1.0a-rc1, gives a prerelease.
+name: release
+
+on:
+  push:
+    tags: ['V*']
+
+permissions:
+  contents: read
+
+jobs:
+  envs:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: echo "list=$(grep -oP '^\[env:\K[^]]+' platformio.ini | jq -Rsc 'split("\n")[:-1]')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: envs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ fromJSON(needs.envs.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install platformio==6.2.0
+      - run: pio run -e "${{ matrix.env }}"
+      - name: Collect the images
+        env:
+          ENV: ${{ matrix.env }}
+        run: |
+          app=$(find .pio/build/firmware -name '*.bin')
+          name=$(basename "$app" .bin)
+          mkdir out
+          cp "$app" "out/$name.bin"
+          cp ".pio/build/$ENV/firmware.factory.bin" "out/${name}_factory.bin"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware-${{ matrix.env }}
+          path: out/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: firmware-*
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          page="https://github.com/$GITHUB_REPOSITORY/blob/$TAG"
+          cat > notes.md <<NOTES
+          Built by GitHub Actions from commit $GITHUB_SHA.
+
+          Two files for each board:
+
+          - \`<board>_V..._factory.bin\`: for a new board, over USB, written at address 0x0
+            (\`esptool write_flash 0x0 <file>\`). It overwrites the NVS area of a device in use.
+          - \`<board>_V....bin\`: for a device that already runs this firmware, on the page About of the web interface.
+
+          The online update of the web interface asks the server of the upstream project, not this release.
+
+          Read [CHANGELOG.md]($page/CHANGELOG.md) before an update: some changes are not backward compatible.
+          NOTES
+          flags=(--title "$TAG" --notes-file notes.md --verify-tag)
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          (cd out && sha256sum *.bin > SHA256SUMS)
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
