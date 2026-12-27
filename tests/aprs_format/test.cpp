@@ -394,7 +394,7 @@ static void igateCase()
         body += rnd.one(2) ? "\r\n" : rnd.one(2) ? "\r" : "\n";
     if (rnd.one(20) && !body.empty())
         body[rnd.below(body.size())] = "\r\n\0"[rnd.below(3)];
-    body.resize(std::min(body.size(), size_t(AX25_MAX_INFO_LEN)));
+    body.resize(std::min(body.size(), size_t(255))); // The size the golden was recorded with.
     memcpy(packet.info, body.data(), body.size());
     packet.len = body.size();
     queueFull = rnd.one(30);

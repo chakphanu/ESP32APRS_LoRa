@@ -163,7 +163,7 @@ static void checkKissSize()
     {
         feed(uart, wire(body(maximum, fullPath)));
         check(maximum, maximum, 0, fullPath);
-        for (size_t size : {256u, 350u})
+        for (size_t size : {size_t(AX25_MAX_INFO_LEN + 1), size_t(350)})
         {
             const unsigned before = status.allCount;
             feed(uart, wire(body(std::string(size, 'x'), fullPath)));
@@ -293,7 +293,7 @@ int main()
         const std::string prefix(n, 'A');
         const std::string original = prefix + "?RSSI";
         receive(original);
-        check(original, n + field.size() <= 255 ? prefix + field : original);
+        check(original, n + field.size() <= AX25_MAX_INFO_LEN ? prefix + field : original);
     }
     const std::string fallback = std::string(230, 'B') + "?RSSI?FREQ";
     receive(fallback);
@@ -310,5 +310,5 @@ int main()
     }
     assert(records.empty() && !masked && status.dropCount == 4);
     assert(status.allCount == status.rxCount + status.dropCount);
-    printf("RX passed (FCS=%d): 2 streams, raw KISS, 8 hops, 255 bytes, drops, commands, 1000 round trips\n", KISS_RX_WITH_FCS);
+    printf("RX passed (FCS=%d): 2 streams, raw KISS, 8 hops, 256 bytes, drops, commands, 1000 round trips\n", KISS_RX_WITH_FCS);
 }

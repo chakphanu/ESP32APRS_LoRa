@@ -70,6 +70,8 @@ static void checkHandlers()
     std::string encoded;
     for (size_t i = 0; i < fw::aprs::tnc2Capacity / 3; ++i)
         encoded += "QkJC";
+    const size_t rest = fw::aprs::tnc2Capacity % 3;
+    encoded += rest == 1 ? "Qg==" : rest == 2 ? "QkI=" : "";
     assert(ws.sent.find("\"RAW\":\"" + encoded + "\"") != std::string::npos);
     const String binary("W1AW>APRS:>A\0B", 14);
     handle_ws(binary, next, true);
