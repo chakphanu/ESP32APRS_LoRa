@@ -1,6 +1,7 @@
 // Based on work by Francesco Sacchi
 
 #include "Arduino.h"
+#include <algorithm>
 #include <string.h>
 #include <stdlib.h>
 #include <strings.h>
@@ -40,12 +41,6 @@ std::atomic<bool> ax25_stateTx{false};
 
 #define typeof(x) __typeof__(x)
 #define countof(a) sizeof(a) / sizeof(a[0])
-#define MIN(a, b) (                          \
-    {                                        \
-        typeof(a) _a = (a);                  \
-        typeof(b) _b = (b);                  \
-        ((typeof(_a))((_a < _b) ? _a : _b)); \
-    })
 #define DECODE_CALL(buf, addr)                                     \
     for (unsigned i = 0; i < sizeof((addr)) - CALL_OVERSPACE; i++) \
     {                                                              \
@@ -608,7 +603,7 @@ void ax25_sendBuf(uint8_t *buf, size_t len)
 
 static void ax25_sendCall(AX25Ctx *ctx, const AX25Call *addr, bool last)
 {
-    unsigned len = MIN((sizeof(addr->call) - CALL_OVERSPACE), strlen(addr->call));
+    unsigned len = std::min<size_t>(sizeof(addr->call) - CALL_OVERSPACE, strlen(addr->call));
 
     for (unsigned i = 0; i < len; i++)
     {

@@ -150,7 +150,6 @@ void NordicUARTService::start(bool autoAdvertising)
    if (!pNus)
    {
       init(autoAdvertising);
-      pNus->start();
       if (autoAdvertising)
       {
          pNus->getServer()->advertiseOnDisconnect(true);
@@ -164,7 +163,6 @@ void NordicUARTService::start_uuid(const char *uuid, const char *uuid_tx, const 
    if (!pNus)
    {
       init_uuid(uuid, uuid_tx, uuid_rx, autoAdvertising);
-      pNus->start();
       if (autoAdvertising)
       {
          pNus->getServer()->advertiseOnDisconnect(true);

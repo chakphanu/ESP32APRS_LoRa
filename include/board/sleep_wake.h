@@ -25,6 +25,13 @@ inline bool usbHostConnected() { return false; }
 #endif
 
 #ifdef __XTENSA__
+// One value under two names: the chips after the ESP32 have only the second. With one pin,
+// any low and all low are the same.
+#ifdef CONFIG_IDF_TARGET_ESP32
+constexpr auto buttonLow = ESP_EXT1_WAKEUP_ALL_LOW;
+#else
+constexpr auto buttonLow = ESP_EXT1_WAKEUP_ANY_LOW;
+#endif
 // What a light sleep has to keep powered for the RTC.
 inline void keepRtcPowered()
 {
@@ -33,10 +40,10 @@ inline void keepRtcPowered()
 #endif
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
 }
-inline void wakeFromSleepByButton() { esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW); }
+inline void wakeFromSleepByButton() { esp_sleep_enable_ext1_wakeup(0x1, buttonLow); }
 // The sleep leaves the button with the RTC, where digitalRead() does not see it.
 inline void takeButtonBackAfterSleep() { rtc_gpio_deinit(GPIO_NUM_0); }
-inline void wakeFromDeepSleepByButton() { esp_sleep_enable_ext1_wakeup(0x1, ESP_EXT1_WAKEUP_ALL_LOW); }
+inline void wakeFromDeepSleepByButton() { esp_sleep_enable_ext1_wakeup(0x1, buttonLow); }
 #else
 inline void keepRtcPowered() {}
 inline void wakeFromSleepByButton() { gpio_wakeup_enable((gpio_num_t)9, GPIO_INTR_LOW_LEVEL); }

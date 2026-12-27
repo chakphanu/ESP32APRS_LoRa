@@ -2,7 +2,7 @@
 #include <cstdint>
 constexpr int ESP_GPIO_WAKEUP_GPIO_LOW = 0, ESP_GPIO_WAKEUP_GPIO_HIGH = 1;
 constexpr int ESP_OK = 0;
-constexpr int ESP_EXT1_WAKEUP_ALL_LOW = 0;
+constexpr int ESP_EXT1_WAKEUP_ALL_LOW = 0, ESP_EXT1_WAKEUP_ANY_LOW = 0;
 constexpr int ESP_PD_DOMAIN_RTC_PERIPH = 0, ESP_PD_DOMAIN_RTC_SLOW_MEM = 1, ESP_PD_OPTION_ON = 0;
 constexpr int ESP_SLEEP_WAKEUP_ALL = 1;
 int esp_sleep_disable_wakeup_source(int);

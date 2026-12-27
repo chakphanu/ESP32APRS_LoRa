@@ -10,7 +10,11 @@
 #include <cstring>
 
 #ifdef CONFIG_IDF_TARGET_ESP32
+// Core 4 drops BluetoothSerial. The ESP32 keeps it until then, without the note in every build.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 BluetoothSerial SerialBT;
+#pragma GCC diagnostic pop
 #endif
 
 void bluetooth_init()

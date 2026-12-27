@@ -93,6 +93,8 @@ static void _ppp_event_cb(void *arg, esp_event_base_t event_base, int32_t event_
   }
 }
 
+static network_event_handle_t pppArduinoEvents = 0;
+
 static void onPppArduinoEvent(arduino_event_id_t event, arduino_event_info_t info) {
   if (event >= ARDUINO_EVENT_PPP_START && event <= ARDUINO_EVENT_PPP_GOT_IP6) {
     _esp_modem->_onPppArduinoEvent(event, info);
@@ -360,7 +362,7 @@ bool PPPClass::begin(ppp_modem_model_t model, uint8_t uart_num, int baud_rate) {
     }
   }
 
-  Network.onSysEvent(onPppArduinoEvent);
+  pppArduinoEvents = Network.onSysEvent(onPppArduinoEvent);
 
   setStatusBits(ESP_NETIF_STARTED_BIT);
   arduino_event_t arduino_event;
@@ -413,7 +415,7 @@ void PPPClass::end(void) {
   }
   _esp_modem = NULL;
 
-  Network.removeEvent(onPppArduinoEvent);
+  Network.removeEvent(pppArduinoEvents);
 
   int8_t pin = -1;
   if (_pin_tx != -1) {

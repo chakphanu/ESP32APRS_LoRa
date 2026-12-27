@@ -58,7 +58,7 @@ void describeWifi(JsonObject &json)
     json.text("standard", standard);
     json.text("mac", WiFi.macAddress().c_str());
     json.number("channel", WiFi.channel());
-    json.real("tx_power", true, WiFi.getTxPower() / 4.0, 1); // The driver counts quarters of a dB.
+    json.real("tx_power", true, static_cast<int>(WiFi.getTxPower()) / 4.0, 1); // The driver counts quarters of a dB.
     json.text("ssid", WiFi.isConnected() ? WiFi.SSID().c_str() : "");
     json.text("ip", WiFi.localIP().toString().c_str());
     json.text("gateway", WiFi.gatewayIP().toString().c_str());

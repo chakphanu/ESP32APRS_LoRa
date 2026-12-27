@@ -7,7 +7,11 @@
 #include "config.h"
 #ifdef CONFIG_IDF_TARGET_ESP32
 #include <BluetoothSerial.h>
+// Core 4 drops BluetoothSerial. The ESP32 keeps it until then, without the note in every build.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 extern BluetoothSerial SerialBT;
+#pragma GCC diagnostic pop
 #else
 #include <NuSerial.hpp>
 #include <NimBLEDevice.h>
