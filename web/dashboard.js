@@ -121,6 +121,20 @@ function heardTable(page) {
   return node;
 }
 
+// The cards beside the stations fold away, so that the table gets their width. The
+// browser remembers it. A phone has the cards around the table and no button.
+function foldButton(board) {
+  const button = h("button", { type: "button", className: "fold", onclick: () => set(!board.classList.contains("folded")) });
+  const set = (folded) => {
+    board.classList.toggle("folded", folded);
+    button.textContent = folded ? "\u00bb" : "\u00ab";
+    button.title = button.ariaLabel = folded ? text.showSide : text.hideSide;
+    localStorage.side = folded ? "folded" : "";
+  };
+  set(localStorage.side === "folded");
+  return button;
+}
+
 export default async function dashboard(page) {
   const has = await get("system");
   const top = h("dl", { className: "tiles" });
@@ -139,7 +153,9 @@ export default async function dashboard(page) {
   const gps = facts([text.gpsInfo + " ", h("a", { href: "#/gnss" }, "[View]")], ["LAT", "LON", "ALT", "SAT"]);
   gps.hidden = true;
   const setup = h("div", { className: "side" }), wifi = wifiCard(), heard = heardTable(page);
-  page.append(top, h("div", { className: "board" }, h("div", { className: "side" }, modes, links, counters, gps, setup), heard));
+  const side = h("div", { className: "side" }, modes, links, counters, gps, setup), board = h("div", { className: "board" }, side, heard);
+  side.prepend(foldButton(board));
+  page.append(top, board);
   let radios = [], loads = [];
   const drawLoads = () => radios.forEach((node, i) => node.load(loads[i]));
 

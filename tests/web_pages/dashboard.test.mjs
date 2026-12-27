@@ -73,6 +73,21 @@ assert.equal(order(), "<b>O(C) A B");
 head("Airtime").dispatchEvent(new Event("click"));
 assert.equal(order().split(" ")[0], "A");
 
+// The side column folds away, and the browser remembers it.
+const board = () => [...page.all()].find((n) => n.className.split(" ").includes("board"));
+const fold = () => [...page.all()].find((n) => n.className === "fold");
+const folded = () => [board().classList.contains("folded"), fold().title, localStorage.side];
+assert.equal(board().firstChild.firstChild, fold());
+assert.deepEqual(folded(), [false, "Hide side panel", ""]);
+fold().dispatchEvent(new Event("click"));
+assert.deepEqual(folded(), [true, "Show side panel", "folded"]);
+page.replaceChildren();
+await (await import(process.env.WEB + "/dashboard.js")).default(page);
+await wait();
+assert.deepEqual(folded(), [true, "Show side panel", "folded"]);
+fold().dispatchEvent(new Event("click"));
+assert.deepEqual(folded(), [false, "Hide side panel", ""]);
+
 // The name of the network only on request. The next answer keeps it.
 assert.ok(!asked.includes("device/network") && !page.textContent.includes("Home"));
 [...card("WiFi").all()].find((n) => n.tagName === "BUTTON").dispatchEvent(new Event("click"));

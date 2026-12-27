@@ -192,6 +192,15 @@ dt b { display: inline-block; width: .8rem; height: .8rem; margin-right: .5rem; 
 .side .card { --pad: .6rem; font-size: .85rem; }
 .side .card[hidden] { display: none; }
 .side button { min-height: 1.5rem; padding: 0 .5rem; }
+/* The button that folds the side column away stands on the heading of its first card. */
+.board > .side { position: relative; }
+.fold { position: absolute; z-index: 1; top: .35rem; left: .35rem; }
+.board:not(.folded) .fold { background: none; border-color: #fff; color: #fff; }
+@media (min-width: 48.01rem) {
+  .board.folded { grid-template-columns: 1.75rem minmax(0, 1fr); gap: .5rem; }
+  .board.folded > .side > :not(.fold) { display: none; }
+  .board.folded .fold { top: 0; left: 0; }
+}
 .lamps { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; text-align: center; }
 .lamps > .pill { min-height: 0; padding: 0 .3rem; border: 0; font-size: .85rem; }
 /* The card of a lamp stands beside the lamps, over the heard stations. */
@@ -207,7 +216,8 @@ dt b { display: inline-block; width: .8rem; height: .8rem; margin-right: .5rem; 
 .heard :is(.time, .dx, .station span) { white-space: nowrap; }
 /* The break before the bearing is for a phone only; it also works inside nowrap. */
 @media (min-width: 48.01rem) { .heard .dx wbr { display: none; } }
-.heard .path { text-align: left; overflow-wrap: break-word; }
+/* The path takes the room that is left, before it breaks into lines. */
+.heard .path { width: 100%; text-align: left; overflow-wrap: break-word; }
 .heard img { vertical-align: middle; }
 /* The rows stay as high when the pictures fail. */
 .heard td.icon { height: 2rem; }
@@ -288,7 +298,9 @@ code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: brea
   .board { grid-template-columns: minmax(0, 1fr); }
   .side { display: contents; }
   .side .card { order: 2; }
-  .board > .side > :nth-child(-n+2) { order: 0; }
+  .fold { display: none; }
+  /* The button, the modes and the network. */
+  .board > .side > :nth-child(-n+3) { order: 0; }
   .heard { order: 1; }
   .side .info { left: var(--pad); right: var(--pad); width: auto; margin-top: 2rem; }
   /* What is hidden here is in the details of the station. */

@@ -92,6 +92,7 @@ class Element extends EventTarget {
 }
 
 globalThis.sessionStorage = {};
+globalThis.localStorage = {};
 export const document = globalThis.document = {
   createElement: (tag) => new Element(tag), hidden: false, title: "", documentElement: new Element("html"),
 };

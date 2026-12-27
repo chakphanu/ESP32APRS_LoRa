@@ -86,7 +86,7 @@ export const text = {
   rxChannel: "RX Channel", modesEnabled: "Modes Enabled", networkStatus: "Network Status", statistics: "STATISTICS", gpsInfo: "GPS Info",
   radioInfo: "Radio Info", radio2Info: "Radio#2 Info", bluetoothInfo: "Bluetooth", lastHeard: "LAST HEARD", frequency: "Frequency",
   modem: "Modem", rxGain: "RX Gain", fan: "Fan", enabled: "Enabled", disabled: "Disabled",
-  show: "Show", details: "Show the last packet", killed: "no longer in use", packetType: "Type", packetSource: "Source",
+  show: "Show", hideSide: "Hide side panel", showSide: "Show side panel", details: "Show the last packet", killed: "no longer in use", packetType: "Type", packetSource: "Source",
   destination: "Destination", packetPath: "Path", symbol: "Symbol", distance: "Distance", comment: "Comment", messageTo: "To",
   telemetry: "Telemetry", sentAs: "sent as", packetLength: "Length", bytes: "bytes", unparsed: "Not readable", approximate: "(approximate)",
   close: "Close",
