@@ -128,7 +128,8 @@ bool runKissTests()
     CHECK(checkPacket(status, 1));
     CHECK(checkPacket(status, 0));
     CHECK(checkPacket(escaped, sizeof(escaped)));
-    static uint8_t full[AX25_MAX_INFO_LEN];
+    // APRS101: the information field holds up to 256 bytes.
+    static uint8_t full[256];
     for (size_t i = 0; i < sizeof(full); ++i)
         full[i] = i % 2 ? FESC : FEND;
     serial.feed(FEND);

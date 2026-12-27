@@ -9,7 +9,7 @@
 #include "hdlc_decode.h"
 
 #define AX25_MIN_FRAME_LEN 18
-#define AX25_MAX_INFO_LEN 255
+#define AX25_MAX_INFO_LEN 256
 
 #define AX25_MAX_FRAME_LEN 330
 
