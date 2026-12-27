@@ -104,6 +104,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
   the VPN server answers.
 - The lights of the dashboard open a card with details, by mouse, tap or keyboard. PPPoS shows what the page About does.
 - A button on the heading of LAST HEARD gives the table the whole width. The browser remembers it.
+- The APRS symbols of LAST HEARD come with the firmware and no longer from aprs.nakhonthai.net, so they also show
+  over HTTPS and without the Internet. [Where they come from, and their licences](docs/aprs-symbols.md).
 - LAST HEARD shows the SNR and the airtime of a packet. The window of a station has the coding rate, the number of
   direct and digipeated frames, the range of RSSI and SNR. Radio Info has the airtime received in
   the last hour and a count of CRC errors, which is new for each radio. All in RAM only. `/api/v1/stations`,

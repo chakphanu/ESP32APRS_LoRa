@@ -40,6 +40,13 @@ What changes for users, and what to check after an update. Newest first.
   oldest row from the Internet, and only without one the oldest row of a radio. So much APRS-IS traffic cannot push the
   stations of the radios out. The display of the device can show a call sign twice.
 
+### DashBoard: the APRS symbols come from the device
+
+The pictures of LAST HEARD were loaded from `http://aprs.nakhonthai.net`, which has no working HTTPS. A page opened
+over HTTPS, as through a VPN hub, showed none. They are in the firmware now, as one file of about 26 KB, and no
+browser asks another site for them. They are the set of [hessu/aprs-symbols](aprs-symbols.md), so some look a
+little different. Overlay characters are not drawn, as before.
+
 ### DashBoard: how a packet was received
 
 - LAST HEARD has two new columns for the latest packet: SNR (dB) and Airtime (s). A phone shows SNR only; the airtime

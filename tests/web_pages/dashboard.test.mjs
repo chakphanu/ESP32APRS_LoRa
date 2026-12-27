@@ -16,8 +16,7 @@ let stations = [
   { ...base, row: 3, time: 90001, call: "B", path: "TCPIP*,qAC,T2", radio: 0, position: false, distance: null, bearing: null, rssi: null, freq_error: null, snr: null, airtime: null, coding_rate: null },
 ];
 let detail = null;
-const asked = [], pictures = [], create = document.createElement;
-document.createElement = (tag) => { const node = create(tag); if (tag === "img") pictures.push(node); return node; };
+const asked = [];
 globalThis.fetch = async (path) => {
   const name = path.slice(8);
   asked.push(name);
@@ -46,16 +45,18 @@ assert.deepEqual(all("DD").slice(0, 5).map((n) => n.textContent), ["1D 01:01:01"
 // The newest first, at the time of the device.
 assert.equal(all("TH")[0].textContent, "Time (-3.5)");
 assert.deepEqual(table(), [
-  ["01d 21:30", "/>", "B", "INET:T2", "-", "1", "-", "-", "-", "-"],
+  ["01d 21:30", "", "B", "INET:T2", "-", "1", "-", "-", "-", "-"],
   ["01d 21:30", "-", "<b>O(C)", "DIGI(RF1): X*,WIDE1", "~13km/90\u00b0", "1", "-90.5", "7.2", "-20", "--"],
-  ["01d 20:30", "/>", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5", "-4.5", "0", "1.81"]]);
-// The picture takes the place of its characters when it has arrived.
-const [first, second] = pictures;
-assert.equal(first.src, "http://aprs.nakhonthai.net/symbols/icons/62-1.png");
-first.dispatchEvent(new Event("load"));
-assert.deepEqual([table()[0][1], all("IMG").length, table()[2][1]], ["", 1, "/>"]);
-second.dispatchEvent(new Event("error"));
-assert.equal(all("IMG").length, 1);
+  ["01d 20:30", "", "A", "RF1: DIRECT", "5.0km/90\u00b0", "1", "-90.5", "-4.5", "0", "1.81"]]);
+// A symbol is a cell of the sheet of the device: nothing is loaded from another site.
+const { symbolIcon } = await import("../../web/heard.js");
+const icons = () => all("SPAN").filter((n) => n.className === "symbol");
+assert.deepEqual([icons().length, all("IMG").length], [2, 0]);
+assert.deepEqual([icons()[0].getAttribute("aria-label"), icons()[0].style.backgroundPosition], ["/>", "-312px -24px"]);
+// 16 columns of 24 px, the primary table above the alternate one. An overlay is of the latter.
+assert.deepEqual(["/!", "/0", "\\>", "N#", "/~"].map((s) => symbolIcon(s).style.backgroundPosition),
+  ["0px 0px", "-360px 0px", "-312px -168px", "-48px -144px", "-312px -120px"]);
+assert.deepEqual(["", "x>", "/", "/ "].map((s) => symbolIcon(s)), ["-", "-", "-", "-"]);
 const order = () => table().map((row) => row[2]).join(" ");
 const head = (name) => all("TH").find((n) => n.textContent.startsWith(name)).children[0];
 head("DX").dispatchEvent(new Event("click"));

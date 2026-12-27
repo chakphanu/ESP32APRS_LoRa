@@ -3,24 +3,21 @@ import { h, get } from "./core.js";
 import { text, labels, heardColumns, weatherUnits, packetTypes } from "./text.js";
 import { help } from "./help.js";
 
-// The pictures and the page of a station are on the site of the author, as before.
+// The page of a station is on the site of the author, as before.
 const site = "http://aprs.nakhonthai.net/";
-const loaded = new Set(), missing = new Set();
 
 // An object or an item has a name of its own.
 export const stationName = (s) => (s.object ? `${s.object}(${s.call})` : s.call);
 
-// The two characters stand there until the picture has arrived, so also without the Internet.
+// The pictures are cells of symbols.png, so they also show over HTTPS and without the
+// Internet: 16 columns of 24 px, the primary table above the alternate one.
 export function symbolIcon(symbol) {
-  const table = symbol[0] === "/" ? 1 : /^[\\0-9A-Z]/.test(symbol) ? 2 : 0;
-  if (!table || !/^.[!-~]$/.test(symbol)) return "-";
-  const src = `${site}symbols/icons/${symbol.charCodeAt(1)}-${table}.png`;
-  if (missing.has(src)) return symbol;
-  const words = h("span", null, symbol);
-  const image = h("img", { alt: symbol, width: 24, height: 24, referrerPolicy: "no-referrer",
-    onload: () => { loaded.add(src); words.replaceWith(image); }, onerror: () => missing.add(src) });
-  image.src = src;
-  return loaded.has(src) ? image : words;
+  const table = symbol[0] === "/" ? 0 : /^[\\0-9A-Z]/.test(symbol) ? 1 : -1;
+  if (table < 0 || !/^.[!-~]$/.test(symbol)) return "-";
+  const cell = symbol.charCodeAt(1) - 33, row = Math.floor(cell / 16) + table * 6;
+  const icon = h("span", { className: "symbol", role: "img", title: symbol, "aria-label": symbol });
+  icon.style.backgroundPosition = `${-(cell % 16) * 24}px ${-row * 24}px`;
+  return icon;
 }
 
 const round = (value, digits) => String(Number(value.toFixed(digits)));

@@ -215,7 +215,7 @@ dt b { display: inline-block; width: .8rem; height: .8rem; margin-right: .5rem; 
 @media (min-width: 48.01rem) { .heard .dx wbr { display: none; } }
 /* The path takes the room that is left, before it breaks into lines. */
 .heard .path { width: 100%; text-align: left; overflow-wrap: break-word; }
-.heard img { vertical-align: middle; }
+.symbol { display: inline-block; width: 24px; height: 24px; vertical-align: middle; background: url(symbols.png) no-repeat; }
 /* The rows stay as high when the pictures fail. */
 .heard td.icon { height: 2rem; }
 .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--link); text-decoration: underline dotted; }

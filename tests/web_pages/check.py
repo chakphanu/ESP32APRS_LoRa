@@ -139,7 +139,7 @@ outside = {name: re.match(r"https?://[^/]+", address)[0] for name, address in re
 fetched = re.findall(r"\bfetch\(([^,)]+)", code)
 pictures = re.findall(r"\bsrc\b(?: =|:) ([^;,]+)", code)
 assert '"/api/v1/" + path' in fetched and all(a in outside or a.startswith('"/') for a in fetched), fetched
-assert pictures and all(a == "src" or re.match(r"`\$\{(\w+)\}", a)[1] in outside for a in pictures), pictures
+assert all(a == "src" or re.match(r"`\$\{(\w+)\}", a)[1] in outside for a in pictures), pictures
 assert policy["default-src"] == {"'self'"} and set(policy) == {"default-src", "connect-src", "img-src"}, policy
 assert policy["connect-src"] == {"'self'", "ws:"} | {outside[a] for a in fetched if a in outside}, policy
 assert policy["img-src"] == {"'self'", "data:"} | {outside[a[3:a.index("}")]] for a in pictures if a != "src"}, policy

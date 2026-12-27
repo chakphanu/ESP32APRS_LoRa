@@ -19,7 +19,7 @@ import web_assets
 
 tmp = Path(sys.argv[1])
 web = Path('../../web')
-types = {'.css': 'text/css', '.html': 'text/html', '.js': 'application/javascript'}
+types = {'.css': 'text/css', '.html': 'text/html', '.js': 'application/javascript', '.png': 'image/png'}
 
 # Every file arrives as it is in web/, with its type and the tag of its content.
 sources = {p.name: p.read_bytes() for p in web.iterdir() if not p.name.startswith('.')}
@@ -40,7 +40,8 @@ assert (tmp / 'web_assets_data.h').read_bytes() == text.encode()
 copy = tmp / 'copy'
 copy.mkdir()
 for name, content in sorted(sources.items(), reverse=True):
-    (copy / name).write_bytes(content.replace(b'\n', b'\r\n'))
+    # A picture is binary: no checkout changes its bytes, and the packer must not.
+    (copy / name).write_bytes(content if name.endswith('.png') else content.replace(b'\n', b'\r\n'))
 (copy / '.DS_Store').write_bytes(b'x')
 assert web_assets.pack(str(copy)) == text
 

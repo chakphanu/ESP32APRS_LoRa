@@ -10,7 +10,7 @@ import struct
 import sys
 import zlib
 
-TYPES = {".css": "text/css", ".html": "text/html", ".js": "application/javascript"}
+TYPES = {".css": "text/css", ".html": "text/html", ".js": "application/javascript", ".png": "image/png"}
 
 
 def gzip_bytes(content):
@@ -30,8 +30,11 @@ def pack(folder):
         if kind not in TYPES:
             raise ValueError("No content type for web asset " + name)
         with open(os.path.join(folder, name), "rb") as source:
-            # A checkout on Windows may have changed the line ends.
-            content = source.read().replace(b"\r\n", b"\n")
+            content = source.read()
+        # A checkout on Windows may have changed the line ends of a text file.
+        # A picture is binary, and the signature of a PNG has these two bytes.
+        if kind != ".png":
+            content = content.replace(b"\r\n", b"\n")
         if not content:
             raise ValueError("Empty web asset " + name)
         # Another zlib may pack the same content into other bytes, so the tag
