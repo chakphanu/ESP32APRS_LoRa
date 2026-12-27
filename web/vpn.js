@@ -54,14 +54,14 @@ export default function vpn(page) {
 
   // The settings, and the way to set them up.
   const fold = h("details", null, h("summary", null, text.vpnFields)), links = h("p");
-  let chosen = false, form;
+  let chosen = false, hasPeer = false, form;
   const setup = h("select", { id: "vpn-setup", onchange: () => { chosen = true; show(setup.value); } },
     h("option", { value: "conf" }, text.vpnConfFile), h("option", { value: "service" }, text.vpnService), h("option", { value: "manual" }, text.vpnManual));
   const whole = sheet(text.vpnTitle, [row(text.vpnState, state, " ", again, hint, told), row(text.vpnHandshake, since), overlap, "vpn.enable",
     h("div", { className: "field" }, h("label", { htmlFor: "vpn-setup" }, text.vpnSetup), h("div", null, setup)), fold]);
   fold.append(...manual.map((key) => whole.build("vpn." + key)));
 
-  // The .conf file. Its values are only in "picked" and in the request.
+  // The .conf file. Its values go into the fields, as those of the free service do.
   let picked;
   const file = h("input", { type: "file", id: "vpn-conf", accept: ".conf", onchange: choose });
   const found = h("div"), said = h("span", { role: "status" });
@@ -84,6 +84,8 @@ export default function vpn(page) {
     return h("dl", null, [...plain.map(([key, value]) => [labelOf(key), value]), ...names].map(([title, words]) => [h("dt", null, title), h("dd", null, words)]));
   }
   async function choose() {
+    // The values of the file before this one do not stay in the fields.
+    if (picked) await form.reload();
     picked = undefined;
     apply.disabled = true;
     found.replaceChildren();
@@ -102,8 +104,11 @@ export default function vpn(page) {
       return say([line && text.line + " " + line, key, help.confFaults[fault]].filter(Boolean).join(": "), true);
     }
     picked = got.values;
-    apply.disabled = false;
     found.replaceChildren(summary(got));
+    await form.fill(picked);
+    fold.open = true;
+    say(help.vpnFilled);
+    apply.disabled = false;
   }
   async function saveAndRestart() {
     if (!picked || apply.disabled || !confirm(help.vpnImportQuestion + "\n\n" + reachHelp)) return;
@@ -111,7 +116,9 @@ export default function vpn(page) {
     say(text.saving);
     try {
       const { tag } = await get("settings/vpn");
-      const answer = await api("PATCH", "settings/vpn", { values: picked }, tag);
+      // As the fields have them now: the user may have changed one.
+      const values = Object.fromEntries(Object.keys(picked).map((key) => [key, form.value(key) ?? picked[key]]));
+      const answer = await api("PATCH", "settings/vpn", { values }, tag);
       // A refused value leaves all the old ones.
       if (answer.error) say([words(answer), ...answer.fields.filter((f) => f.issue).map((f) => labelOf(f.key) + ": " + help.issues[f.issue])].join(" "), true);
       // In use but not stored: a restart would lose it.
@@ -165,12 +172,16 @@ export default function vpn(page) {
     setup.value = way;
     confCard.hidden = way !== "conf";
     freeCard.hidden = way !== "service";
-    fold.open = way === "manual";
+    // What is stored shows in the fields, except for the free service that fills them itself.
+    fold.open = way === "manual" || (way === "conf" && hasPeer);
   }
   show("conf");
   form = whole.add("vpn", {
     warn: () => help.vpnWarning,
-    onCurrent: (value) => { if (!chosen) show(setupOf(value)); },
+    onCurrent: (value) => {
+      hasPeer = Boolean(value("public_key"));
+      if (!chosen) show(setupOf(value));
+    },
     onDraw: (value) => {
       links.replaceChildren(...publicLinks(value("vpn_address") || ""));
       // A refused value must not hide in the closed part.

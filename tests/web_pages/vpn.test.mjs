@@ -121,7 +121,7 @@ page = await open();
 assert.deepEqual(shown(page), ["manual", true, true, true]);
 kept = { ...kept, allowed_ips: "10.9.8.1/32", keepalive: 25 };
 page = await open();
-assert.deepEqual(shown(page), ["conf", false, true, false]);
+assert.deepEqual(shown(page), ["conf", false, true, true]);
 
 // A refused value of the form is not left in the closed fold.
 refuse = "server";
@@ -160,6 +160,27 @@ assert.match(page.textContent, /Left emptyKeepalive/);
 for (const value of ["hub.example.net:4500", "10.9.8.7", "10.9.8.1/32"]) assert.ok(page.textContent.includes(value), value);
 assert.match(page.textContent, /Not usedDNS/);
 none(page.textContent);
+const inFields = (...names) => names.map((name) => byId("vpn-" + name).value);
+assert.equal(fold(page).open, true);
+assert.deepEqual(inFields("server", "port", "vpn_address", "netmask", "gateway", "public_key", "private_key", "preshared_key"),
+  ["hub.example.net", "4500", "10.9.8.7", "255.255.255.0", "10.9.8.1", secrets[1], secrets[0], secrets[2]]);
+// A file without a preshared key empties that field, and the old one is removed.
+await choose(conf.replace("PresharedKey = " + secrets[2] + "\n", ""));
+assert.deepEqual(inFields("preshared_key"), [""]);
+assert.match(page.textContent, /Left emptyPreshared Key, Keepalive/);
+asked = [];
+stored = false;
+button("Save and restart").click();
+await settle();
+assert.equal(asked.find(([method]) => method === "PATCH")[2].values.preshared_key, "");
+stored = true;
+// A refused file takes the values of the last one out of the fields again.
+await choose(conf.replace(secrets[1], "wrong"));
+assert.deepEqual(inFields("server", "private_key"), [fresh.server, ""]);
+// A value that the user changes in a field is the one that is saved.
+await choose(conf);
+pick(byId("vpn-port"), "4501");
+await settle();
 
 asked = [];
 agree = false;
@@ -196,7 +217,7 @@ await settle();
 assert.deepEqual(asked.slice(0, 4).map(([method, path]) => method + " " + path), ["GET settings/vpn", "PATCH settings/vpn", "POST device/restart", "GET system"]);
 assert.equal(asked[1][3], '"7"');
 assert.deepEqual(asked[1][2], { values: {
-  enable: true, server: "hub.example.net", port: 4500, vpn_address: "10.9.8.7", netmask: "255.255.255.0", gateway: "10.9.8.1",
+  enable: true, server: "hub.example.net", port: 4501, vpn_address: "10.9.8.7", netmask: "255.255.255.0", gateway: "10.9.8.1",
   public_key: secrets[1], private_key: secrets[0], preshared_key: secrets[2], keepalive: 0, allowed_ips: "10.9.8.1/32",
 } });
 assert.match(page.textContent, /The device is back\. V9\.9/);
