@@ -128,15 +128,25 @@ static void atLines()
     config.at_cmd_bluetooth = true;
     clockMs = UINT32_MAX - 100;
     receive(3, "AT+SF=");
-    more("12\r", 999);
     assert(command.empty());
-    more("\n", 999);
+    more("12\r", 999);
     assert(command == "AT+SF=12");
 
+    // CR, LF or both end a command at once, and an empty line runs nothing.
+    for (const char *end : {"\r", "\n", "\r\n"})
+    {
+        receive(3, std::string("AT+A") + end);
+        assert(command == "AT+A");
+    }
+    receive(3, "\r\n\r\nAT\r");
+    assert(command == "AT");
+
+    // Without an end the command runs after a second of silence, as some apps send it.
     receive(3, "AT+SF=1");
-    more("", 1000);
-    more("AT\n");
+    more("", 999);
     assert(command.empty());
+    more("", 1);
+    assert(command == "AT+SF=1");
     more("AT\n");
     assert(command == "AT");
 
@@ -161,8 +171,6 @@ static void atLines()
     assert(command == "AT");
     receive(3, std::string("AT\0abc\n", 7));
     assert(command.empty());
-    receive(3, "AT\rAT\n");
-    assert(command.empty());
 
     receive(3, "AT+");
     config.at_cmd_bluetooth = false;
@@ -179,9 +187,8 @@ static void atLines()
     nus.changeSession(true);
     more("", 5000);
     more("AT\r");
+    assert(command.empty());
     more("\nAT\n");
-    assert(command.empty() && port.input == "AT\n");
-    pass();
     assert(command == "AT");
     // Even the start of the line may have been lost.
     nus.changeSession(true);
@@ -889,10 +896,10 @@ int main()
     answer = "OK";
     config.at_cmd_bluetooth = false;
     receive(3, "AT+SF=12\r\nAT");
-    assert(command.empty() && port.output.empty() && port.input == "AT");
+    assert(command.empty() && port.output.empty() && port.input == "\nAT"); // The LF waits, and runs nothing.
     config.at_cmd_bluetooth = true;
     receive(3, "AT+SF=12\r\nAT");
-    assert(command == "AT+SF=12" && source == AtSource::Bluetooth && port.output == "OK\r\n" && port.input == "AT");
+    assert(command == "AT+SF=12" && source == AtSource::Bluetooth && port.output == "OK\r\n" && port.input == "\nAT");
 #ifdef CONFIG_IDF_TARGET_ESP32
     assert(limit == atReplyLimit);
 #else

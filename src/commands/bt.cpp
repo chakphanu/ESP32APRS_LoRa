@@ -78,27 +78,39 @@ void readTncLines(fw::tnc::LineAssembler &line, uint32_t session, bool &discard)
 }
 
 // One AT line per pass. A BLE write holds at most 512 bytes. Accept the
-// same amount of text across several writes, plus CR LF. Only LF commits.
+// same amount of text across several writes, plus CR LF. As a TNC2 line it ends
+// with CR or LF, or after a second of silence, since some apps send no end.
 struct AtLine
 {
     char text[512];
     size_t length = 0;
     uint32_t first = 0, last = 0;
-    bool discard = false, cr = false;
+    bool discard = false;
 
     void reset()
     {
         length = 0;
-        discard = cr = false;
+        discard = false;
+    }
+
+    // False if there was nothing to run.
+    bool commit(uint32_t session)
+    {
+        const size_t size = discard ? 0 : length;
+        reset();
+        if (!size || session != inputSession() || !linked() || !config.at_cmd_bluetooth)
+            return false;
+        answer(size);
+        return true;
     }
 
     void service(uint32_t session)
     {
         const uint32_t now = millis();
-        // Once a line is cut, ignore the suffix up to the next LF.
-        if ((length || cr) && (!config.at_cmd_bluetooth ||
-            now - last >= lineSilenceMs || now - first >= 5000))
+        if (length && (!config.at_cmd_bluetooth || now - first >= 5000))
             discard = true;
+        if (length && now - last >= lineSilenceMs && commit(session))
+            return;
         const int waiting = port().available();
         for (int i = 0; i < waiting && i < bytesPerPass; ++i)
         {
@@ -107,24 +119,21 @@ struct AtLine
                 return;
             if (!config.at_cmd_bluetooth)
                 discard = true;
-            if (byte == '\n')
+            if (byte == '\r' || byte == '\n')
             {
-                const size_t size = discard ? 0 : length;
-                reset();
-                if (size && session == inputSession() && linked() && config.at_cmd_bluetooth)
-                    answer(size);
+                if (!length && !discard)
+                    continue; // The LF of CR LF, or an empty line.
+                commit(session);
                 return;
             }
-            if (discard)
-                continue;
             if (!length)
                 first = now;
             last = now;
-            if (!byte || cr)
+            if (!byte)
                 discard = true;
-            else if (byte == '\r')
-                cr = true;
-            else if (length < sizeof(text))
+            if (discard)
+                continue;
+            if (length < sizeof(text))
                 text[length++] = static_cast<char>(byte);
             else
                 discard = true;
