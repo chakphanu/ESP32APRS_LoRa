@@ -17,7 +17,7 @@ int acknowledge(const char *call, uint16_t id);
 int reject(const char *call, uint16_t id);
 
 // A retry is formatted without holding the queue mutex. Recheck its identity
-// before claiming the attempt so a concurrent ACK or eviction can cancel it.
+// before queueing and after the queue returns. Only taskAPRS runs retries.
 struct Retry
 {
     char text[messageTextMax + 1];
@@ -29,6 +29,7 @@ struct Retry
 };
 
 bool readNextRetry(int &index, time_t now, uint16_t interval, Retry &out);
-// An attempt that cannot be sent is the last one: the message counts as failed.
-bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry, bool sendable = true);
+bool retryIsCurrent(int index, time_t now, uint16_t interval, const Retry &retry);
+enum class RetryResult { Consumed, Deferred, Unsendable };
+void finishRetry(int index, time_t now, const Retry &retry, RetryResult result);
 } // namespace fw::messages

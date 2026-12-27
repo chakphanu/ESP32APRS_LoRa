@@ -114,7 +114,8 @@ static void testTable()
     int index = pending;
     Retry retry;
     const time_t now = rows[pending].time;
-    assert(readNextRetry(index, now, 0, retry) && claimRetry(index, now, 0, retry));
+    assert(readNextRetry(index, now, 0, retry) && retryIsCurrent(index, now, 0, retry));
+    finishRetry(index, now, retry, RetryResult::Consumed);
     Incoming message{};
     message.number = "1aB";
     storeReceived("N0CALL-2", message, "four \"&'");

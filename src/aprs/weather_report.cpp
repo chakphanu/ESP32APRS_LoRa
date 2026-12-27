@@ -145,6 +145,9 @@ size_t fw::aprs::formatWeatherReport(fw::wx::ReportFrame &frame)
     if (!length)
         text.fail();
     text.advance(length);
+    // A leading digit could extend a variable-width weather field.
+    if (plan.comment[0] >= '0' && plan.comment[0] <= '9')
+        text.append(' ');
     text.append(plan.comment);
     return text.length();
 }

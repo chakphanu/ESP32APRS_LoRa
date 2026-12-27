@@ -427,6 +427,32 @@ bool failedAttachment()
     return sampled(0, 3);
 }
 
+bool rainAfterRebind()
+{
+    setupRow(0, PORT_CNT_0, 8, 1);
+    config.sensor[0].type = SENSOR_RAIN;
+    initialize(false);
+    pulsePin(8, 3);
+
+    // Lose the pin claim, then restore it so the old callback can be stopped.
+    const auto callback = interrupts[8];
+    interrupts[8] = nullptr;
+    if (!unavailable(0))
+        return false;
+    interrupts[8] = callback;
+
+    // A failed reattach must keep the same rollback point for the next try.
+    fw::board::fake::failAttach = 8;
+    if (!unavailable(0) || fw::sensor::pendingPulses(0) != 3)
+        return false;
+    fw::board::fake::failAttach = -1;
+    if (!unavailable(0) || !interrupts[8])
+        return false;
+
+    pulsePin(8, 2);
+    return sampled(0, 5) && sampleRow(0) && sen[0].sample == 5;
+}
+
 bool deferredAdc()
 {
     setupRow(0, PORT_CNT_0, 8, 1);
@@ -503,6 +529,7 @@ bool testPulse(const std::string &test)
     if (test == "pulse_rain_set") return aggregateChange();
     if (test == "pulse_release_retry") return deferredRelease();
     if (test == "pulse_attach_retry") return failedAttachment();
+    if (test == "pulse_rain_rebind") return rainAfterRebind();
     if (test == "pulse_adc_busy") return deferredAdc();
     if (test == "pulse_reconfigure") return reconfigure();
     if (test == "pulse_post_old_pin") return movePin(true, false);

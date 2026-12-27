@@ -89,6 +89,15 @@ uint16_t firstPin(uint64_t mask)
     return static_cast<uint16_t>(__builtin_ctzll(mask));
 }
 
+void preservePendingForRebind(unsigned channel)
+{
+    auto &state = channels[channel];
+    // Keep the pending total from a complete binding. If cleanup is already
+    // in progress, its rollback point also excludes pulses from a partial set.
+    if (!state.retiring && state.attached == state.requested)
+        state.beforeAttach = pendingPulses(channel);
+}
+
 bool retire(unsigned channel)
 {
     auto &state = channels[channel];
@@ -102,7 +111,7 @@ bool retire(unsigned channel)
     if (state.attached)
         return false;
 
-    // Roll back an incomplete set without losing pre-existing RTC pulses.
+    // Roll back to the pending total before this attach or recovery.
     // A real change of physical source explicitly resets beforeAttach.
     portENTER_CRITICAL(&pulseMux);
     counter(channel) = state.beforeAttach;
@@ -124,6 +133,7 @@ bool attach(unsigned channel, uint16_t pin)
     if (state.attached & bit) {
         if (board::pulseInputReady(pin))
             return true;
+        preservePendingForRebind(channel);
     } else if (!(channels[1 - channel].attached & bit)) {
         // Include partial claims in cleanup, even on an attach error.
         state.attached |= bit;
@@ -246,8 +256,10 @@ bool readPulse(const Reading &reading, uint8_t port)
             if (!reading.fail(i))
                 return false;
             auto &state = channels[channel];
-            if (state.attached)
+            if (state.attached) {
+                preservePendingForRebind(channel);
                 state.retiring = true;
+            }
             if (retire(channel)) {
                 state.failed = false;
                 for (const auto &row : reading.inputs.sensor)

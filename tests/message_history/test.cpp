@@ -236,6 +236,35 @@ static void checkQueueFailure()
     clearHistory();
 }
 
+static bool completeQueuedRetry(int index, time_t now, uint16_t interval, const Retry &ticket)
+{
+    if (!retryIsCurrent(index, now, interval, ticket))
+        return false;
+    finishRetry(index, now, ticket, RetryResult::Consumed);
+    return true;
+}
+
+static void checkRetryQueueFull()
+{
+    assert(pkgMsgUpdate("HS5TQA-1", "hello", 1, 1) == 0);
+    slots[0].time = 100;
+    const unsigned before = sends;
+    const unsigned dropped = status.dropCount;
+    queueFull = true;
+    sendAPRSMessageRetry();
+    assert(sends == before && status.dropCount == dropped + 1);
+    assert(slots[0].ack == 1 && slots[0].time > 100);
+    queueFull = false;
+    sendAPRSMessageRetry(); // Still inside the retry interval.
+    assert(sends == before && slots[0].ack == 1);
+    slots[0].time = 100;
+    ackOnSend = true; // An ACK during the handoff wins over the retry result.
+    sendAPRSMessageRetry();
+    ackOnSend = false;
+    assert(sends == before + 1 && slots[0].ack == sentAck);
+    clearHistory();
+}
+
 static void checkRetries()
 {
     ackOnSend = true;
@@ -251,19 +280,19 @@ static void checkRetries()
     Retry ticket;
     assert(!readNextRetry(index, 129, 30, ticket) && index == PKGLISTSIZE);
     index = 0;
-    assert(readNextRetry(index, 130, 30, ticket) && claimRetry(index, 130, 30, ticket));
+    assert(readNextRetry(index, 130, 30, ticket) && completeQueuedRetry(index, 130, 30, ticket));
     assert(slots[0].ack == 1 && slots[0].time == 130 && slots[0].retryBudget == 2);
-    assert(!claimRetry(index, 130, 30, ticket));
+    assert(!completeQueuedRetry(index, 130, 30, ticket));
     assert(!readNextRetry(index, 159, 30, ticket));
     index = 0;
     assert(readNextRetry(index, 160, 30, ticket));
-    assert(claimRetry(index, 160, 30, ticket) && slots[0].time == 160 && !slots[0].ack);
+    assert(completeQueuedRetry(index, 160, 30, ticket) && slots[0].time == 160 && !slots[0].ack);
     assert(!readNextRetry(index, 190, 30, ticket));
 
     // A late scan starts its next interval at the actual attempt.
     slots[0].ack = 2;
     index = 0;
-    assert(readNextRetry(index, 195, 30, ticket) && claimRetry(index, 195, 30, ticket));
+    assert(readNextRetry(index, 195, 30, ticket) && completeQueuedRetry(index, 195, 30, ticket));
     assert(slots[0].time == 195 && !readNextRetry(index, 224, 30, ticket));
     index = 0;
     assert(readNextRetry(index, 225, 30, ticket));
@@ -459,7 +488,7 @@ static void checkEviction()
     Retry ticket;
     assert(readNextRetry(index, 500, 30, ticket) && index == 0);
     assert(pkgMsgUpdate("NEW", "evicted", 77, 1) == 0);
-    assert(!claimRetry(index, 500, 30, ticket));
+    assert(!completeQueuedRetry(index, 500, 30, ticket));
     assert(ticket.text == body);
     clearHistory();
 }
@@ -477,7 +506,7 @@ static void checkVersion()
     slots[0].time = 100;
     index = 0;
     assert(readNextRetry(index, 500, 30, ticket) && !changed());
-    assert(claimRetry(index, 500, 30, ticket) && changed());
+    assert(completeQueuedRetry(index, 500, 30, ticket) && changed());
     assert(reject("W1AW", 2) < 0 && acknowledge("W1AW", 2) < 0 && !changed());
     assert(reject("W1AW", 1) == 0 && changed());
     assert(acknowledge("W1AW", 1) == 0 && changed());
@@ -680,6 +709,7 @@ int main()
     checkSnapshots();
     checkQueueFailure();
     checkRetries();
+    checkRetryQueueFull();
     checkRepeatForm();
     checkAckSender();
     checkReservedSent();

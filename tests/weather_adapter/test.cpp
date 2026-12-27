@@ -546,6 +546,32 @@ void testGnss()
     assert(positionReads == 0);
 }
 
+void testNumericComment()
+{
+    configure();
+    for (bool &enabled : config.wx_sensor_enable)
+        enabled = false;
+    std::strcpy(config.wx_comment, "2nd sensor");
+    constexpr unsigned tds = 14;
+    config.wx_sensor_enable[tds] = true;
+    config.wx_sensor_ch[tds] = 1;
+    setRow(0, 340);
+
+    auto attempt = fw::aprs::prepareWeatherReport();
+    assert(attempt.length);
+    assert(attempt.frame->text == std::string(fixedHeader) +
+                                  ".../...g...t...r...p...P...h..b.....W340 2nd sensor");
+
+    config.wx_sensor_enable[tds] = false;
+    config.wx_sensor_enable[3] = true;
+    config.wx_sensor_ch[3] = 1;
+    setRow(0, -20);
+    attempt = fw::aprs::prepareWeatherReport();
+    assert(attempt.length);
+    assert(attempt.frame->text == std::string(fixedHeader) +
+                                  ".../...g...t-04r...p...P...h..b.....T-200 2nd sensor");
+}
+
 void testPlan()
 {
     configure();
@@ -625,5 +651,6 @@ int main()
     testGnss();
     testPlan();
     testLive(true);
+    testNumericComment();
     assert(!locked);
 }

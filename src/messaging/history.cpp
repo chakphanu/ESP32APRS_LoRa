@@ -284,21 +284,43 @@ bool readNextRetry(int &index, time_t now, uint16_t interval, Retry &out)
     return true;
 }
 
-bool claimRetry(int index, time_t now, uint16_t interval, const Retry &retry, bool sendable)
+// Caller holds historyMutex. A slot can be replaced or answered while the
+// retry is being formatted or while the TX queue takes its own copy.
+static msgType *findRetryLocked(int index, const Retry &retry)
+{
+    if (!msgQueue || index < 0 || index >= PKGLISTSIZE)
+        return nullptr;
+    auto &row = msgQueue[index];
+    if (!row.text || row.rxtx || row.msgID != retry.id || row.ack != retry.remaining ||
+        row.time != retry.timestamp || row.encrypted != retry.encrypted ||
+        strcmp(row.callsign, retry.callsign) || strcmp(row.text, retry.text))
+        return nullptr;
+    return &row;
+}
+
+bool retryIsCurrent(int index, time_t now, uint16_t interval, const Retry &retry)
 {
     std::lock_guard<fw::TaskMutex> guard(historyMutex);
-    if (!msgQueue || index < 0 || index >= PKGLISTSIZE)
-        return false;
-    msgType &row = msgQueue[index];
-    if (!due(row, now, interval) || row.msgID != retry.id || row.ack != retry.remaining ||
-        row.time != retry.timestamp || strcmp(row.callsign, retry.callsign) ||
-        strcmp(row.text, retry.text))
-        return false;
-    // The chat shows the attempt time. Only due() adds the wait between attempts.
-    row.ack = sendable ? row.ack - 1 : failedAck;
-    if (sendable)
-        row.time = now;
+    const auto *row = findRetryLocked(index, retry);
+    return row && due(*row, now, interval);
+}
+
+void finishRetry(int index, time_t now, const Retry &retry, RetryResult result)
+{
+    std::lock_guard<fw::TaskMutex> guard(historyMutex);
+    auto *row = findRetryLocked(index, retry);
+    if (!row)
+        return;
+    if (result == RetryResult::Unsendable)
+        row->ack = failedAck;
+    else
+    {
+        if (result == RetryResult::Consumed)
+            --row->ack;
+        // A full queue defers the retry for the same interval without
+        // spending it or probing the queue on every scheduler pass.
+        row->time = now;
+    }
     ++version;
-    return true;
 }
 } // namespace fw::messages

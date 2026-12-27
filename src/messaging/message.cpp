@@ -119,10 +119,21 @@ void sendAPRSMessageRetry()
             continue;
         char line[sizeof(txQueueType::Info)];
         const size_t length = formatMessage(retry.callsign, retry.text, retry.encrypted, retry.id, line, sizeof(line));
-        if (!fw::messages::claimRetry(i, timeStamp, interval, retry, length != 0))
+        const uint8_t channels = fw::aprs::messageChannels();
+        if (!fw::messages::retryIsCurrent(i, timeStamp, interval, retry))
             continue;
-        if (!queueLine(line, length))
+        using fw::messages::RetryResult;
+        const bool queued = length && channels && pkgTxPush(line, length, 0, channels);
+        // Only backpressure on an enabled route preserves the retry. With
+        // no route, keep aging out the message on its existing schedule.
+        const RetryResult result = !length ? RetryResult::Unsendable
+                                   : queued || !channels ? RetryResult::Consumed : RetryResult::Deferred;
+        fw::messages::finishRetry(i, timeStamp, retry, result);
+        if (!queued)
+        {
+            ++status.dropCount;
             continue;
+        }
         log_d("Retry APRS Message msgQueue[%i] to %s msgID %d ack left %i TNC2: %s",
               i, retry.callsign, retry.id, retry.remaining - 1, line);
     }

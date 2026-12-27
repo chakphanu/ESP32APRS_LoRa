@@ -347,25 +347,34 @@ static void nameServers()
 static void nameServers() {}
 #endif
 
-// No request is lost or doubled between the two tasks.
+// Exercise the handoff with concurrent events and cancellation on recovery.
 static void contention()
 {
     fw::network::restartStationRetry();
     takeRequests();
-    std::atomic<bool> running{true};
+    std::atomic<bool> running{true}, firstTaken{false};
     unsigned taken = 0;
     std::thread events([&] {
         for (int i = 0; i < 5000; ++i)
         {
             now += 6000;
             post(i % 50 == 49 ? ARDUINO_EVENT_WIFI_STA_CONNECTED : ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+            // Let the owner observe at least one request before the flood.
+            // Later requests may legitimately be cancelled before it runs.
+            if (i == 0)
+                while (!firstTaken)
+                    std::this_thread::yield();
         }
         running = false;
     });
     while (running)
     {
         const auto requests = takeRequests();
-        taken += requests.station != Request::None;
+        if (requests.station != Request::None)
+        {
+            ++taken;
+            firstTaken = true;
+        }
         if (requests.station == Request::Rebuild)
             fw::network::stationConnected();
     }
