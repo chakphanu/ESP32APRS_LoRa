@@ -26,7 +26,8 @@ What changes for users, and what to check after an update. Newest first.
   working.
 - The private key goes to the device over plain HTTP, as when it is typed in. Do it in a network that you trust.
 - For programs: `/api/v1/state` has `vpn_state` (`off`, `waiting`, `connecting`, `online`, `offline`, `no_address`,
-  `bad_key`), `vpn_handshake` (seconds or `null`) and `vpn_overlap`. `POST /api/v1/device/vpn` reconnects.
+  `bad_key`), `vpn_handshake` (seconds or `null`) and `vpn_overlap`. `POST /api/v1/device/vpn` reconnects, and
+  `GET` of it gives `public_key`, the own public key.
 - Guide: [WireGuard for gw.in.th](wireguard-gw.in.th.md).
 
 ### DashBoard: a row for each radio and one for the Internet

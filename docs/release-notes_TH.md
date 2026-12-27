@@ -26,6 +26,7 @@
 - private key ถูกส่งไปยังอุปกรณ์ด้วย HTTP ธรรมดา เช่นเดียวกับการพิมพ์เอง จึงควรทำในเครือข่ายที่ไว้ใจได้
 - สำหรับโปรแกรม: `/api/v1/state` มี `vpn_state` (`off`, `waiting`, `connecting`, `online`, `offline`, `no_address`,
   `bad_key`), `vpn_handshake` (วินาที หรือ `null`) และ `vpn_overlap` ส่วน `POST /api/v1/device/vpn` เชื่อมต่อใหม่
+  และ `GET` ของ path นี้ให้ `public_key` คือ public key ของอุปกรณ์
 - คู่มือ: [WireGuard สำหรับ gw.in.th](wireguard-gw.in.th_TH.md)
 
 ### DashBoard: แยกแถวตามวิทยุแต่ละตัว และอีกแถวสำหรับ Internet
