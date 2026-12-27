@@ -1,0 +1,123 @@
+// What the tunnel lets in: a packet whose SOURCE is in AllowedIPs of the peer that sent it.
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "lwip/ip.h"
+#include "lwip/timeouts.h"
+#include "lwip/udp.h"
+#include "esp_netif.h"
+#include "wireguard.h"
+#include "wireguard-platform.h"
+#include "wireguardif.h"
+
+// Not in the header: the callback that the library gives to its UDP socket.
+void wireguardif_network_rx(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u16_t port);
+
+static unsigned delivered;
+
+uint32_t wireguard_sys_now(void) { return 1000; }
+void wireguard_random_bytes(void *out, size_t n) { memset(out, 7, n); }
+void wireguard_tai64n_now(uint8_t *out) { memset(out, 0, 12); }
+bool wireguard_is_under_load(void) { return false; }
+
+struct pbuf *pbuf_alloc(int layer, u16_t length, int type)
+{
+    (void)layer, (void)type;
+    struct pbuf *p = malloc(sizeof(*p) + length);
+    p->payload = p + 1;
+    p->len = p->tot_len = length;
+    return p;
+}
+u8_t pbuf_free(struct pbuf *p) { free(p); return 1; }
+err_t pbuf_take(struct pbuf *p, const void *data, u16_t length) { memcpy(p->payload, data, length); return ERR_OK; }
+u16_t pbuf_copy_partial(const struct pbuf *p, void *to, u16_t length, u16_t offset)
+{
+    memcpy(to, (const char *)p->payload + offset, length);
+    return length;
+}
+err_t ip_input(struct pbuf *p, struct netif *netif) { (void)netif; ++delivered; pbuf_free(p); return ERR_OK; }
+struct netif *netif_find(const char *name) { (void)name; return NULL; }
+void netif_set_link_up(struct netif *netif) { (void)netif; }
+void netif_set_link_down(struct netif *netif) { (void)netif; }
+struct udp_pcb *udp_new(void) { return NULL; }
+err_t udp_bind(struct udp_pcb *pcb, const ip_addr_t *addr, u16_t port) { (void)pcb, (void)addr, (void)port; return ERR_OK; }
+void udp_bind_netif(struct udp_pcb *pcb, const struct netif *netif) { (void)pcb, (void)netif; }
+void udp_disconnect(struct udp_pcb *pcb) { (void)pcb; }
+void udp_recv(struct udp_pcb *pcb, udp_recv_fn receive, void *arg) { (void)pcb, (void)receive, (void)arg; }
+void udp_remove(struct udp_pcb *pcb) { (void)pcb; }
+err_t udp_sendto_if(struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *to, u16_t port, struct netif *netif)
+{
+    (void)pcb, (void)p, (void)to, (void)port, (void)netif;
+    return ERR_OK;
+}
+void sys_timeout(u32_t ms, void (*handler)(void *), void *arg) { (void)ms, (void)handler, (void)arg; }
+void sys_untimeout(void (*handler)(void *), void *arg) { (void)handler, (void)arg; }
+esp_netif_t *esp_netif_get_handle_from_ifkey(const char *key) { (void)key; return NULL; }
+esp_err_t esp_netif_get_netif_impl_name(esp_netif_t *netif, char *name) { (void)netif, (void)name; return ESP_FAIL; }
+const char *esp_err_to_name(esp_err_t error) { (void)error; return ""; }
+
+static ip4_addr_t ip(unsigned a, unsigned b, unsigned c, unsigned d)
+{
+    ip4_addr_t address;
+    const uint8_t bytes[4] = {a, b, c, d};
+    memcpy(&address.addr, bytes, 4);
+    return address;
+}
+
+// One data packet of the peer arrives, with this inner source and destination.
+static bool passes(ip4_addr_t allowed, ip4_addr_t mask, ip4_addr_t source, ip4_addr_t destination)
+{
+    static struct wireguard_device device;
+    static struct netif netif;
+    memset(&device, 0, sizeof(device));
+    netif.state = &device;
+    device.netif = &netif;
+    struct wireguard_peer *peer = &device.peers[0];
+    peer->valid = peer->active = true;
+    peer->allowed_source_ips[0].valid = true;
+    peer->allowed_source_ips[0].ip = allowed;
+    peer->allowed_source_ips[0].mask = mask;
+    struct wireguard_keypair *keypair = &peer->curr_keypair;
+    keypair->valid = keypair->initiator = keypair->receiving_valid = keypair->sending_valid = true;
+    keypair->keypair_millis = wireguard_sys_now();
+    keypair->local_index = 0x1234;
+    memset(keypair->sending_key, 3, sizeof(keypair->sending_key));
+    memset(keypair->receiving_key, 3, sizeof(keypair->receiving_key));
+
+    uint8_t inner[32] = {0};
+    struct ip_hdr header = {0};
+    header.v_hl = 0x45;
+    header.len = PP_NTOHS(sizeof(inner));
+    header.src = source;
+    header.dest = destination;
+    memcpy(inner, &header, sizeof(header));
+
+    struct pbuf *packet = pbuf_alloc(PBUF_TRANSPORT, 16 + sizeof(inner) + WIREGUARD_AUTHTAG_LEN, PBUF_RAM);
+    struct message_transport_data *message = packet->payload;
+    memset(message, 0, packet->len);
+    message->type = MESSAGE_TRANSPORT_DATA;
+    message->receiver = keypair->local_index;
+    wireguard_encrypt_packet(message->enc_packet, inner, sizeof(inner), keypair);
+
+    const unsigned before = delivered;
+    const ip_addr_t from = ip(192, 0, 2, 1);
+    wireguardif_network_rx(&device, NULL, packet, &from, 51820);
+    return delivered == before + 1;
+}
+
+int main(void)
+{
+    const ip4_addr_t hub = ip(10, 77, 0, 1), own = ip(10, 77, 0, 2), other = ip(10, 9, 9, 9);
+    const ip4_addr_t host = ip(255, 255, 255, 255), any = ip(0, 0, 0, 0);
+
+    // AllowedIPs = hub/32, as a .conf file of a hub has it.
+    assert(passes(hub, host, hub, own));
+    // A source outside AllowedIPs is not let in, whatever it is addressed to.
+    assert(!passes(hub, host, other, own));
+    assert(!passes(hub, host, other, hub));
+    // AllowedIPs = 0.0.0.0/0 lets everything in.
+    assert(passes(any, any, other, own));
+    puts("wireguard rx: ok");
+    return 0;
+}
