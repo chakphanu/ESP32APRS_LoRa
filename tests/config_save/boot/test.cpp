@@ -2,6 +2,7 @@
 // settings, removes the key and lets later saves through.
 #include "main.h"
 #include "LITTLEFS.h"
+#include "esp_partition.h"
 #include "config_persistence.h"
 #include "messaging/signed_at.h"
 #include "settings/pins.h"
@@ -79,6 +80,26 @@ int main()
     // must stay in RAM without a scheduled save.
     expect({true, false, true}, "load keep");
     expect({true, true, true}, "load keep");
+    // A failed mount must not look like a successful empty filesystem.
+    assert(flashReads == 0 && !LITTLEFS.formatAttempts);
+    LITTLEFS.mounted = false;
+    found = false;
+    expect({}, "factory keep");
+    found = true;
+    expect({}, "factory keep"); // Even the very last byte has to be erased.
+    erased = true;
+    readFailure = true;
+    expect({}, "factory keep");
+    assert(!LITTLEFS.formatAttempts);
+    readFailure = false;
+    LITTLEFS.formatWorks = false;
+    expect({}, "factory keep");
+    assert(LITTLEFS.formatAttempts == 1);
+    LITTLEFS.formatWorks = true;
+    expect({}, "load factory forget save saved");
+    assert(LITTLEFS.formatAttempts == 2);
+    expect({true, false, false}, "load saved");
+    assert(LITTLEFS.formatAttempts == 2);
     puts("What a start writes passed");
 
     using fw::settings::pinRange;

@@ -156,6 +156,29 @@ static void check(const std::string &original, const std::string &expected,
     checkRaw();
 }
 
+static void checkKissSize()
+{
+    const std::string maximum(AX25_MAX_INFO_LEN, 'x');
+    for (bool fullPath : {false, true})
+    {
+        feed(uart, wire(body(maximum, fullPath)));
+        check(maximum, maximum, 0, fullPath);
+        for (size_t size : {256u, 350u})
+        {
+            const unsigned before = status.allCount;
+            feed(uart, wire(body(std::string(size, 'x'), fullPath)));
+            feed(uart, wire(body(">Next")));
+            assert(status.allCount == before + 1);
+            check(">Next", ">Next", 0);
+            assert(records.empty());
+        }
+    }
+
+    // RF still queues the complete body and bounds the decoded copy.
+    receive(maximum + "y");
+    check(maximum + "y", maximum);
+}
+
 static void checkCommands()
 {
     const unsigned before = status.allCount;
@@ -250,6 +273,7 @@ int main()
     const std::string fallback = std::string(230, 'B') + "?RSSI?FREQ";
     receive(fallback);
     check(fallback, fallback);
+    checkKissSize();
     checkCommands();
     checkInterleaved();
     for (int i = 0; i < 1000; ++i)

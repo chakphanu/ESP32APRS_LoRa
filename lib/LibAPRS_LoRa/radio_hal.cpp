@@ -1553,7 +1553,7 @@ int16_t RadioHal<T>::startTransmit(uint8_t *data, size_t len, uint8_t addr)
     // on with the wrong settings: the caller ends that at once.
     if (state == RADIOLIB_ERR_NONE)
         state = settingsKept<T>(module);
-    checkTxDoneOnStop = txIrqArmed && state != RADIOLIB_ERR_NONE;
+    checkTxDoneOnStop = txIrqArmed;
     return state;
 }
 
@@ -1596,16 +1596,19 @@ int16_t RadioHal<T>::finishTransmit(bool *sent)
     const int16_t state = stopPa();
     // The frame may finish during either BUSY wait. Sample the latched pin
     // before clearing the IRQ, even when standby could not be confirmed.
-    if (checkTxDoneOnStop && sent && transmitDone())
+    if (checkTxDoneOnStop && sent && !*sent && transmitDone())
         *sent = true;
-    checkTxDoneOnStop = false;
+    // If standby failed the frame can still finish before the next setup.
     if (state == RADIOLIB_ERR_NONE)
+    {
+        checkTxDoneOnStop = false;
         radio->finishTransmit(); // Clears the interrupt and moves the switch.
+    }
     return state;
 }
 
 template <typename T>
-bool RadioHal<T>::release(bool responds)
+bool RadioHal<T>::release(bool responds, bool &sent)
 {
     // An SX127x has no BUSY pin. RadioLib would wait for a second in each command.
     const auto stuck = [&] {
@@ -1619,12 +1622,19 @@ bool RadioHal<T>::release(bool responds)
         return false;
     };
     module.spiConfig.timeout = releaseBusyMs;
-    if (responds && !stuck() && finishTransmit() == RADIOLIB_ERR_NONE && !stuck())
+    if (responds && !stuck() && finishTransmit(&sent) == RADIOLIB_ERR_NONE && !stuck())
         return true;
     if constexpr (sx127x)
         radio->reset();
     else
+    {
+        // Sample the old driver's pin immediately before reset, with the
+        // switch still in TX. A stale RX_DONE never armed this check.
+        if (checkTxDoneOnStop && transmitDone())
+            sent = true;
         radio->reset(false);
+        checkTxDoneOnStop = false;
+    }
     module.setRfSwitchState(Module::MODE_IDLE);
     return false;
 }

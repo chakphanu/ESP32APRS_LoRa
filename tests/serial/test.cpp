@@ -256,8 +256,9 @@ bool aprsWriteLine(const char *data, size_t len)
 
 void aprs_msg_callback(const AX25FrameView &) {}
 
-void ax25_decode_body(const uint8_t *bytes, size_t length, ax25_callback_t)
+void ax25_decode_body(const uint8_t *bytes, size_t length, ax25_callback_t, size_t maxInfoLength)
 {
+    assert(maxInfoLength == AX25_MAX_INFO_LEN);
     decodedBodies.emplace_back(reinterpret_cast<const char *>(bytes), length);
 }
 
@@ -924,6 +925,18 @@ static void permissionDenial()
 static void partialKiss()
 {
     KissParser parser;
+    // The decoder stub observes the parser boundary independently of AX.25.
+    decodedBodies.clear();
+    for (size_t extra : {0u, 1u, 20u})
+    {
+        parser.feed(FEND);
+        parser.feed(CMD_DATA);
+        for (size_t i = 0; i < AX25_MAX_FRAME_LEN + extra; ++i)
+            parser.feed('A');
+        parser.feed(FEND);
+    }
+    assert(decodedBodies == std::vector<std::string>{std::string(AX25_MAX_FRAME_LEN, 'A')});
+    decodedBodies.clear();
     parser.preambleMs = 123;
     parser.tailMs = 456;
     parser.slotTimeMs = 789;

@@ -125,7 +125,10 @@ bool ax25_build_frame(AX25Ctx &ctx, const ax25frame &frame);
 // Return a complete stuffed frame length, or zero. Discard output on failure.
 size_t ax25_encode_tnc2(uint8_t *out, size_t capacity, const char *raw, size_t length);
 void ax25_decode(AX25Ctx *ctx);
-void ax25_decode_body(const uint8_t *data, size_t length, ax25_callback_t hook);
+// Limit the information field when the caller requires a lossless AX25Msg.
+// Raw RF consumers can still keep the entire validated body.
+void ax25_decode_body(const uint8_t *data, size_t length, ax25_callback_t hook,
+                      size_t maxInfoLength = AX25_MAX_FRAME_LEN);
 // Synchronous only: the decoded message owns its contents on return.
 void ax25_unpack(AX25Msg &msg, const AX25FrameView &frame);
 void ax25_unpack(AX25Msg &msg, const AX25Body &body);

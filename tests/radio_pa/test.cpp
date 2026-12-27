@@ -795,7 +795,7 @@ static void busyWithIrq(const Radio &radio)
     radio.config.cad = false;
     if (!setUpRadio(radio))
         unsafe("failed to disable CAD", 0);
-    for (const unsigned duration : {20000u, 1500000u, 0u})
+    for (const unsigned duration : {20000u, 1500000u, 2010000u, 0u})
     {
         const bool lateRx = duration == 0;
         const unsigned before = chip->sent;
@@ -813,6 +813,45 @@ static void busyWithIrq(const Radio &radio)
         passes(12);
         if (!chip->receives() || chip->sent != before + 1 || chip->frames != chip->sent)
             unsafe("wrong retry after BUSY timeout with IRQ high", 0);
+    }
+}
+
+// BUSY outlasts both command waits. At the end of poll the chip is
+// still sending. During the gap before recovery it may latch TX_DONE.
+static void completionBeforeReset(const Radio &radio)
+{
+    auto *chip = dynamic_cast<StreamChip *>(radio.chip);
+    if (!chip || chip->sx128x)
+        return;
+    RadioConfig &c = radio.config;
+    c.cad = false;
+    c.sf = 12;
+    c.bw = 125;
+    c.cr = 8;
+    c.preamble = 9;
+    if (!setUpRadio(radio))
+        unsafe("failed to set up long frame", 0);
+    char text[] = "N0CALL>APE32L:>test";
+    const size_t bytes = strlen(text) + 3; // Plain LoRa prefix.
+    chip->txUs = 1000 * fw::radio::loraOnAirMs(bytes, c.sf, c.bw, c.cr, c.preamble);
+    for (const bool complete : {true, false})
+    {
+        const unsigned sent = chip->sent, frames = chip->frames;
+        chip->stickAfterCommand = RADIOLIB_SX126X_CMD_SET_TX;
+        radio.send(reinterpret_cast<uint8_t *>(text), strlen(text), millis());
+        APRS_poll();
+        if (!chip->stuck || !chip->paOn || level[chip->wiring.irq] || chip->sent != sent ||
+            radio.port.link.status().code != RADIOLIB_ERR_SPI_CMD_TIMEOUT)
+            unsafe("frame did not outlast standby", 0);
+        // A short gap forces a reset with the frame incomplete. A normal
+        // poll interval lets it finish before reset. Keep retry airtime equal.
+        block(complete ? 10000 : 1000);
+        if (bool(level[chip->wiring.irq]) != complete || chip->sent != sent + complete)
+            unsafe("unexpected completion before reset", 0);
+        chip->stickAfterCommand = -1;
+        passes(300);
+        if (!chip->receives() || chip->sent != sent + 1 || chip->frames != frames + (complete ? 1 : 2))
+            unsafe("wrong retry at the reset boundary", 0);
     }
 }
 
@@ -1324,6 +1363,7 @@ int main(int argc, char **argv)
             };
             check("BUSY after SPI", busyAfterTransfer, Fault::None, 0);
             check("BUSY with IRQ", busyWithIrq, Fault::None, 0);
+            check("completion before reset", completionBeforeReset, Fault::None, 0);
             check("overrun", overrun, Fault::None, 0);
             check("long frame", longFrame, Fault::None, 0);
             check("late receive", lateReceive, Fault::None, 0);

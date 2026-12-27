@@ -143,6 +143,12 @@ static bool clearRf2Frame()
     return frame != nullptr;
 }
 
+static void finishRf2Retry()
+{
+    if (rf2Repeats)
+        clearRf2Frame();
+}
+
 static void dropRf2Frame()
 {
     if (clearRf2Frame())
@@ -289,7 +295,7 @@ constexpr RadioPort rf2Port{
     2, radioSlot1, radioHal1, rxState1, rf2Link, rf2Settings, rx1Buff, rx1BuffLen, fifoRssi1,
     fifoTaskHandle1, taskADDFifo1, "taskADDFifo1", setFlag1, fifoGet1, setFifoTxDone1,
     stopRf2, startRx1, radioRecvStatus1, 120,
-    rf2Format, captureRf2Settings, pollRf2, rf2MayRest, dropRf2Frame, &rf2TxActive};
+    rf2Format, captureRf2Settings, pollRf2, rf2MayRest, dropRf2Frame, finishRf2Retry, &rf2TxActive};
 
 // Ends a transmit. The receiver starts only when the PA is off.
 static bool endRf2Tx(bool sent)
@@ -297,6 +303,9 @@ static bool endRf2Tx(bool sent)
     const int16_t ended = radioHal1->finishTransmit(&sent);
     // Keep its place until it is clear whether the chip was lost.
     const bool kept = !sent && !rf2Repeats && rf2Frame && tx2PutBack(rf2Frame, rf2FrameLen);
+    // An immediate setup can release the driver below. A pending frame
+    // from a different producer must never inherit the old retry marker.
+    rf2Repeats = false;
     if (!kept)
         free(rf2Frame);
     rf2Frame = nullptr;

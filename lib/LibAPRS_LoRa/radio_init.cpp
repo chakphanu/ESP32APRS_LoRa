@@ -76,11 +76,24 @@ static void removeDriver(const RadioPort &port)
     port.hal = nullptr;
 }
 
+// The previous chip can finish a frame between the failed standby and
+// this setup. Settle its retry before the new driver can take the slot.
+static bool releaseDriver(const RadioPort &port, bool responds)
+{
+    if (!port.hal)
+        return true;
+    bool sent = false;
+    const bool stopped = port.hal->release(responds, sent);
+    if (sent)
+        port.finishRetry();
+    return stopped;
+}
+
 void putToSleep(const RadioPort &port)
 {
     const bool failed = port.link.state() == fw::radio::LinkState::Failed;
     port.stop();
-    if (port.hal && !port.hal->release(!failed) && !failed)
+    if (!releaseDriver(port, !failed) && !failed)
         port.link.note(RADIOLIB_ERR_SPI_CMD_TIMEOUT);
     removeDriver(port);
 }
@@ -91,8 +104,7 @@ static bool initRadio(const RadioPort &port)
     const bool failed = port.link.state() == fw::radio::LinkState::Failed;
     port.stop();
     // With the pins of the old driver, before new ones are configured.
-    if (port.hal)
-        port.hal->release(!failed);
+    releaseDriver(port, !failed);
     const bool useFifo = settings.enabled && RadioSlot::usesFifo(settings.type, settings.mode, settings.dio1);
     if (!useFifo && port.fifoTask != nullptr)
     {

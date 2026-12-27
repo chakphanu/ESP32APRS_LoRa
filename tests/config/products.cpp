@@ -117,6 +117,22 @@ static void failedReads(const std::string &initial)
     LITTLEFS.readable[primaryFile] = 8;
     refused();
     LITTLEFS.files[backupFile] = initial;
+    // Read errors do not justify taking an older revision of omitted fields.
+    JsonDocument older;
+    assert(!deserializeJson(older, initial));
+    older["mqttPort"] = 1883;
+    std::string previous;
+    serializeJson(older, previous);
+    LITTLEFS.files[backupFile] = previous;
+    refused();
+    LITTLEFS.readable.clear();
+    LITTLEFS.transientRead = primaryFile;
+    refused();
+    LITTLEFS.failReadOpen = primaryFile;
+    refused();
+
+    LITTLEFS.files[backupFile] = initial;
+    LITTLEFS.readable[primaryFile] = 8;
     LITTLEFS.failReadOpen = backupFile;
     refused();
     LITTLEFS.failReadOpen.clear();

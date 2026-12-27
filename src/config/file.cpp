@@ -170,6 +170,69 @@ static bool copyConfigFile(const char *src, const char *dst, size_t expectedSize
     return sameFiles(src, dst);
 }
 
+namespace
+{
+enum class FileState : uint8_t { Loaded, Missing, Damaged, NoMemory, Unreadable };
+
+// ArduinoJson sees both EOF and a read failure as -1. Record the first
+// premature EOF at the point of the read, even if a later read would work.
+struct SettingsReader {
+    File &file;
+    size_t remaining;
+    bool failed = false;
+
+    int read()
+    {
+        const int byte = file.read();
+        if (byte < 0)
+            failed = failed || remaining != 0;
+        else if (remaining)
+            --remaining;
+        else
+            failed = true;
+        return byte;
+    }
+};
+
+FileState readSettings(const char *filename, JsonDocument &doc, size_t &fileSize,
+                       const JsonDocument *filter = nullptr)
+{
+    fileSize = 0;
+    File f = LITTLEFS.open(filename);
+    if (!f)
+    {
+        // exists() also needs a file descriptor. Its failure is ambiguous.
+        if (LITTLEFS.confirmedMissing(filename))
+            return FileState::Missing;
+        log_e("Can't open %s", filename);
+        return FileState::Unreadable;
+    }
+    fileSize = f.size();
+    log_d("Loading %s file. Size=%d", filename, fileSize);
+    SettingsReader input{f, fileSize};
+    const DeserializationError error = filter
+        ? deserializeJson(doc, input, DeserializationOption::Filter(*filter))
+        : deserializeJson(doc, input);
+    f.close();
+    if (error == DeserializationError::NoMemory)
+    {
+        log_e("No memory to load %s", filename);
+        return FileState::NoMemory;
+    }
+    if (input.failed)
+    {
+        log_e("Can't read %s", filename);
+        return FileState::Unreadable;
+    }
+    if (error || !fw::settings::isSettingsFile(doc))
+    {
+        log_e("%s is no settings file", filename);
+        return FileState::Damaged;
+    }
+    return FileState::Loaded;
+}
+} // namespace
+
 // Takes over from the old file, or from its copy, what this build does not have, so that a
 // firmware that has it again finds it. Do not replace either copy if neither can be read.
 static bool keepAbsentKeys(const char *filename, JsonDocument &doc)
@@ -183,17 +246,14 @@ static bool keepAbsentKeys(const char *filename, JsonDocument &doc)
         return false;
     for (const char *name : {filename, fw::config_paths::backupFile})
     {
-        if (!LITTLEFS.exists(name))
-            continue;
-        File file = LITTLEFS.open(name, FILE_READ);
-        if (!file)
-            continue;
         JsonDocument kept;
-        const DeserializationError error = deserializeJson(kept, file, DeserializationOption::Filter(filter));
-        file.close();
-        if (error == DeserializationError::NoMemory)
+        size_t size;
+        const FileState state = readSettings(name, kept, size, &filter);
+        // A backup can predate an upload. Never roll back omitted fields
+        // merely because the primary could not be read this time.
+        if (state == FileState::Unreadable || state == FileState::NoMemory)
             return false;
-        if (error || !fw::settings::isSettingsFile(kept))
+        if (state != FileState::Loaded)
             continue;
         // These fields identify the file but belong to the live settings.
         for (const char *key : fw::settings::settingsFileKeys)
@@ -204,51 +264,6 @@ static bool keepAbsentKeys(const char *filename, JsonDocument &doc)
     }
     return false;
 }
-
-namespace
-{
-enum class FileState : uint8_t { Loaded, Missing, Damaged, NoMemory, Unreadable };
-
-FileState readSettings(const char *filename, JsonDocument &doc, size_t &fileSize)
-{
-    fileSize = 0;
-    if (!LITTLEFS.exists(filename))
-    {
-        log_d("File %s not found.", filename);
-        return FileState::Missing;
-    }
-    File f = LITTLEFS.open(filename);
-    if (!f)
-    {
-        log_e("Can't open %s", filename);
-        return FileState::Unreadable;
-    }
-    fileSize = f.size();
-    log_d("Loading %s file. Size=%d", filename, fileSize);
-
-    const DeserializationError error = deserializeJson(doc, f);
-    // A read error looks like the end of the file, and so does a 0 in a damaged one.
-    uint8_t next;
-    const bool unreadable = error && f.available() > 0 && f.read(&next, 1) != 1;
-    f.close();
-    if (error == DeserializationError::NoMemory)
-    {
-        log_e("No memory to load %s", filename);
-        return FileState::NoMemory;
-    }
-    if (unreadable)
-    {
-        log_e("Can't read %s", filename);
-        return FileState::Unreadable;
-    }
-    if (error || !fw::settings::isSettingsFile(doc))
-    {
-        log_e("%s is no settings file", filename);
-        return FileState::Damaged;
-    }
-    return FileState::Loaded;
-}
-} // namespace
 
 // Saves the configuration to a file
 bool saveConfiguration(const char *filename, const Configuration &config)

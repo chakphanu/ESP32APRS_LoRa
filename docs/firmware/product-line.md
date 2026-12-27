@@ -253,6 +253,11 @@ There is no second field list. Each subject is read from its own table.
 | Who applies a value after save | `effects` in `web/api_settings.cpp`; for the rest the owner reads it itself |
 | Product limits | the `from(...)` rows in the table above |
 
+After a failed mount, automatic formatting requires a successful scan of the entire target partition
+with every byte erased (0xFF). If mounting still fails, use defaults in RAM and suspend saves until restart.
+An open failure or interrupted read prevents repair and replacement of settings for omitted features.
+Only use the backup for those operations if the primary is confirmed missing or damaged.
+
 A product without a feature does not load the keys of that feature into `Configuration`, so nothing works, but
 `saveConfiguration()` copies those keys from the old file (or the backup) back into the new file. So a product
 that has the feature gets the old values back, with no standing RAM use. A return to factory settings

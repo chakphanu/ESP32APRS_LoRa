@@ -14,6 +14,7 @@ struct File
     bool corruptOnFlush = false;
     std::vector<size_t> *writeSizes = nullptr;
     size_t readable = std::string::npos; // The flash gives an error from here on.
+    size_t failOnceAt = std::string::npos;
     explicit operator bool() const { return data != nullptr; }
     size_t size() const { return data->size(); }
     size_t available() const { return size() - pos; }
@@ -25,7 +26,15 @@ struct File
         pos += n;
         return n;
     }
-    int read() { return available() && pos < readable ? (unsigned char)(*data)[pos++] : -1; }
+    int read()
+    {
+        if (pos == failOnceAt)
+        {
+            failOnceAt = std::string::npos;
+            return -1;
+        }
+        return available() && pos < readable ? (unsigned char)(*data)[pos++] : -1;
+    }
     size_t readBytes(char *out, size_t n) { return read((uint8_t *)out, n); }
     size_t write(const uint8_t *src, size_t n)
     {
@@ -54,13 +63,21 @@ struct LITTLEFSFS
     std::string failReadOpen;
     std::map<std::string, size_t> readable;
     std::string corruptOnFlush;
-    bool exists(const char *name) { return files.count(name); }
+    std::string transientRead;
+    std::string failStat;
+    bool exists(const char *name) { return failReadOpen != name && files.count(name); }
+    bool confirmedMissing(const char *name) { return failStat != name && !files.count(name); }
     File open(const char *name, bool writing = false)
     {
-        if (!writing && !exists(name)) return {nullptr};
+        if (!writing && !files.count(name)) return {nullptr};
         if (writing && failWriteOpen == name) return {nullptr};
         if (!writing && failReadOpen == name) return {nullptr};
         File file{&files[name]};
+        if (!writing && transientRead == name)
+        {
+            file.failOnceAt = 8;
+            transientRead.clear();
+        }
         if (!writing && readable.count(name)) file.readable = readable.at(name);
         if (writing)
         {

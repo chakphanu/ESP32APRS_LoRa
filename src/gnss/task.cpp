@@ -165,17 +165,74 @@ bool advanceGnssStartup(bool &commandSent)
     return pending;
 }
 
+// TinyGPS++ commits the last staged value even when a field is empty.
+// Track syntax only. The parser still owns checksum and value conversion.
+// Term numbers match RMC: 1 = hhmmss[.fraction], 9 = ddmmyy.
+struct SentenceFields
+{
+    uint8_t term = 0;
+    uint8_t width = 0;
+    bool digits = true;
+    bool utc = false;
+    bool date = false;
+
+    void observe(char c)
+    {
+        if (c == '$')
+        {
+            *this = {};
+            return;
+        }
+        if (term > 9)
+            return;
+        if (c == ',' || c == '*')
+        {
+            if (term == 1)
+                utc = digits && (width == 6 || width >= 8);
+            if (term == 9)
+                date = digits && width == 6;
+            term = c == '*' ? 10 : term + 1;
+            width = 0;
+            digits = true;
+            return;
+        }
+        if (term == 1 || term == 9)
+        {
+            const bool decimalPoint = term == 1 && width == 6;
+            if (decimalPoint ? c != '.' : (c < '0' || c > '9'))
+                digits = false;
+            if (++width == 0)
+                digits = false;
+        }
+    }
+
+    bool validClock(const tmElements_t &value) const
+    {
+        if (!utc || !date || value.Hour > 23 || value.Minute > 59 || value.Second > 59 ||
+            value.Month == 0 || value.Month > 12 || value.Day == 0)
+            return false;
+        // TinyGPS++ interprets the two year digits as 2000 through 2099.
+        constexpr uint8_t days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+        const bool leapDay = value.Month == 2 && (value.Year + 1970) % 4 == 0;
+        return value.Day <= days[value.Month - 1] + leapDay;
+    }
+};
+
 // At -Os both ESP32 targets otherwise add a call for every NMEA byte.
 [[gnu::always_inline]]
-inline void encodeGnssByte(char c, tmElements_t &receivedUtc)
+inline void encodeGnssByte(char c, SentenceFields &fields, tmElements_t &receivedUtc)
 {
+    fields.observe(c);
     if (!gps.encode(c))
         return;
     fw::gnss::updatePosition(gps);
     // Only RMC commits a date. Consume its update immediately, before a GGA
     // can replace the time (possibly with the next day's time).
     if (gps.date.isUpdated() && gps.time.isUpdated())
-        receivedUtc = receiverTime();
+    {
+        const auto candidate = receiverTime();
+        receivedUtc = fields.validClock(candidate) ? candidate : tmElements_t{};
+    }
 }
 
 // Bound the entire pass, including discarded input before the first '$'.
@@ -236,6 +293,7 @@ void taskGPS(void *pvParameters)
     SerialEndpoint previousSource = SerialEndpoint::Disabled;
     TcpPeer peer;
     MillisTimer tcpRetry;
+    SentenceFields fields;
     bool awaitSentenceStart = false;
     const auto resetFraming = [&] {
         nmea_idx = 0;
@@ -320,7 +378,7 @@ void taskGPS(void *pvParameters)
                         continue;
                     awaitSentenceStart = false;
                 }
-                encodeGnssByte(static_cast<char>(c), receivedUtc);
+                encodeGnssByte(static_cast<char>(c), fields, receivedUtc);
                 if (!fw::web::someoneWatches(fw::web::Live::Nmea))
                     continue;
                 if (nmea_idx >= static_cast<int>(sizeof(nmea) - 1))

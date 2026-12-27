@@ -34,15 +34,27 @@ static void endRf1Frame(bool sent)
     ax25_stateTx = false;
 }
 
-// Also when there is none.
-static void dropRf1Frame()
+// The FIFO was rewound for a possible retry. A settings change may
+// already have dropped it and a producer may have filled the slot again.
+static void clearRf1Frame(bool sent)
 {
-    if (!ax25_stateTx)
-        return;
     while (tx_getchar() != -1)
         ;
-    radioNoteTxQueued(false);
-    endRf1Frame(false);
+    if (!sent)
+        radioNoteTxQueued(false);
+    endRf1Frame(sent);
+}
+
+static void dropRf1Frame()
+{
+    if (ax25_stateTx)
+        clearRf1Frame(false);
+}
+
+static void finishRf1Retry()
+{
+    if (rf1Repeats)
+        clearRf1Frame(true);
 }
 
 static void captureRf1Settings(const fw::radio::RadioSettings &settings)
@@ -190,7 +202,7 @@ constexpr RadioPort rf1Port{
     1, radioSlot, radioHal, rxState, rf1Link, rf1Settings, rxBuff, rxBuffLen, fifoRssi,
     fifoTaskHandle, taskADDFifo, "taskADDFifo", setFlag, fifoGet, nullptr,
     stopRf1, startRx, radioRecvStatus, fw::board::profile.radio[0].currentLimit,
-    rf1Format, captureRf1Settings, pollRf1, rf1MayRest, dropRf1Frame, nullptr};
+    rf1Format, captureRf1Settings, pollRf1, rf1MayRest, dropRf1Frame, finishRf1Retry, nullptr};
 
 // Copies the queued RF1 frame from the software FIFO into the workspace,
 // after the G3RUH sync flags when needed. Bytes beyond the workspace stay

@@ -5,13 +5,14 @@
 #include "messaging/signed_at.h"
 #include "settings/pins.h"
 #include <LITTLEFS.h>
+#include <esp_partition.h>
+#include <algorithm>
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 #include <esp_psram.h>
 #else
 #include <esp_private/esp_gpio_reserve.h>
 #endif
 
-#define FORMAT_LITTLEFS_IF_FAILED true
 extern fs::LITTLEFSFS LITTLEFS;
 
 // Which of the pins that only some chips need for the memory this one does.
@@ -30,21 +31,33 @@ static uint64_t findMemoryPins()
 #endif
 }
 
+// A failed mount is not evidence of a new device. Only allow automatic
+// formatting after every byte of the intended partition was read as erased.
+static bool mountSettings()
+{
+    constexpr char label[] = "spiffs";
+    constexpr char mount[] = "/littlefs";
+    if (LITTLEFS.begin(false, mount, 10, label))
+        return true;
+    const auto *partition = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+                                                     ESP_PARTITION_SUBTYPE_DATA_SPIFFS, label);
+    if (!partition || !partition->size)
+        return false;
+    uint8_t block[512];
+    for (size_t at = 0; at < partition->size; at += sizeof(block))
+    {
+        const size_t count = std::min<size_t>(sizeof(block), partition->size - at);
+        if (esp_partition_read_raw(partition, at, block, count) != ESP_OK ||
+            !std::all_of(block, block + count, [](uint8_t byte) { return byte == 0xff; }))
+            return false;
+    }
+    return LITTLEFS.begin(true, mount, 10, label);
+}
+
 void loadBootConfiguration()
 {
-    // Set up serial port
-    // #ifdef CORE_DEBUG_LEVEL
-    // Serial.begin(115200); // debug
-    // #else
-    // Serial.begin(9600);   // monitor
-    //  #endif
-
-    if (!LITTLEFS.begin(FORMAT_LITTLEFS_IF_FAILED))
-    {
-        log_d("LITTLEFS Mount Failed");
-        // return;
-    }
-    else
+    const bool mounted = mountSettings();
+    if (mounted)
     {
         log_d("File system mounted");
         log_d("Total space: %lu\n", LITTLEFS.totalBytes());
@@ -52,7 +65,14 @@ void loadBootConfiguration()
     }
 
     fw::settings::foundMemoryPins = findMemoryPins(); // The load looks at the pins.
-    const LoadResult file = loadConfiguration(fw::config_paths::primaryFile, config);
+    LoadResult file;
+    if (mounted)
+        file = loadConfiguration(fw::config_paths::primaryFile, config);
+    else
+    {
+        log_e("LittleFS unavailable, using temporary defaults");
+        file.mustKeep = true;
+    }
     fw::settings::loweredDrives = file.lowered;
     if (file.mustKeep)
     {

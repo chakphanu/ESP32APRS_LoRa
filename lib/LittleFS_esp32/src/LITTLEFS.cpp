@@ -15,6 +15,8 @@
 
 
 #include "vfs_api.h"
+#include <cerrno>
+#include <cstdio>
 
 extern "C" {
 #include <sys/unistd.h>
@@ -67,6 +69,8 @@ bool LITTLEFSFS::begin(bool formatOnFail, const char * basePath, uint8_t maxOpen
 
     if (partitionLabel){
         partitionLabel_ = strdup(partitionLabel);
+        if (!partitionLabel_)
+            return false;
     }
 
     if(esp_littlefs_mounted(partitionLabel_)){
@@ -104,6 +108,20 @@ void LITTLEFSFS::end()
         }
         _impl->mountpoint(NULL);
     }
+}
+
+bool LITTLEFSFS::confirmedMissing(const char *path)
+{
+    const char *mount = mountpoint();
+    if (!mount || !path || path[0] != '/')
+        return false;
+    char full[64];
+    const int length = std::snprintf(full, sizeof(full), "%s%s", mount, path);
+    if (length <= 0 || size_t(length) >= sizeof(full))
+        return false;
+    struct stat info{};
+    errno = 0;
+    return ::stat(full, &info) < 0 && errno == ENOENT;
 }
 
 bool LITTLEFSFS::format()

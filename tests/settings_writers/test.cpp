@@ -932,6 +932,16 @@ static void testGnssTcpPeer()
 }
 
 #ifdef GNSS_QUALITY_TEST
+static std::string nmeaFrame(const std::string &body)
+{
+    unsigned checksum = 0;
+    for (unsigned char c : body)
+        checksum ^= c;
+    char suffix[5];
+    snprintf(suffix, sizeof(suffix), "*%02X\r", checksum & 255u);
+    return "$" + body + suffix;
+}
+
 static void testGnssQuality()
 {
     configureUarts();
@@ -1109,6 +1119,45 @@ static void testGnssQuality()
     runGps(5);
     beforeBurst = {};
     assert(copyPosition().value.valid);
+
+    // Empty terms in an otherwise accepted RMC retain staged TinyGPS++
+    // fields. Neither those nor a later GGA supply a missing half of UTC.
+    const auto clockFrame = [](const char *time, const char *date) {
+        return nmeaFrame(std::string("GNRMC,") + time + ",V,,,,,,," + date + ",,,N");
+    };
+    const auto midnight = nmeaFrame("GNGGA,000000,,,,,0,00,99.99,,,,,,");
+    const auto syncs = clockSyncs;
+    currentMillis += 60000;
+    gnssClient.input += clockFrame("235959.125", "311226") + midnight;
+    runGps(1);
+    assert(clockSyncs == syncs + 1 && synced.Hour == 23 && synced.Minute == 59 && synced.Second == 59);
+    assert(synced.Year == 2026 - 1970 && synced.Month == 12 && synced.Day == 31);
+    currentMillis += 60000;
+    for (const auto &invalid : {clockFrame("", ""), clockFrame("", "010127"),
+                                clockFrame("000000", ""), clockFrame("00000", "010127"),
+                                clockFrame("000000.", "010127"), clockFrame("000000.1A", "010127"),
+                                clockFrame("240000", "010127"), clockFrame("000060", "010127"),
+                                clockFrame("000000", "290227"), clockFrame("000000", "001227"),
+                                clockFrame("000000", "321227"), clockFrame("000000", "011327"),
+                                clockFrame("000000", "0101A7")})
+    {
+        gnssClient.input += invalid + midnight;
+        runGps(1);
+        assert(clockSyncs == syncs + 1);
+    }
+    auto corrupt = clockFrame("000000", "010127");
+    corrupt[corrupt.size() - 2] ^= 1;
+    gnssClient.input += corrupt;
+    runGps(1);
+    assert(clockSyncs == syncs + 1);
+    gnssClient.input += clockFrame("000000", "010127");
+    runGps(1);
+    assert(clockSyncs == syncs + 2 && synced.Hour == 0 && synced.Minute == 0 && synced.Second == 0);
+    assert(synced.Year == 2027 - 1970 && synced.Month == 1 && synced.Day == 1);
+    currentMillis += 10000;
+    gnssClient.input += clockFrame("000010", "290228");
+    runGps(1);
+    assert(clockSyncs == syncs + 3 && synced.Month == 2 && synced.Day == 29);
 }
 #endif
 

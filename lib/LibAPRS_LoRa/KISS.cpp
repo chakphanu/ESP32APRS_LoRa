@@ -53,11 +53,17 @@ void KissParser::feed(uint8_t byte)
         const size_t bodyLength = bytes;
 #endif
         log_d("[KISS] Received packet! %u bytes", (unsigned)bodyLength);
-        ax25_decode_body(data, bodyLength, hook);
+        ax25_decode_body(data, bodyLength, hook, AX25_MAX_INFO_LEN);
         return;
     }
-    if (!inFrame || length == sizeof(data))
+    if (!inFrame)
         return;
+    if (length == sizeof(data))
+    {
+        // A valid prefix must never stand in for an oversized frame.
+        discardPartialFrame();
+        return;
+    }
     if (command == CMD_UNKNOWN)
         command = byte & 0x0F;
     else if (command == CMD_DATA)

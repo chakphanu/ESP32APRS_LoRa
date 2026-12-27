@@ -80,6 +80,7 @@ namespace fs
 {
 struct LITTLEFSFS
 {
+    bool confirmedMissing(const char *name) { return !disk.files.count(name); }
     bool exists(const char *name) { return disk.files.count(name); }
     File open(const char *name, bool writing = false)
     {

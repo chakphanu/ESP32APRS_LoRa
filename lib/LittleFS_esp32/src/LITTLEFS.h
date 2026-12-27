@@ -26,6 +26,8 @@ public:
     ~LITTLEFSFS();
     bool begin(bool formatOnFail=false, const char * basePath="/littlefs", uint8_t maxOpenFiles=10, const char * partitionLabel="spiffs");
     bool format();
+    // True only if the VFS confirms that no file exists at this path.
+    bool confirmedMissing(const char *path);
     size_t totalBytes();
     size_t usedBytes();
     void end();

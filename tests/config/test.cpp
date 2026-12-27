@@ -249,8 +249,18 @@ static void testFailedPrimaryUpdate(const Configuration &first, const Configurat
         assert(!saveConfiguration(primary, next));
         rebootFilesystem();
         assertStoredRevision(primary, first);
-        assertStoredRevision(backup, second);
+        assertStoredRevision(backup, first);
     }
+    // The RAM settings may not require absent keys. Reach the final
+    // verification with both the write and the primary read unavailable.
+    LITTLEFS = {};
+    assert(saveConfiguration(primary, first));
+    LITTLEFS.failReadOpen = LITTLEFS.failWriteOpen = primary;
+    LITTLEFS.failRemove = true;
+    assert(!saveConfiguration(primary, second));
+    rebootFilesystem();
+    assertStoredRevision(primary, first);
+
     LITTLEFS = {};
     LITTLEFS.failWriteOpen = primary;
     assert(saveConfiguration(primary, second));
@@ -469,6 +479,11 @@ static void testUnusableFiles()
         assert(retry && !retry.mustKeep && LITTLEFS.files == different);
         assertRevision(out, makeRevision(true));
     };
+    LITTLEFS.transientRead = primary;
+    checkFallback();
+    LITTLEFS.failStat = primary;
+    assert(keep(start({})) && LITTLEFS.files.empty());
+    LITTLEFS = {};
     for (const size_t from : {size_t{0}, size_t{100}, good.size() - 1})
     {
         LITTLEFS.readable = {{primary, from}, {backup, from}};

@@ -434,7 +434,7 @@ void ax25_init(AX25Ctx *ctx, ax25_callback_t hook)
 }
 
 // Validate before enqueueing. Only the consumer needs a decoded AX25Msg.
-void ax25_decode_body(const uint8_t *data, size_t length, ax25_callback_t hook)
+void ax25_decode_body(const uint8_t *data, size_t length, ax25_callback_t hook, size_t maxInfoLength)
 {
     if (!hook || !data || length < AX25_MIN_FRAME_LEN - 2 || length > AX25_MAX_FRAME_LEN)
         return;
@@ -455,6 +455,9 @@ void ax25_decode_body(const uint8_t *data, size_t length, ax25_callback_t hook)
     } while (addresses < 2 || (!(cursor[-1] & 1) && addresses < 2 + AX25_MAX_RPT));
 
     if (cursor[0] != AX25_CTRL_UI || cursor[1] != AX25_PID_NOLAYER3)
+        return;
+    const size_t infoLength = data + length - (cursor + 2);
+    if (infoLength > maxInfoLength)
         return;
     hook({data, length, static_cast<uint8_t>(addresses - 2)});
 }

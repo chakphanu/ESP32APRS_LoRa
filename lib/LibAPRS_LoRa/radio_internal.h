@@ -54,6 +54,7 @@ struct RadioPort
     bool (*poll)();
     RestAnswer (*mayRest)(bool &frameWaits); // Both locks are held.
     void (*dropFrame)();
+    void (*finishRetry)(); // Late TX_DONE: retire only the frame saved for retry.
     // Set while a transmit goes on after the pass that started it, while radioMutex
     // is free. Null on RF1, whose transmit ends within the pass.
     const std::atomic<bool> *txActive;

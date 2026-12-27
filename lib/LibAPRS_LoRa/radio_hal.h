@@ -28,14 +28,15 @@ public:
   virtual bool transmitDone() = 0;
   // Turns the PA off and then the RF switch to idle. After an error the PA may
   // still be on and the switch has not moved: only release() is allowed then.
-  // On a failed start, set *sent if TX_DONE arrived while waiting for BUSY.
+  // Set *sent if TX_DONE arrived while waiting for BUSY or standby.
   virtual int16_t finishTransmit(bool *sent = nullptr) = 0;
   // Before the driver is replaced: PA off, by a reset when the chip does not obey,
   // and the pins of the RF switch low. responds: false saves the wait for a dead chip.
   // From here on the driver waits for BUSY only releaseBusyMs, so with sleep() it takes
   // less than 100 ms whatever the chip does. False when the chip did not obey.
   static constexpr uint32_t releaseBusyMs = 20;
-  virtual bool release(bool responds) = 0;
+  // Report a late TX_DONE before the reset clears it.
+  virtual bool release(bool responds, bool &sent) = 0;
   // Asks the chip whether it is in receive mode, without a change of anything.
   virtual int16_t checkReceiver() = 0;
   // LoRa only, while the receiver runs: whether a frame is being received.
@@ -103,7 +104,7 @@ public:
 
   bool transmitDone();
   int16_t finishTransmit(bool *sent = nullptr);
-  bool release(bool responds);
+  bool release(bool responds, bool &sent);
   int16_t checkReceiver();
   fw::radio::Reception reception();
   void clearReception();
