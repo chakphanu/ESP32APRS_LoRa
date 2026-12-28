@@ -3,6 +3,7 @@
 #include <freertos/FreeRTOS.h>
 #include <atomic>
 #include <cassert>
+#include <initializer_list>
 #include <cstdio>
 #include <thread>
 
@@ -44,6 +45,17 @@ static void checkSnapshots()
     afterActivityLock = [] { publishNtcTemperature(35.0F); };
     assert(ntcTemperature() == 25.0F && ntcTemperature() == 35.0F);
     assert(!activityLocked && entries == 11);
+    // Without a gauge, or with a number that is no percent, nothing is known.
+    publishBatteryVoltage(3.5F);
+    assert(batterySnapshot().percent == -1);
+    for (int percent : {0, 76, 100}) {
+        publishBatteryVoltage(3.5F, percent);
+        assert(batterySnapshot().percent == percent);
+    }
+    for (int percent : {-1, 101, 255}) {
+        publishBatteryVoltage(3.5F, percent);
+        assert(batterySnapshot().percent == -1);
+    }
 }
 
 static void checkConcurrentReaders()

@@ -30,6 +30,14 @@
 #ifndef FW_HAS_PCF85063
 #define FW_HAS_PCF85063 0
 #endif
+#ifndef FW_HAS_BATTERY_ADC
+#define FW_HAS_BATTERY_ADC 0
+#endif
+// The board runs on a battery: it measures it itself, or sensor rows of the user do. The
+// dashboard shows a battery only on such a board.
+#ifndef FW_HAS_BATTERY
+#define FW_HAS_BATTERY (FW_HAS_BATTERY_ADC || FW_HAS_AXP2101)
+#endif
 
 namespace fw::board {
 
@@ -43,6 +51,7 @@ inline constexpr const Profile &profile = ownProfile;
 inline constexpr I2c pmuI2c = profile.pmu.bus < 0 ? I2c{} : profile.pmu.bus == 0 ? profile.i2c : profile.i2c1;
 
 inline constexpr bool hasIp5306 = FW_HAS_IP5306;
+inline constexpr bool hasBattery = FW_HAS_BATTERY;
 // The PMU knows the voltage of the battery. Without that it is an ADC input, if any.
 inline constexpr bool pmuMeasuresBattery = FW_HAS_AXP2101;
 inline constexpr bool hasFan = profile.fan.pwm >= 0;

@@ -13,39 +13,40 @@ from env_flags import envs, flags_of
 EXPECTED = {
     "lora-tracker": "lora_tracker PIXELS",
     "ht-ct62": "ht_ct62",
-    "ht-ct62-buoy": "ht_ct62 buoy_carrier BATTERY_ADC BUOY",
+    "ht-ct62-buoy": "ht_ct62 buoy_carrier BATTERY_ADC BATTERY BUOY",
     "esp32c3-mini": "esp32c3_mini",
     "esp32_c6_devkit": "esp32_c6_devkit",
     "ttgo-t1": "ttgo_t1",
     "ttgo-lora32-v1": "ttgo_lora32_v1",
     "ttgo-lora32-v1_6": "ttgo_lora32_v1_6",
     "ttgo-lora32-v21": "ttgo_lora32_v21",
-    "ttgo-t-beam-v1_2": "ttgo_t_beam_v1_2 AXP2101",
+    "ttgo-t-beam-v1_2": "ttgo_t_beam_v1_2 AXP2101 BATTERY",
     "ESP32_DIY_LoRa_GPS": "esp32_diy_lora_gps",
     "ttgo-lora32-v1_8MB": "ttgo_lora32_v1",
     "esp32-sh1106_8MB": "esp32_sh1106",
-    "t_beam_s3_supreme": "t_beam_s3_supreme AXP2101",
-    "t_beam_s3_bpf": "t_beam_s3_bpf AXP2101",
-    "t_beam_s3_1w": "t_beam_s3_1w BATTERY_ADC FAN",
-    "heltec_V3_GPS": "heltec_v3 BATTERY_ADC",
-    "heltec_htit_tracker": "heltec_tracker BATTERY_ADC",
-    "aprs-lora-ht": "aprs_lora_ht IP5306 BATTERY_ADC ENCODER PIXELS",
+    "t_beam_s3_supreme": "t_beam_s3_supreme AXP2101 BATTERY",
+    "t_beam_s3_bpf": "t_beam_s3_bpf AXP2101 BATTERY",
+    "t_beam_s3_1w": "t_beam_s3_1w BATTERY_ADC BATTERY FAN",
+    "heltec_V3_GPS": "heltec_v3 BATTERY_ADC BATTERY",
+    "heltec_htit_tracker": "heltec_tracker BATTERY_ADC BATTERY",
+    "aprs-lora-ht": "aprs_lora_ht IP5306 BATTERY_ADC BATTERY ENCODER PIXELS",
     "aprs-lora-dongle": "aprs_lora_dongle PIXELS",
     "BV5DJ-board": "bv5dj PIXELS",
-    "NAWS4-ESP32S3": "naws4 AXP152 PCF85063",
+    "NAWS4-ESP32S3": "naws4 AXP152 BATTERY PCF85063",
 }
 # Builds that a user makes: an env, and custom_features = buoy on top of it.
 MORE = {
-    "esp32c3-mini -DBUOY": "esp32c3_mini buoy_carrier BATTERY_ADC BUOY",
-    "lora-tracker -DBUOY": "lora_tracker buoy_carrier BATTERY_ADC PIXELS BUOY",
+    "esp32c3-mini -DBUOY": "esp32c3_mini buoy_carrier BATTERY_ADC BATTERY BUOY",
+    "lora-tracker -DBUOY": "lora_tracker buoy_carrier BATTERY_ADC BATTERY PIXELS BUOY",
 }
 OWN = {
     "-DFW_BOARD=own_board": "own_board",
 }
-FLAGS = ["HAS_AXP2101", "HAS_AXP152", "HAS_IP5306", "HAS_BATTERY_ADC", "HAS_FAN", "HAS_ENCODER", "HAS_PIXELS", "HAS_PCF85063", "IS_BUOY"]
+FLAGS = ["HAS_AXP2101", "HAS_AXP152", "HAS_IP5306", "HAS_BATTERY_ADC", "HAS_BATTERY", "HAS_FAN", "HAS_ENCODER", "HAS_PIXELS", "HAS_PCF85063", "IS_BUOY"]
 PROGRAM = '#include "board/profile.h"\n' + "".join(
     f"#if FW_{flag}\nconst char *{flag} = fw::board::profile.name;\n#endif\n" for flag in FLAGS) + """
 static_assert(fw::board::profile.name[0] != 0);
+static_assert(fw::board::hasBattery == bool(FW_HAS_BATTERY));
 static_assert(!fw::feature::buoy || fw::board::firmwareFile[0] == 0);
 // Without the role the file of the board is that of its profile.
 static_assert(fw::feature::buoy || fw::board::firmwareFile == fw::board::profile.file);

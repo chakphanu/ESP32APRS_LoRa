@@ -11,6 +11,7 @@ namespace fw::board {
 namespace {
 
 portMUX_TYPE batteryMux = portMUX_INITIALIZER_UNLOCKED;
+int8_t gaugePercent = -1; // Of the newest published voltage
 
 class BatteryGuard
 {
@@ -26,7 +27,7 @@ public:
 BatterySnapshot batterySnapshot()
 {
     const BatteryGuard guard;
-    return {VBat, VBat_Flag};
+    return {VBat, VBat_Flag, gaugePercent};
 }
 
 void beginBatteryMaintenance()
@@ -35,10 +36,11 @@ void beginBatteryMaintenance()
     VBat_Flag = false;
 }
 
-void publishBatteryVoltage(float voltage)
+void publishBatteryVoltage(float voltage, int percent)
 {
     const BatteryGuard guard;
     VBat = voltage;
+    gaugePercent = percent >= 0 && percent <= 100 ? percent : -1;
     VBat_Flag = true;
 }
 

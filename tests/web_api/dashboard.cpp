@@ -112,8 +112,13 @@ void testDashboard(std::string (*get)(const std::string &path))
     config.rf.power = -10; // below the curve
     config.rf.type = RF_SX1276; // without a boosted receiver
     text = get("/api/v1/dashboard");
+    assert(!has(text, "battery_percent"));
     assert(has(text, "\"battery\":3.99,\"cpu\":240,\"cpu_temperature\":41.3,") && has(text, "\"server\":\"hhhhhhhhhhhhhhhhhhhh\",\"port\":14580,"));
     assert(has(text, "\"power\":-10,\"pa\":") && has(text, ("\"output\":" + std::string(without) + ",\"output_estimate\":false,\"gain\":16}").c_str()));
+    battery = {3.987F, true, 76};
+    assert(has(get("/api/v1/dashboard"), "\"battery\":3.99,\"battery_percent\":76,\"cpu\":240,"));
+    battery = {3.987F, false, 76}; // The newest try has failed.
+    assert(!has(get("/api/v1/dashboard"), "battery"));
     config.igate_en = false;
 
     status.rxCount = 1;

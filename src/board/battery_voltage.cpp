@@ -8,12 +8,12 @@
 namespace fw::board {
 namespace {
 
-bool readVolts(BatteryUse use, float &out)
+bool readVolts(BatteryUse use, float &out, int &percent)
 {
     if constexpr (pmuMeasuresBattery)
     {
         uint16_t millivolts;
-        if (!readPmuBattery(&millivolts, nullptr))
+        if (!readPmuBattery(&millivolts, &percent))
             return false;
         out = static_cast<double>(millivolts) / 1000;
     }
@@ -34,9 +34,10 @@ bool readVolts(BatteryUse use, float &out)
 bool measureBattery(BatteryUse use, float &volts)
 {
     float measured;
-    if (!readVolts(use, measured))
+    int percent = -1; // Only a gauge tells it. It is never worked out from the voltage.
+    if (!readVolts(use, measured, percent))
         return false;
-    publishBatteryVoltage(measured);
+    publishBatteryVoltage(measured, percent);
     volts = measured;
     return true;
 }

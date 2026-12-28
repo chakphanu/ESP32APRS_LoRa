@@ -199,7 +199,11 @@ bool describeDevice(JsonObject &json)
     describeCardSize(json);
     const auto battery = board::batterySnapshot();
     if (battery.maintenanceValid)
+    {
         json.real("battery", true, battery.voltage, 2);
+        if (battery.percent >= 0)
+            json.number("battery_percent", battery.percent);
+    }
     json.number("cpu", ESP.getCpuFreqMHz());
     float celsius = 0;
     const bool measured = board::readChipTemperature(celsius);

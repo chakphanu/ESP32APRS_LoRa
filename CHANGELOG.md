@@ -8,6 +8,10 @@ Released versions are on the [releases page](https://github.com/nakhonthai/ESP32
 
 Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed version number is 1.0a.
 
+### Since release candidate 3
+
+- The dashboard shows the battery of a board that has one: voltage, current, charge and solar voltage.
+
 ### Since release candidate 2
 
 - VPN from a WireGuard `.conf` file, with the own public key on the page and a fix for a narrow Allowed IPs.
@@ -98,6 +102,10 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 ### Added
 
+- **Battery on the dashboard:** a board with a battery shows VBat, and IBat and VSolar from the sensor rows bound on the
+  page WX, which are then also in the weather report on air. Batt(%) comes from the gauge of an AXP2101 only; it is
+  never worked out from the voltage. NAWS4 counts as a board with a battery. `/api/v1/system` has `battery`, and
+  `/api/v1/dashboard` has `battery_percent`.
 - **VPN from a WireGuard .conf file:** choose the file on the page VPN, then save and restart. New settings Preshared
   Key, Keepalive and Allowed IPs, the state of the tunnel with the age of the last handshake, a Reconnect button and a
   warning when the tunnel overlaps the LAN. Guide: [WireGuard for gw.in.th](docs/wireguard-gw.in.th.md).

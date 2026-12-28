@@ -183,7 +183,7 @@ dt b { display: inline-block; width: .8rem; height: .8rem; margin-right: .5rem; 
 .part-system { background: var(--off); }
 /* The dashboard: a row of numbers, then the state beside the heard stations. */
 .tiles { display: flex; flex-wrap: wrap; gap: 0; border: 2px solid var(--frame); border-radius: .5rem; text-align: center; overflow: hidden; }
-.tiles div { flex: 1 1 7rem; }
+.tiles div { flex: 1 1 7rem; min-width: max-content; }
 .tiles dt { padding: .1rem .4rem; background: var(--strip); color: #fff; font-size: .8rem; }
 .tiles dd { padding: .2rem .4rem; text-align: center; font-weight: 600; }
 .tiles small { display: block; color: var(--dim); font-size: .7rem; font-weight: 400; line-height: 1.2; }

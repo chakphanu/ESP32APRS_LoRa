@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 namespace fw::board {
 
 // The last voltage in V that measureBattery() has got, for the battery service or for a
@@ -7,6 +9,7 @@ namespace fw::board {
 struct BatterySnapshot {
     float voltage;
     bool maintenanceValid;
+    int8_t percent = -1; // Of the gauge of a PMU, with the voltage. -1: not known
 };
 
 BatterySnapshot batterySnapshot();

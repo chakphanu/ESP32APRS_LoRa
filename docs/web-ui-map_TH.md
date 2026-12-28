@@ -787,7 +787,10 @@ label กับ `web/text.js`
 | PSRAM(KByte) | ใช้ไป ว่าง และทั้งหมด เดิม: ว่างกับทั้งหมด | - |
 | SPIFFS(KByte) | ใช้ไป ว่าง และทั้งหมด เดิม: ใช้ไปกับทั้งหมด | - |
 | SD Card(MByte) |  | - |
-| VBat(V) |  | - |
+| VBat(V) | เฉพาะบอร์ดที่มี battery แถว sensor ที่ผูกเป็น VBAT ในหน้า WX ใช้แทนค่าที่บอร์ดวัด | - |
+| (ใหม่) | IBat(A): แถว sensor ที่ผูกเป็น IBAT ในหน้า WX | - |
+| (ใหม่) | Batt(%): fuel gauge ของ AXP2101 | - |
+| (ใหม่) | VSolar(V): แถว sensor ที่ผูกเป็น VSOLAR บนบอร์ดที่มี battery | - |
 | CPU(Mhz) |  | - |
 | CPU.Temp |  | - |
 

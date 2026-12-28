@@ -52,6 +52,23 @@ uint32_t analogReadMilliVolts(int)
 
 void keepTelemetryCounts() {}
 
+#if defined(TTGO_T_Beam_V1_2)
+static uint16_t pmuMillivolts;
+static int pmuPercent;
+namespace fw::board
+{
+bool readPmuBattery(uint16_t *millivolts, int *percent)
+{
+    assert(millivolts && percent);
+    if (!readOk)
+        return false;
+    *millivolts = pmuMillivolts;
+    *percent = pmuPercent;
+    return true;
+}
+}
+#endif
+
 int main(int argc, char **argv)
 {
 #if defined(NAWS4)
@@ -61,6 +78,22 @@ int main(int argc, char **argv)
     VBat_Flag = true;
     serviceBattery();
     assert(VBat == 4.25F && !VBat_Flag && adcCalls == 0);
+#elif defined(TTGO_T_Beam_V1_2)
+    const bool failure = argc > 1 && std::strcmp(argv[1], "failure") == 0;
+    readOk = !failure;
+    pmuMillivolts = 4100;
+    pmuPercent = 76;
+    serviceBattery();
+    const auto seen = fw::board::batterySnapshot();
+    if (failure)
+        assert(!seen.maintenanceValid);
+    else
+    {
+        assert(seen.maintenanceValid && seen.voltage == 4.1F && seen.percent == 76);
+        pmuPercent = -1; // No battery in the holder.
+        serviceBattery();
+        assert(fw::board::batterySnapshot().percent == -1);
+    }
 #else
     if (argc > 1 && std::strcmp(argv[1], "failure") == 0)
     {
@@ -88,6 +121,7 @@ int main(int argc, char **argv)
             const float expected = static_cast<double>(millivolts) / divisor;
             assert(VBat == expected && VBat_Flag);
             assert(adcCalls == millivolts + 1);
+            assert(fw::board::batterySnapshot().percent == -1); // A divider has no gauge.
         }
     }
 #endif

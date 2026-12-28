@@ -93,6 +93,7 @@ bool describeSystem(JsonObject &json, const Shown &shown)
     }
     json.endList();
     json.flag("modem", feature::pppos);
+    json.flag("battery", board::hasBattery);
     json.flag("log", feature::logFile);
     if constexpr (feature::syslog)
         json.flag("syslog", true);

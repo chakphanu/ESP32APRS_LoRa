@@ -156,16 +156,33 @@ export default async function dashboard(page) {
   const side = h("div", { className: "side" }, modes, links, counters, gps, setup), board = h("div", { className: "board" }, side, heard);
   heard.firstChild.after(foldButton(board));
   page.append(top, board);
-  let radios = [], loads = [];
+  let radios = [], loads = [], device, weather;
   const drawLoads = () => radios.forEach((node, i) => node.load(loads[i]));
-
-  poll(page, "dashboard", 60, (now) => {
+  // Of a board with a battery. A row bound on the page Weather wins over what the board measures.
+  const battery = () => {
+    if (!has.battery) return [];
+    const row = (key, name, digits, own) => {
+      if (!weather || !(key in weather)) return own != null && [name, own.toFixed(digits)];
+      const old = weather.old.includes(key), value = weather[key];
+      return [name, value == null ? text.unknown : value.toFixed(digits) + (old ? ", " + text.old : ""), old ? "old" : ""];
+    };
+    return [row("battery_volt", "VBat(V)", 2, device.battery), row("battery_current", "IBat(A)", 3),
+      device.battery_percent != null && ["Batt(%)", device.battery_percent], row("solar_volt", "VSolar(V)", 2)];
+  };
+  const drawTiles = () => {
+    if (!device) return;
     const memory = (used, size) => [usage(used, size), h("small", null, text.memoryParts)];
     // The device gives the free part of the RAM.
-    const tiles = [["Up Time", upTime(now.uptime)], ["RAM(KByte)", memory(now.ram_size - now.ram, now.ram_size)], now.psram_size && ["PSRAM(KByte)", memory(now.psram_size - now.psram, now.psram_size)],
-      ["SPIFFS(KByte)", now.files == null ? "--" : memory(now.files, now.files_size)], now.sd_size && ["SD Card(MByte)", (now.sd_size / 1048576).toFixed(1)],
-      now.battery != null && ["VBat(V)", now.battery.toFixed(2)], ["CPU(Mhz)", now.cpu], ["CPU.Temp(\u00b0C)", known(now.cpu_temperature)]];
-    top.replaceChildren(...tiles.filter(Boolean).map(([name, value]) => h("div", null, h("dt", null, name), h("dd", null, value))));
+    const tiles = [["Up Time", upTime(device.uptime)], ["RAM(KByte)", memory(device.ram_size - device.ram, device.ram_size)],
+      device.psram_size && ["PSRAM(KByte)", memory(device.psram_size - device.psram, device.psram_size)],
+      ["SPIFFS(KByte)", device.files == null ? "--" : memory(device.files, device.files_size)], device.sd_size && ["SD Card(MByte)", (device.sd_size / 1048576).toFixed(1)],
+      ...battery(), ["CPU(Mhz)", device.cpu], ["CPU.Temp(\u00b0C)", known(device.cpu_temperature)]];
+    top.replaceChildren(...tiles.filter(Boolean).map(([name, value, kind]) => h("div", null, h("dt", null, name), h("dd", { className: kind || "" }, value))));
+  };
+
+  poll(page, "dashboard", 60, (now) => {
+    device = now;
+    drawTiles();
     radios = now.radios.map((radio, i) => radioFacts(radio, !i));
     drawLoads();
     const setups = [...radios];
@@ -206,6 +223,11 @@ export default async function dashboard(page) {
     heard.update(now.heard);
     cards.update("statistics", now);
   });
+  if (has.battery)
+    poll(page, "weather", 10, (now) => {
+      weather = now;
+      drawTiles();
+    });
   poll(page, "gnss", 10, (now) => {
     gps.hidden = !now.enabled;
     gps.set(known(now.lat), known(now.lon), known(now.alt, " m"), known(now.satellites));

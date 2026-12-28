@@ -17,10 +17,11 @@ let stations = [
 ];
 let detail = null;
 const asked = [];
+let weather = { enabled: true, old: [] };
 globalThis.fetch = async (path) => {
   const name = path.slice(8);
   asked.push(name);
-  const answer = { system, state, statistics, dashboard: device, stations: { stations }, gnss: { enabled: false, lat: null }, "device/network": { ssid: "Home <i>" } }[name] ?? detail;
+  const answer = { system, state, statistics, dashboard: device, stations: { stations }, gnss: { enabled: false, lat: null }, "device/network": { ssid: "Home <i>" }, weather }[name] ?? detail;
   return new Response(JSON.stringify(answer ?? { error: "gone" }), { status: answer ? 200 : 404 });
 };
 const page = document.createElement("div");
@@ -35,6 +36,11 @@ const table = () => all("TR").slice(1).map((row) => row.children.map((cell) => c
 
 assert.deepEqual(all("H2").map((n) => n.textContent), ["Modes Enabled", "Network Status", "STATISTICS", "GPS Info [View]", "Radio Info", "WiFi", "LAST HEARD [RAW]"]);
 assert.ok(card("GPS").hidden);
+// A board without a battery: nothing about one, and no question about it.
+const tiles = () => [...page.all()].find((n) => n.className === "tiles").children.map((n) => n.children.map((c) => c.textContent));
+const power = () => [...page.all()].find((n) => n.className === "tiles").children.filter((n) => /^(VBat|IBat|Batt|VSolar)/.test(n.children[0].textContent))
+  .map((n) => [n.children[0].textContent, n.children[1].textContent, n.children[1].className]);
+assert.ok(power().length === 0 && !asked.includes("weather"));
 assert.deepEqual([...card("Modes").all()].filter((n) => n.className.startsWith("pill")).map((n) => n.className + n.textContent), ["pill onIGATE", "pill offDIGI", "pill offWX", "pill onTRACKER"]);
 assert.deepEqual([...card("Network").all()].filter((n) => n.className.startsWith("pill")).map((n) => n.className + n.textContent), ["pill partAPRS-IS (RX only)", "pill onVPN"]);
 assert.deepEqual(values("STATISTICS"), ["1", "2", "3", "4", "5", "6", "7/8"]);
@@ -186,5 +192,29 @@ page.replaceChildren();
 await (await import(process.env.WEB + "/dashboard.js")).default(page);
 await wait();
 assert.deepEqual(card("Network").lamps.map((n) => n.className + n.textContent), ["pill onAPRS-IS", "pill partVPN (connecting)"]);
+// The battery, only of a board that has one.
+system = { ...system, battery: true };
+const onBoard = async (dashboard, bound) => {
+  Object.assign(device, { battery: undefined, battery_percent: undefined }, dashboard);
+  weather = { enabled: false, old: [], ...bound };
+  page.replaceChildren();
+  await (await import(process.env.WEB + "/dashboard.js")).default(page);
+  await wait();
+  return power();
+};
+assert.deepEqual(await onBoard({}, {}), []);
+// What the board measures itself, with the percent of a gauge.
+assert.deepEqual(await onBoard({ battery: 3.987, battery_percent: 76 }, {}), [["VBat(V)", "3.99", ""], ["Batt(%)", "76", ""]]);
+assert.deepEqual(await onBoard({ battery: 3.987, battery_percent: 0 }, {}), [["VBat(V)", "3.99", ""], ["Batt(%)", "0", ""]]);
+// The rows that are bound on the page Weather, also with weather off.
+assert.deepEqual(await onBoard({}, { battery_volt: 13.068, battery_current: 0.0901, solar_volt: null }),
+  [["VBat(V)", "13.07", ""], ["IBat(A)", "0.090", ""], ["VSolar(V)", "--", ""]]);
+assert.deepEqual(tiles().map(([name]) => name), ["Up Time", "RAM(KByte)", "SPIFFS(KByte)", "VBat(V)", "IBat(A)", "VSolar(V)", "CPU(Mhz)", "CPU.Temp(\u00b0C)"]);
+// A bound row is the word of the user: it wins over the board, also without a value.
+assert.deepEqual(await onBoard({ battery: 3.987 }, { battery_volt: 12.5 }), [["VBat(V)", "12.50", ""]]);
+assert.deepEqual(await onBoard({ battery: 3.987 }, { battery_volt: null }), [["VBat(V)", "--", ""]]);
+// An old value is marked, and a current may flow the other way.
+assert.deepEqual(await onBoard({}, { battery_current: -0.25, solar_volt: 18.4, old: ["battery_current"] }),
+  [["IBat(A)", "-0.250, old", "old"], ["VSolar(V)", "18.40", ""]]);
 console.log("Dashboard page passed");
 process.exit(0);
