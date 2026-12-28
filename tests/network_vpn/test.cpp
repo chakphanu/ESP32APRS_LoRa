@@ -340,6 +340,34 @@ int main(int argc, char **argv)
     fw::network::vpnReleaseModem();
     assert(!coreLocked && releases == 1 && said.size() == 1 && said[0] == "I VPN: off the modem");
     netif_list = nullptr;
+    // The pages see what they saw before: the uplink and the last answer of the server.
+    handshake = 0;
+    assert(wireguard_status().state == VpnState::Connecting);
+    handshake = time(nullptr);
+    assert(wireguard_status().state == VpnState::Online);
+    handshake = time(nullptr) - 300;
+    assert(wireguard_status().state == VpnState::Offline);
+    WiFi.up = false;
+    assert(wireguard_status().state == VpnState::Waiting);
+    WiFi.up = true;
+    // It stays released until the renewal that the link of the new session asks for.
+    const int held = changes;
+    pass(60000);
+    assert(changes == held);
+    noLink = true;
+    vpnRenewAt(now + 3000);
+    pass(2999);
+    assert(changes == held);
+    pass(1);
+    assert(changes == held + 1);
+    pass(10000);
+    assert(changes == held + 2);
+    noLink = false;
+    const int before_renewal = connects;
+    pass(10000);
+    assert(changes == held + 3 && connects == before_renewal + 1);
+    pass(10000);
+    assert(changes == held + 3);
 
     handshake = 0;
     config.vpn = false;

@@ -3,6 +3,7 @@
 #include "main.h"
 #include "millis_timer.h"
 #include "network/modem.h"
+#include "vpn_fsm.h"
 #include <Arduino.h>
 #include <WiFi.h>
 #include <algorithm>
@@ -20,13 +21,24 @@ extern "C" {
 #include "wireguard-platform.h"
 }
 
+using fw::network::VpnCore;
+using fw::network::VpnPhase;
+using fw::network::VpnReason;
+
 namespace {
 
 struct netif wg_netif_struct = {};
 struct netif *wg_netif = NULL;
 uint8_t wireguard_peer_index_local = WIREGUARDIF_INVALID_INDEX;
 MillisTimer renewTimer;
-bool connected = false; // The tunnel follows the present uplink.
+
+VpnCore tunnel; // Only taskNetwork uses it.
+std::atomic<uint16_t> shownState{0}; // Its phase and reason, for the pages.
+
+void publish()
+{
+    shownState = static_cast<uint16_t>(static_cast<unsigned>(tunnel.phase()) << 8 | static_cast<unsigned>(tunnel.reason()));
+}
 
 // What the log tells about the server. The names are those of the setup.
 char peerName[sizeof(config.wg_peer_address)];
@@ -34,17 +46,13 @@ uint16_t peerPort;
 uint32_t lookedMs, warnedMs;
 constexpr uint32_t firstWarnMs = 60000, longestWarnMs = 600000;
 uint32_t warnEveryMs = firstWarnMs; // Doubles with each warning.
-bool answered = false;
 
-// The tunnel waits for an uplink and the address of its server.
-bool setUpWaits = false;
+// While the tunnel waits for an uplink and the address of its server.
 MillisTimer setUpTimer;
 constexpr uint32_t firstSetUpMs = 2000, longestSetUpMs = 60000;
 uint32_t setUpAgainMs = firstSetUpMs; // Doubles with each failure.
 
 // For wireguard_status().
-bool badKey = false;    // lwIP or the library refused a key.
-bool noAddress = false; // The name of the server led nowhere.
 bool overlap = false;
 uint32_t tunnelAddress, tunnelMask;
 std::atomic<bool> reconnectAsked{false};
@@ -83,7 +91,8 @@ void allowedNetwork(const char *text, ip_addr_t &address, ip_addr_t &mask)
     IP_ADDR4(&mask, bits >> 24, bits >> 16 & 255, bits >> 8 & 255, bits & 255);
 }
 
-void setUp(const IPAddress &hostIp)
+// None when the tunnel is made, else why not.
+VpnReason setUp(const IPAddress &hostIp)
 {
     struct wireguardif_init_data wg;
     struct wireguardif_peer peer;
@@ -108,7 +117,7 @@ void setUp(const IPAddress &hostIp)
         if (wireguard_platform_init() != ESP_OK)
         {
             log_e("VPN: no random numbers");
-            return;
+            return VpnReason::NoRandom;
         }
         // Register the new WireGuard network interface with lwIP
         LOCK_TCPIP_CORE();
@@ -125,8 +134,7 @@ void setUp(const IPAddress &hostIp)
         if (wg_netif == NULL)
         {
             log_e("VPN: no tunnel, check the private key");
-            badKey = true;
-            return;
+            return VpnReason::BadKey;
         }
     }
 
@@ -140,8 +148,7 @@ void setUp(const IPAddress &hostIp)
         if (!wireguard_base64_decode(config.wg_preshared_key, preshared, &length) || length != sizeof(preshared))
         {
             log_e("VPN: check the preshared key");
-            badKey = true;
-            return;
+            return VpnReason::BadKey;
         }
         peer.preshared_key = preshared;
     }
@@ -166,8 +173,8 @@ void setUp(const IPAddress &hostIp)
     serverAddress = ip_2_ip4(&peer_address)->addr;
     lookedMs = warnedMs = askedMs = millis();
     warnEveryMs = firstWarnMs;
-    answered = false;
     lookForOverlap();
+    return VpnReason::None;
 }
 
 uint32_t twice(uint32_t waitMs, uint32_t longestMs) { return waitMs < longestMs / 2 ? waitMs * 2 : longestMs; }
@@ -176,15 +183,14 @@ void trySetUp()
 {
     IPAddress server;
     const bool uplink = WiFi.isConnected() || fw::network::modemUp();
-    setUpWaits = !uplink || !WiFi.hostByName(config.wg_peer_address, server);
-    noAddress = uplink && setUpWaits;
-    badKey = false;
-    if (!setUpWaits)
+    if (uplink && WiFi.hostByName(config.wg_peer_address, server))
     {
-        setUp(server);
-        connected = true;
+        tunnel.setUp(setUp(server), millis());
+        publish();
         return;
     }
+    tunnel.waitForSetUp(uplink ? VpnReason::NoAddress : VpnReason::NoUplink, millis());
+    publish();
     if (uplink)
         log_w("VPN: no address found for %s", config.wg_peer_address);
     setUpTimer.restart(millis(), setUpAgainMs);
@@ -227,9 +233,9 @@ void watchServer()
     const bool answers = wireguard_connected();
     if (!answers && now - askedMs >= askAgainMs)
         askForServer(false);
-    if (answers != answered)
+    if (tunnel.answers(answers, now))
     {
-        answered = answers;
+        publish();
         warnedMs = now;
         warnEveryMs = firstWarnMs;
         if (answers)
@@ -270,16 +276,15 @@ VpnStatus wireguard_status()
 {
     if (!config.vpn)
         return {VpnState::Off, -1, false};
-    if (badKey)
-        return {VpnState::BadKey, -1, false};
+    const uint16_t shown = shownState;
+    const auto phase = static_cast<VpnPhase>(shown >> 8);
+    const auto reason = static_cast<VpnReason>(shown & 0xFF);
     const bool uplink = WiFi.isConnected() || fw::network::modemUp();
-    if (wg_netif == NULL)
-        return {noAddress && uplink ? VpnState::NoAddress : VpnState::Waiting, -1, false};
+    if (reason == VpnReason::BadKey || !fw::network::vpnHasTunnel(phase))
+        return {fw::network::vpnState(phase, reason, uplink, false, false), -1, false};
     const time_t last = lastHandshake();
     const int32_t age = last ? static_cast<int32_t>(time(nullptr) - last) : -1;
-    const VpnState state = !uplink ? VpnState::Waiting : !last ? VpnState::Connecting
-                           : age <= longestSilence ? VpnState::Online : VpnState::Offline;
-    return {state, age, overlap};
+    return {fw::network::vpnState(phase, reason, uplink, last != 0, age <= longestSilence), age, overlap};
 }
 
 void wireguard_reconnect() { reconnectAsked = true; }
@@ -313,7 +318,7 @@ void vpnClockSet()
 
 void vpnRenewAt(uint32_t atMs)
 {
-    connected = false;
+    tunnel.move();
     const uint32_t now = millis();
     const int32_t left = atMs - now;
     renewTimer.restart(now, left > 0 ? left : 0);
@@ -332,8 +337,11 @@ void vpnReleaseModem()
             released |= wireguardif_release(wg_netif, netif_get_index(link));
     }
     UNLOCK_TCPIP_CORE();
-    if (released)
-        log_i("VPN: off the modem");
+    if (!released)
+        return;
+    tunnel.released(millis());
+    publish();
+    log_i("VPN: off the modem");
 }
 
 void vpnService()
@@ -342,19 +350,19 @@ void vpnService()
     {
         if (wg_netif != NULL)
         {
-            connected = false;
+            tunnel.move();
             renewTimer.restart(millis(), 0);
         }
-        else if (setUpWaits)
+        else if (tunnel.waitsForSetUp())
         {
             setUpAgainMs = firstSetUpMs;
             setUpTimer.restart(millis(), 0);
         }
     }
     watchServer();
-    if (setUpWaits && config.vpn && !wireguard_active() && setUpTimer.due(millis()))
+    if (tunnel.waitsForSetUp() && config.vpn && !wireguard_active() && setUpTimer.due(millis()))
         trySetUp();
-    if (!renewTimer.due(millis()) || connected || !config.vpn)
+    if (!renewTimer.due(millis()) || !tunnel.moves() || !config.vpn)
         return;
     renewTimer.restart(millis(), 10000);
     log_d("RENEW Device Wireguard VPN!");
@@ -365,12 +373,15 @@ void vpnService()
         UNLOCK_TCPIP_CORE();
         if (moved != ERR_OK)
         {
+            tunnel.noLink(millis());
+            publish();
             log_w("VPN: no link for the tunnel, trying again");
             return; // the timer is set
         }
         askForServer(true);
     }
-    connected = true;
+    tunnel.moved(millis());
+    publish();
 }
 
 } // namespace fw::network
