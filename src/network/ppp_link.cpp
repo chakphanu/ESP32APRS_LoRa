@@ -16,7 +16,7 @@ fw::network::PppStatus stateSnapshot;
 
 // modemUp() answers from this: PPP.end() frees what PPP.connected() reads.
 constexpr uint8_t linkUpBit = 1, linkClosedBit = 2;
-std::atomic<uint8_t> link{0};
+std::atomic<uint8_t> linkBits{0};
 
 class StatusGuard
 {
@@ -31,7 +31,7 @@ public:
 
 namespace fw::network {
 
-bool modemUp() { return link.load() == linkUpBit; }
+bool modemUp() { return linkBits.load() == linkUpBit; }
 
 ModemState modemState()
 {
@@ -62,14 +62,14 @@ bool modemEnabled() { return config.ppp_enable; }
 void publishPppUp(bool up)
 {
     if (up)
-        link.fetch_or(linkUpBit);
+        linkBits.fetch_or(linkUpBit);
     else
-        link.fetch_and(static_cast<uint8_t>(~linkUpBit));
+        linkBits.fetch_and(static_cast<uint8_t>(~linkUpBit));
 }
 
-void closePppLink() { link.store(linkClosedBit); }
+void closePppLink() { linkBits.store(linkClosedBit); }
 
-void openPppLink() { link.store(0); }
+void openPppLink() { linkBits.store(0); }
 
 void publishPppState(const fw::network::PppStatus &status)
 {
