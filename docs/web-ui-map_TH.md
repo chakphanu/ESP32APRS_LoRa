@@ -988,6 +988,7 @@ label กับ `web/text.js`
 | PSRAM | ใช้ไป ว่าง และทั้งหมด เดิม: ว่างกับทั้งหมด | - |
 | FILE SYSTEM | ใช้ไป ว่าง และทั้งหมด เดิม: ใช้ไปกับทั้งหมด | - |
 | - | Last Restart. สาเหตุที่เครื่องเริ่มทำงาน | - |
+| - | Last Crash. task, build และ address ของ crash ครั้งล่าสุด | - |
 
 ### Developer/Support Information
 

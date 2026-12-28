@@ -1,4 +1,5 @@
 #include "diag.h"
+#include "app/crash_report.h"
 #include "app/restart.h"
 #include "app/task_stacks.h"
 #include "system_stacks.h"
@@ -78,7 +79,13 @@ void logBootDiagnostics()
     readStartCause();
     const unsigned heap = ESP.getFreeHeap();
     if (startAfterFault())
+    {
         log_e("Start after: %s, free heap %u byte", startCause(), heap);
+        char crash[crashReportSize];
+        describeCrash(crash);
+        if (crash[0])
+            log_e("Last crash: %s", crash);
+    }
     else
         log_i("Start after: %s, free heap %u byte", startCause(), heap);
 

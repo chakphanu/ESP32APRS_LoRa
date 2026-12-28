@@ -16,7 +16,7 @@ export default async function about(page) {
   const cards = [
     list(text.systemInfo, aboutRows.system, now.board, `V${now.version}${now.build}`, now.rf, now.chip, now.revision, now.chip_id, now.flash / 1024 + " KByte",
       now.psram_chip == null ? "--" : now.psram_chip ? now.psram_chip / 1048576 + " MByte" : "none",
-      usage(now.psram - now.psram_free, now.psram) + " KByte", now.files == null ? "--" : usage(now.files_used, now.files) + " KByte", now.start_cause),
+      usage(now.psram - now.psram_free, now.psram) + " KByte", now.files == null ? "--" : usage(now.files_used, now.files) + " KByte", now.start_cause, now.last_crash),
     list(text.developer, author.map(([name]) => name), ...author.map(([, words, address]) => (address ? link(address, words) : words))),
     list(text.wifiStatus, aboutRows.wifi, wifiModes[now.wifi] + (now.standard && ` (802.11${now.standard})`), now.mac, now.channel, now.tx_power + " dBm", now.ssid, now.ip, now.gateway, now.dns),
   ];

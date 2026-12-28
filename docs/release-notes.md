@@ -357,6 +357,11 @@ restart timer, low memory, power on or the reset button, a low supply voltage, a
 tell power on from the reset button. `unknown software restart` means that no reason was stored, as after the first
 update to this version. In `/api/v1/device/about` it is `start_cause`.
 
+Last Crash on the same page shows what the chip kept in flash of the last crash: the task, the build, the cause and the
+addresses for `addr2line` with the `.elf` file of that build. It stays over restarts and updates until the next crash.
+After a crash the log has it too. Boards with 4 MB of flash have no room for it and show `-`. In the API it is
+`last_crash`.
+
 ### Restart at low memory
 
 The ESP32 and ESP32-S3 restart by themselves when less than 40,000 bytes of RAM are free at three looks, 10 s apart.

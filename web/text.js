@@ -127,7 +127,7 @@ export const userColumns = ["Owner", "Byte", "Share", "Kind"];
 export const stackColumns = ["Task", "Used at most", "Size", "Free"];
 
 export const aboutRows = {
-  system: ["Hardware Version:", "Firmware Version:", "RF Module:", "ESP32 Model:", "Revision:", "Chip ID:", "Flash:", "PSRAM in Chip (eFuse):", "PSRAM used/free/total:", "FILE SYSTEM used/free/total:", "Last Restart:"],
+  system: ["Hardware Version:", "Firmware Version:", "RF Module:", "ESP32 Model:", "Revision:", "Chip ID:", "Flash:", "PSRAM in Chip (eFuse):", "PSRAM used/free/total:", "FILE SYSTEM used/free/total:", "Last Restart:", "Last Crash:"],
   wifi: ["Mode:", "MAC:", "Channel:", "TX Power:", "SSID:", "Local IP:", "Gateway IP:", "DNS:"],
   modem: ["Manufacturer:", "Model:", "IMEI:", "IMSI:", "Operator:", "RSSI:", "IP:", "Gateway:"],
 };

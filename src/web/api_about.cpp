@@ -5,6 +5,7 @@
 #include "json_object.h"
 #include "login.h"
 #include "storage_room.h"
+#include "app/crash_report.h"
 #include "app/power_activity.h"
 #include "app/restart.h"
 #include "board/chip_psram.h"
@@ -33,6 +34,9 @@ void describeChip(JsonObject &json)
     json.number("revision", ESP.getChipRevision());
     json.text("chip_id", text);
     json.text("start_cause", startCause());
+    char crash[crashReportSize];
+    describeCrash(crash);
+    json.text("last_crash", crash);
     json.number("flash", ESP.getFlashChipSize());
     json.number("psram_free", ESP.getFreePsram());
     json.number("psram", ESP.getPsramSize());
@@ -91,7 +95,7 @@ void sendAbout(AsyncWebServerRequest *request)
         return askLogin(request);
     fw::power::noteStandbyActivity();
     // Each byte of a name from outside may need six characters.
-    constexpr size_t capacity = 1536 + 6 * (32 + sizeof(network::ModemInfo));
+    constexpr size_t capacity = 1536 + crashReportSize + 6 * (32 + sizeof(network::ModemInfo));
     const std::shared_ptr<char[]> text(new (std::nothrow) char[capacity]);
     if (!text)
         return sendBusy(request);

@@ -990,6 +990,7 @@ The space is above the list of the files.
 | PSRAM | Used, free and total. Before: free and total | - |
 | FILE SYSTEM | Used, free and total. Before: used and total | - |
 | - | Last Restart. Why the device started | - |
+| - | Last Crash. The task, the build and the addresses of the last crash | - |
 
 ### Developer/Support Information
 

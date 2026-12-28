@@ -1,4 +1,5 @@
 #include "api_about.h"
+#include "app/crash_report.h"
 #include "app/firmware_update.h"
 #include "app/power_activity.h"
 #include "app/restart.h"
@@ -118,7 +119,7 @@ static void testAbout()
     WiFi.name.clear();
     std::string all = talk("GET /api/v1/device/about");
     assert(has(all, "\"board\":\"LilyGo T-Beam-1W\",\"file\":\"TBEAM_S3_1W\",\"version\":\"0.9\",\"build\":\"e\",\"rf\":\"SX1262\""));
-    assert(has(all, "\"start_cause\":\"user request (web)\""));
+    assert(has(all, "\"start_cause\":\"user request (web)\",\"last_crash\":\"\""));
     assert(has(all, "\"chip_id\":\"00AB00000001\"") && has(all, "\"standard\":\"bgnlr\"") && has(all, "\"tx_power\":19.5,\"ssid\":\"\""));
     assert(has(all, "\"modem_rssi\":null") && has(all, "\"files_used\":4294967295,\"files\":4294967295"));
     formats = true;
@@ -127,6 +128,8 @@ static void testAbout()
     // The longest texts, each byte escaped, and no terminator in the fields of the modem.
     std::memset(static_cast<void *>(&modem), 1, sizeof(modem));
     WiFi.name = std::string(32, '\1');
+    static const std::string crash(crashReportSize - 1, 'r');
+    lastCrash = crash.c_str();
     config.rf.type = 200;
     all = talk("GET /api/v1/device/about");
     std::string longest;
