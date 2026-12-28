@@ -8,6 +8,12 @@ Released versions are on the [releases page](https://github.com/nakhonthai/ESP32
 
 Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed version number is 1.0a.
 
+### Since release candidate 2
+
+- VPN from a WireGuard `.conf` file, with the own public key on the page and a fix for a narrow Allowed IPs.
+- The APRS symbols of LAST HEARD come from the device, and a button gives that table the whole width.
+- Fixes from a review of the code: hangs, lost packets, settings after a file error, and stale data.
+
 ### Breaking changes
 
 These parts are not backward compatible with `main`.
@@ -95,6 +101,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 - **VPN from a WireGuard .conf file:** choose the file on the page VPN, then save and restart. New settings Preshared
   Key, Keepalive and Allowed IPs, the state of the tunnel with the age of the last handshake, a Reconnect button and a
   warning when the tunnel overlaps the LAN. Guide: [WireGuard for gw.in.th](docs/wireguard-gw.in.th.md).
+- The page VPN fills its fields with the values of the chosen file, and shows the own public key, which the server
+  must be told.
 - **Truncate Long Frames**, a setting of each radio for an SX127x with G3RUH or GFSK. Such a radio sends at most 64
   bytes without DIO1, and radio 2 always. A longer frame is not sent, as before; with the box ticked the information
   field is shortened and the frame is encoded again. The page Radio warns of the limit. Off by default.
@@ -207,6 +215,19 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
   no longer restarts the device. The light VPN is green only while the server answers.
 - **Online update:** the page About calls a version new only when it is newer, not when it is another one.
 - **Builds:** `esp32_c6_devkit` and `BV5DJ-board` build now. They never did before.
+- **VPN, Allowed IPs:** a received packet is checked by its source. The library compared its destination, so with the
+  address of one host everything sent to the device was dropped while the handshake still succeeded.
+- **APRS, 256 bytes:** an information field of 256 bytes is accepted, as APRS101 allows.
+- **PPPoS:** the reset pulse of the driver had the wrong level, so a modem with a reset pin could stay in reset.
+- **72x40 OLED:** the sensor screen drew rows below the display. It shows four rows.
+- **Waits and retries:** waits for the radio and sensors have a limit, failed tasks and Bluetooth start again, and
+  Web, MQTT and syslog connections that stall or fail recover.
+- **Settings and files:** a partition is formatted only when it is clearly erased, a setting that is left out keeps
+  its value, and a factory image with wrong offsets or sizes is refused.
+- **Bad input:** acknowledgements with a misplaced separator, Modbus replies with a wrong CRC, too long KISS frames,
+  incomplete GNSS sentences and telemetry out of range are dropped.
+- **Stale data:** old sensor values, altitude and time of the GNSS receiver are not reported or used for the clock,
+  and a weather report that was refused is sent again with its rain.
 
 ### Security
 
@@ -222,11 +243,13 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 ### Known limits
 
-- **Tested on hardware:** the T-Beam S3 1W, with two boards for one hour as IGate and station. The last changes to the
-  Bluetooth PIN are tested only on a computer. The other environments build, but were not tried on their boards.
+- **Tested on hardware:** the T-Beam S3 1W, with two boards for one hour as IGate and station, and a NAWS4 as IGate
+  with PPPoS and a WireGuard tunnel. The last changes to the Bluetooth PIN are tested only on a computer. The other
+  environments build, but were not tried on their boards.
 - Bluetooth does not work on the classic ESP32 (`ttgo-lora32-v1_8MB`, `esp32-sh1106_8MB`).
 - The coding rate of an SX126x, and with it the airtime of its frames, is not tried on hardware.
 - A phone that connects over Bluetooth and never pairs keeps other phones out while it is connected.
 - A stronger open WiFi network with the name of yours can make the first connection fail.
+- Opened over HTTPS, as through a VPN hub, the live packets and GNSS views get no data: they use `ws://` on port 81.
 - The firmware takes about 21 to 24 KB more static RAM and about 5 % less flash (T-Beam S3 1W and T-Beam V1.2,
   compared with the code before the split).
