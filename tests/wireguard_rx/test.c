@@ -190,7 +190,7 @@ static const struct netif *moves(enum link station, enum link modem)
     links[2].netif.ip_addr = ip(127, 0, 0, 1);
     bound = NULL;
     const err_t result = wireguardif_changedevice(&netif);
-    assert((result == ERR_OK) == (bound != NULL) && device.underlying_netif == bound);
+    assert((result == ERR_OK) == (bound != NULL));
     return bound;
 }
 

@@ -101,8 +101,8 @@ static err_t wireguardif_peer_output(struct netif *netif, struct pbuf *q, struct
 	struct wireguard_device *device = (struct wireguard_device *)netif->state;
 	// Send to last know port, not the connect port
 	//TODO: Support DSCP and ECN - lwip requires this set on PCB globally, not per packet
-	// Not by device->underlying_netif: PPP frees its netif when the modem starts over. The socket
-	// knows the number of the netif, and lwIP answers ERR_RTE when that one is gone.
+	// No pointer to the netif below is kept: PPP frees its own when the modem starts over. The
+	// socket knows the number, and lwIP answers ERR_RTE when that netif is gone.
 	return udp_sendto(device->udp_pcb, q, &peer->ip, peer->port);
 }
 
@@ -1036,7 +1036,6 @@ err_t wireguardif_init(struct netif *netif) {
 					device = (struct wireguard_device *)mem_calloc(1, sizeof(struct wireguard_device));
 					if (device) {
 						device->netif = netif;
-						device->underlying_netif = underlying_netif;
 						udp_bind_netif(udp, underlying_netif);
 
 						device->udp_pcb = udp;
@@ -1169,8 +1168,7 @@ err_t wireguardif_changedevice(struct netif *netif) {
 	struct wireguard_device *device = (struct wireguard_device *)netif->state;
 
 	if(device && device->udp_pcb) {
-		device->underlying_netif = underlying_netif;
-		udp_bind_netif(device->udp_pcb, device->underlying_netif);
+		udp_bind_netif(device->udp_pcb, underlying_netif);
 		// The timer of wireguardif_init() goes on. Another one here would stay for good.
 	}
 	return result;
