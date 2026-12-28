@@ -38,18 +38,21 @@ u16_t pbuf_copy_partial(const struct pbuf *p, void *to, u16_t length, u16_t offs
     return length;
 }
 err_t ip_input(struct pbuf *p, struct netif *netif) { (void)netif; ++delivered; pbuf_free(p); return ERR_OK; }
-// The links as lwIP and esp_netif know them: the station first, then the modem. A station
-// that was turned off beside the access point stays registered in esp_netif, is gone in
-// lwIP, and esp_netif still answers ESP_OK and writes no name.
+// The links as lwIP and esp_netif know them: the station first, then the modem. As in the IDF,
+// esp_netif looks a name up by the number of the netif and answers ESP_OK in any case:
+// - a station that was never started has the number 0, which is that of the loopback;
+// - one that was turned off beside the access point has a number that lwIP no longer knows,
+//   and no name is written.
 struct esp_netif_obj { const char *key; bool registered; struct netif netif; bool listed; };
-static struct esp_netif_obj links[2] = {{"WIFI_STA_DEF", false, {.name = {'s', 't'}}, false},
-                                        {"PPP_DEF", false, {.name = {'p', 'p'}}, false}};
+static struct esp_netif_obj links[3] = {{"WIFI_STA_DEF", false, {.name = {'s', 't'}}, false},
+                                        {"PPP_DEF", false, {.name = {'p', 'p'}}, false},
+                                        {"", false, {.name = {'l', 'o'}}, true}};
 static const struct netif *bound;
 
 struct netif *netif_find(const char *name)
 {
-    for (unsigned i = 0; i < 2; ++i)
-        if (links[i].listed && !strncmp(name, links[i].netif.name, 2))
+    for (unsigned i = 0; i < 3; ++i)
+        if (links[i].listed && !strncmp(name, links[i].netif.name, 2) && name[2] == '0' + links[i].netif.num)
             return &links[i].netif;
     return NULL;
 }
@@ -79,8 +82,13 @@ esp_err_t esp_netif_get_netif_impl_name(esp_netif_t *netif, char *name)
 {
     if (!netif)
         return ESP_FAIL;
-    if (netif->listed)
-        memcpy(name, netif->netif.name, 2);
+    for (unsigned i = 0; i < 3; ++i)
+        if (links[i].listed && links[i].netif.num == netif->netif.num)
+        {
+            memcpy(name, links[i].netif.name, 2);
+            name[2] = '0' + links[i].netif.num;
+            name[3] = 0;
+        }
     return ESP_OK;
 }
 const char *esp_err_to_name(esp_err_t error) { (void)error; return ""; }
@@ -134,12 +142,13 @@ static bool passes(ip4_addr_t allowed, ip4_addr_t mask, ip4_addr_t source, ip4_a
     return delivered == before + 1;
 }
 
-enum link { gone, kept, noAddress, up }; // kept: registered in esp_netif alone
+enum link { gone, idle, kept, noAddress, up }; // idle: never started, kept: started once
 
 static void set(unsigned i, enum link state)
 {
     links[i].registered = state != gone;
     links[i].listed = state == noAddress || state == up;
+    links[i].netif.num = state == idle ? 0 : 1 + i;
     const ip4_addr_t address = ip(192, 0, 2, 10 + i), none = ip(0, 0, 0, 0);
     links[i].netif.ip_addr = state == up ? address : none;
 }
@@ -155,6 +164,7 @@ static const struct netif *moves(enum link station, enum link modem)
     device.udp_pcb = socket;
     set(0, station);
     set(1, modem);
+    links[2].netif.ip_addr = ip(127, 0, 0, 1);
     bound = NULL;
     const err_t result = wireguardif_changedevice(&netif);
     assert((result == ERR_OK) == (bound != NULL) && device.underlying_netif == bound);
@@ -168,6 +178,8 @@ static void testUplink(void)
     assert(moves(up, gone) == station);
     assert(moves(noAddress, up) == modem); // the access point of the station is away
     assert(moves(gone, up) == modem);      // no station since the start
+    assert(moves(idle, up) == modem);      // the station is off since the start
+    assert(moves(idle, gone) == NULL);
     assert(moves(kept, up) == modem);      // the station was turned off beside the access point
     assert(moves(kept, gone) == NULL);
     assert(moves(noAddress, noAddress) == NULL);

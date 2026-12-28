@@ -952,17 +952,21 @@ static void wireguardif_tmr(void *arg) {
 
 
 #if (!defined(ESP8266) || defined(IDF_VER)) && !defined(LIBRETINY)
-// The link under the tunnel: the station, else the modem, each only with an address. A link
-// that lwIP does not have any more can still be registered in esp_netif, which then answers
-// ESP_OK and writes no name. So only a netif that is found counts.
+// The link under the tunnel: the station, else the modem, each only with an address.
+// esp_netif looks a name up by the number of the netif and answers ESP_OK in any case. A station
+// that was never started has the number 0 and gets the name of another netif, such as the
+// loopback; one that was turned off gets none. So the kind of the netif must match as well.
 static struct netif *wireguardif_uplink(void) {
-	static const char *const keys[] = {"WIFI_STA_DEF", "PPP_DEF"};
-	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+	static const struct { const char *key; char kind[2]; } links[] = {
+		{"WIFI_STA_DEF", {'s', 't'}}, {"PPP_DEF", {'p', 'p'}}
+	};
+	for (size_t i = 0; i < sizeof(links) / sizeof(links[0]); i++) {
 		char name[8] = {0,};
-		if (esp_netif_get_netif_impl_name(esp_netif_get_handle_from_ifkey(keys[i]), name) != ESP_OK)
+		if (esp_netif_get_netif_impl_name(esp_netif_get_handle_from_ifkey(links[i].key), name) != ESP_OK)
 			continue;
 		struct netif *link = netif_find(name);
-		if (link != NULL && !ip_addr_isany(&link->ip_addr))
+		if (link != NULL && link->name[0] == links[i].kind[0] && link->name[1] == links[i].kind[1]
+				&& !ip_addr_isany(&link->ip_addr))
 			return link;
 	}
 	return NULL;
