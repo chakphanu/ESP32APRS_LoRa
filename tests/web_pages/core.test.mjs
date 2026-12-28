@@ -145,6 +145,13 @@ await settle();
 assert.deepEqual(active(), ["DashBoard"]);
 assert.match(main.textContent, /^DashBoard . Packets/);
 assert.equal(main.children[0].children[0].href, "#/dashboard");
+// The card of syslog tells the menu about the page Logging.
+listeners.logpage({ detail: true });
+assert.match(nav.textContent, /SystemLoggingMemory/);
+assert.deepEqual(active(), ["DashBoard"]);
+listeners.logpage({ detail: false });
+assert.ok(!nav.textContent.includes("Logging"));
+assert.deepEqual(active(), ["DashBoard"]);
 // Names that every object has are no pages.
 globalThis.location.hash = "#/constructor";
 moved();

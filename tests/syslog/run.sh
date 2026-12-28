@@ -11,5 +11,7 @@ for cxx in "${CXX:-g++}" "${CLANGXX:-clang++}"; do
             src/app/log_lines.cpp src/network/syslog.cpp src/network/syslog_format.cpp tests/syslog/test.cpp tests/memory_ledger/stub.cpp -o "$tmp/test"
         "$tmp/test"
         "$tmp/test" off
+        "$tmp/test" late
+        "$tmp/test" late page
     done
 done

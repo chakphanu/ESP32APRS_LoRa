@@ -4,6 +4,8 @@
 #include "config.h"
 #include "request_guard.h"
 #include <ESPAsyncWebServer.h>
+#include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
 #include <cassert>
 #include <cstdarg>
 #include <cstdio>
@@ -251,6 +253,48 @@ static void testNoMemory()
     assert(get().substr(0, 3) == "200");
 }
 
+// Off: nothing is kept and the RAM is back. On: the lines from then on.
+static void testSwitch()
+{
+    fw::logging::Line line;
+    assert(fw::logging::newest() && heapBlocks == 1);
+    fw::logging::stop();
+    __wrap_log_printf("[%6u][E][a.cpp:8] f(): nobody keeps this\r\n", 8u);
+    fw::logging::endStart();
+    assert(!heapBlocks && !fw::logging::newest() && !fw::logging::next(0, line) && rows(get()).empty());
+    fw::logging::stop();
+
+    fw::logging::start();
+    fw::logging::start();
+    assert(heapBlocks == 1 && !fw::logging::newest());
+    __wrap_log_printf("[%6u][E][a.cpp:9] f(): kept again\r\n", 9u);
+    assert(fw::logging::newest() == 1 && rows(get()).size() == 1);
+
+    // Stopped between the claim of a line and its text: its writer frees the buffer.
+    afterUnlock = [] {
+        fw::logging::stop();
+        assert(heapBlocks == 1 && !fw::logging::newest());
+    };
+    __wrap_log_printf("[%6u][E][a.cpp:10] f(): being written\r\n", 10u);
+    assert(!afterUnlock && !heapBlocks);
+
+    // Started again before that writer is done: the buffer stays.
+    fw::logging::start();
+    afterUnlock = [] {
+        fw::logging::stop();
+        fw::logging::start();
+    };
+    __wrap_log_printf("[%6u][E][a.cpp:11] f(): kept after all\r\n", 11u);
+    assert(heapBlocks == 1 && fw::logging::newest() == 1);
+
+    fw::logging::stop();
+    noHeap = true;
+    fw::logging::start();
+    __wrap_log_printf("[%6u][E][a.cpp:12] f(): no memory\r\n", 12u);
+    assert(!heapBlocks && !fw::logging::newest());
+    noHeap = false;
+}
+
 int main()
 {
     std::strcpy(config.http_username, "admin");
@@ -258,6 +302,7 @@ int main()
     fw::web::guardRequests(server);
     fw::web::registerLogApi(server);
     server.begin();
+    assert(heapBlocks == 1); // Taken before main(): the core logs before setup() too.
     fw::logging::endStart(); // The sender does this on the device.
     testLogin();
     testAfter();
@@ -266,4 +311,5 @@ int main()
     testImportant();
     testTimes();
     testNoMemory();
+    testSwitch();
 }

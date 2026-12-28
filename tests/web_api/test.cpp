@@ -323,8 +323,10 @@ int main()
     const std::string longest = get("/api/v1/system");
     assert(has(longest, "\\u0001\",\"version\"") && has(longest, "\"vpn\":true,\"mqtt\":true,\"bluetooth\":true,\"radio2\":"));
     const std::string wired = fw::board::profile.wired ? "true" : "false";
-    assert(has(longest, (",\"modem\":true,\"battery\":true,\"log\":false,\"syslog\":true,\"display\":false,\"wired_pins\":" + wired + ",\"free_pins\":[0,39,47],\"uarts\":3,\"i2c_buses\":2}").c_str()));
+    assert(has(longest, (",\"modem\":true,\"battery\":true,\"log\":false,\"syslog\":true,\"log_page\":false,\"display\":false,\"wired_pins\":" + wired + ",\"free_pins\":[0,39,47],\"uarts\":3,\"i2c_buses\":2}").c_str()));
     std::strcpy(config.host_name, "my \"node\"");
+    config.syslog_log_page = true;
+    assert(has(get("/api/v1/system"), "\"syslog\":true,\"log_page\":true,"));
 
     assert(get("/api/v1/state") == "{\"commands_insecure\":false,\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"
                                    "\"aprs_is_rx\":false,\"aprs_is_state\":\"off\",\"vpn\":false,\"vpn_waits\":false,\"vpn_state\":\"off\",\"vpn_handshake\":null,\"vpn_overlap\":false,\"ppp\":false,\"mqtt\":false}");

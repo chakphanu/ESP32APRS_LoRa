@@ -530,6 +530,7 @@
 2024-12-v0.4: syslogHost is new: ""    <naws4-esp32s3>
 2024-12-v0.4: syslogPort is new: 514    <naws4-esp32s3>
 2024-12-v0.4: syslogLevel is new: 3    <naws4-esp32s3>
+2024-12-v0.4: syslogLogPage is new: false    <naws4-esp32s3>
 2024-12-v0.4: msgRf2 is new: false    <naws4-esp32s3>
 2025-08-v0.6: rf1Enable is new: false    <naws4-esp32s3>
 2025-08-v0.6: rf1Type is new: 0    <naws4-esp32s3>
@@ -580,6 +581,7 @@
 2025-08-v0.6: syslogHost is new: ""    <naws4-esp32s3>
 2025-08-v0.6: syslogPort is new: 514    <naws4-esp32s3>
 2025-08-v0.6: syslogLevel is new: 3    <naws4-esp32s3>
+2025-08-v0.6: syslogLogPage is new: false    <naws4-esp32s3>
 2025-08-v0.6: msgRf2 is new: false    <naws4-esp32s3>
 2026-02-v0.7: rf1Enable is new: false    <naws4-esp32s3>
 2026-02-v0.7: rf1Type is new: 0    <naws4-esp32s3>
@@ -626,6 +628,7 @@
 2026-02-v0.7: syslogHost is new: ""    <naws4-esp32s3>
 2026-02-v0.7: syslogPort is new: 514    <naws4-esp32s3>
 2026-02-v0.7: syslogLevel is new: 3    <naws4-esp32s3>
+2026-02-v0.7: syslogLogPage is new: false    <naws4-esp32s3>
 2026-02-v0.7: msgRf2 is new: false    <naws4-esp32s3>
 2026-12-19-v0.9: rf1Enable is new: false    <naws4-esp32s3>
 2026-12-19-v0.9: rf1Type is new: 0    <naws4-esp32s3>
@@ -672,6 +675,7 @@
 2026-12-19-v0.9: syslogHost is new: ""    <naws4-esp32s3>
 2026-12-19-v0.9: syslogPort is new: 514    <naws4-esp32s3>
 2026-12-19-v0.9: syslogLevel is new: 3    <naws4-esp32s3>
+2026-12-19-v0.9: syslogLogPage is new: false    <naws4-esp32s3>
 2026-12-19-v0.9: msgRf2 is new: false    <naws4-esp32s3>
 2026-12-22-sensor-units: rf1Enable is new: false    <naws4-esp32s3>
 2026-12-22-sensor-units: rf1Type is new: 0    <naws4-esp32s3>
@@ -718,6 +722,7 @@
 2026-12-22-sensor-units: syslogHost is new: ""    <naws4-esp32s3>
 2026-12-22-sensor-units: syslogPort is new: 514    <naws4-esp32s3>
 2026-12-22-sensor-units: syslogLevel is new: 3    <naws4-esp32s3>
+2026-12-22-sensor-units: syslogLogPage is new: false    <naws4-esp32s3>
 2026-12-22-sensor-units: msgRf2 is new: false    <naws4-esp32s3>
 2024-12-v0.4: rfTx 21 becomes -1    <t-beam-s3-1w>
 2024-12-v0.4: rfRx -1 becomes 21    <t-beam-s3-1w>

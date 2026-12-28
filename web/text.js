@@ -152,7 +152,7 @@ export const presets = { uhf: "UHF", vhf: "VHF", cb: "AS923", g3ruh: "G3RUH", ai
 export const pinUsers = { radio_pins: "RF", radio2_pins: "RF2", uart: "UART", i2c: "I2C_", modbus: "MODBUS", modem: "PPP", power: "PWR GPIO" };
 
 export const labels = {
-  enable: "Enable", chip: "Chip Type", mode: "Modem", freq: "Frequency", freq_offset: "Offset Freq", power: "TX Power (internal PA)",
+  log_page: "Logging page", enable: "Enable", chip: "Chip Type", mode: "Modem", freq: "Frequency", freq_offset: "Offset Freq", power: "TX Power (internal PA)",
   pa_gain: "PA", max_power: "Max Power", lna_gain: "LNA", rx_boost: "RX Boost",
   bandwidth: "BW", preamble: "Preamble Length", sf: "Spread Factor", cr: "Coding Rate", sync: "Sync Word",
   ax25: "AX.25 Protocol", truncate: "Truncate Long Frames", cad: "CAD", bitrate: "Baud Rate", shaping: "Shaping", encoding: "Encoding",

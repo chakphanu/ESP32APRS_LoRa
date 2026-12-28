@@ -32,7 +32,7 @@ private:
 
     struct Settings
     {
-        bool enable;
+        bool enable, page;
         uint8_t level;
         uint16_t port;
         char server[sizeof(Configuration::syslog_server)];
@@ -64,6 +64,7 @@ void Sender::load()
             return; // An edit is under way. Try on the next pass.
         generation = fw::settings::generation();
         next.enable = config.en_syslog;
+        next.page = config.syslog_log_page;
         next.level = config.syslog_level;
         next.port = config.syslog_port;
         memcpy(next.server, config.syslog_server, sizeof(next.server));
@@ -78,6 +79,9 @@ void Sender::load()
     }
     settings = next;
     loaded = true;
+    // Turned on while the device runs. Only the next start gives the buffer back.
+    if (settings.enable || settings.page)
+        fw::logging::start();
 }
 
 bool Sender::open()

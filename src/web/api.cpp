@@ -38,7 +38,7 @@ struct Shown
 {
     char host[sizeof(config.host_name)];
     char language[sizeof(config.web_language)];
-    bool igate, digi, tracker, weather, gnss, insecure;
+    bool igate, digi, tracker, weather, gnss, insecure, logPage;
     uint8_t ports[SENSOR_NUMBER]; // the input of each sensor row
 };
 
@@ -57,6 +57,7 @@ bool copyShown(Shown &out)
     out.weather = config.wx_en;
     out.gnss = config.gnss_enable;
     out.insecure = config.message_commands == CommandMode::Insecure;
+    out.logPage = config.syslog_log_page;
     for (unsigned i = 0; i < SENSOR_NUMBER; ++i)
         out.ports[i] = config.sensor[i].port;
     return true;
@@ -96,7 +97,10 @@ bool describeSystem(JsonObject &json, const Shown &shown)
     json.flag("battery", board::hasBattery);
     json.flag("log", feature::logFile);
     if constexpr (feature::syslog)
+    {
         json.flag("syslog", true);
+        json.flag("log_page", shown.logPage);
+    }
     json.flag("display", display::present);
     json.flag("wired_pins", settings::wiredPins.count > 0);
     json.beginList("free_pins");

@@ -155,7 +155,7 @@ inline std::vector<Member> membersOf(Configuration &c)
     path = "mqtt";
     add("enable", c.en_mqtt), add("server", c.mqtt_host), add("port", c.mqtt_port), add("user", c.mqtt_user), add("password", c.mqtt_pass);
     path = "syslog";
-    add("enable", c.en_syslog), add("server", c.syslog_server), add("port", c.syslog_port), add("level", c.syslog_level);
+    add("enable", c.en_syslog), add("server", c.syslog_server), add("port", c.syslog_port), add("level", c.syslog_level), add("log_page", c.syslog_log_page);
     path = "mqtt_topics";
     add("topic", c.mqtt_topic), add("subscribe", c.mqtt_subscribe), bit("mqtt_packets", c.mqtt_topic_flag, 1);
     bit("mqtt_weather", c.mqtt_topic_flag, 2);

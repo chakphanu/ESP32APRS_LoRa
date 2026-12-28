@@ -310,6 +310,7 @@ syslog.enable  flag
 syslog.server  text 63
 syslog.port  1..65535 /1
 syslog.level  0..3 /1
+syslog.log_page  flag
 bluetooth.enable  flag
 bluetooth.bt_mode  0..3 /1
 bluetooth.bt_name  text 19 needed

@@ -6,6 +6,9 @@
 // The last lines of the log. Every task writes them with log_printf(), the sender of
 // syslog and the page Logging read them, each with a cursor of its own. Built only with
 // the feature syslog, so every call stands under fw::feature::syslog.
+//
+// The lines are kept in a buffer of the internal heap, only between start() and stop().
+// The first start() runs by itself before setup().
 namespace fw::logging {
 
 inline constexpr uint8_t errorSeverity = 3, warningSeverity = 4, infoSeverity = 6, debugSeverity = 7;
@@ -24,6 +27,10 @@ struct Line
 // 0 without a level.
 uint8_t severityOf(const char *line);
 
+// Takes the buffer; nothing when it is there. Without the memory no line is kept.
+void start();
+// Gives the buffer back. A line that is being written keeps it until its text is done.
+void stop();
 // A copy of the first line after the number `after`. False: none is ready yet. The
 // numbers that are left out are lines that were dropped or have made room.
 bool next(uint32_t after, Line &out);

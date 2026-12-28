@@ -11,6 +11,8 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 ### Since release candidate 3
 
 - The dashboard shows the battery of a board that has one: voltage, current, charge and solar voltage.
+- The tab Logging is now off until it is turned on (page System, `Logging page`). With it and Syslog off, the
+  log lines are not kept and about 7 KB of RAM is free.
 
 ### Since release candidate 2
 
@@ -126,7 +128,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
   direct and digipeated frames, the range of RSSI and SNR. Radio Info has the airtime received in
   the last hour and a count of CRC errors, which is new for each radio. All in RAM only. `/api/v1/stations`,
   `/api/v1/station` and `/api/v1/statistics` carry the same values.
-- NAWS4 has a new tab Logging that shows the debug log of the device as it is written, also with syslog off.
+- NAWS4 has a new tab Logging that shows the debug log of the device as it is written, also with syslog off. It
+  is turned on with `Logging page` on the page System.
 - New web pages with the old tabs and names, a dark theme, a layout for phones, and explanations in English or Thai.
   They use a JSON API under `/api/v1`. [web-ui-map.md](docs/web-ui-map.md) says where each old field is now.
 - Signed AT commands over APRS, with the modes Off, Require signed and Insecure, and the script `tools/signed_at.py`.

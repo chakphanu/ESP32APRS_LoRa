@@ -10,6 +10,7 @@ constexpr Field rows[] = {
     {"port", nullptr, Kind::Number, 1, 65535, Whole, SETTINGS_MEMBER(Configuration, syslog_port)},
     // Error, warning, info, debug.
     {"level", nullptr, Kind::Number, 0, 3, Whole, SETTINGS_MEMBER(Configuration, syslog_level)},
+    {"log_page", nullptr, Kind::Flag, 0, 1, Whole, SETTINGS_MEMBER(Configuration, syslog_log_page)},
 };
 constexpr auto table = place(rows);
 static_assert(table.size <= maxDraft);

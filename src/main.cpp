@@ -12,6 +12,7 @@
 #include "app/diag.h"
 #include "app/encoder.h"
 #include "app/input.h"
+#include "app/log_lines.h"
 #include "app/maintenance.h"
 #include "app/packet_storage.h"
 #include "app/power_activity.h"
@@ -51,6 +52,9 @@ void setup()
     countLostInSleep();
     initEarlyHardware();
     loadBootConfiguration();
+    if constexpr (fw::feature::syslog)
+        if (!config.en_syslog && !config.syslog_log_page)
+            fw::logging::stop();
     initPowerAfterSettings();
 
     // A hardware reset from the EN pin is reported as a power-on reset. Force

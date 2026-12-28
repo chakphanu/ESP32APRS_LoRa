@@ -14,6 +14,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <lwip/netdb.h>
 #include <lwip/sockets.h>
@@ -688,9 +689,43 @@ void testOffAtStart()
 
 } // namespace
 
-// With an argument: the start of a device with syslog off, which needs its own process.
-int main(int argc, char **)
+// A start with both off has no buffer. The settings turned on later take it at once.
+void testSwitchedOnLater(bool page)
 {
+    const uint16_t port = listenOnLoopback();
+    syslogService(true);
+    logged('E', "nobody keeps this");
+    assert(!heapBlocks && !newest() && openSockets == 0);
+    (page ? config.syslog_log_page : config.en_syslog) = true;
+    config.syslog_port = port;
+    strcpy(config.syslog_server, "127.0.0.1");
+    changed();
+    syslogService(true);
+    assert(heapBlocks == 1);
+    logged('E', "from now on");
+    syslogService(true);
+    Line line;
+    assert(next(0, line) && line.number == 1);
+    const std::vector<std::string> got = received();
+    assert(page ? got.empty() : got.size() == 1 && ends(got[0], ": from now on"));
+    // Off again: the buffer stays until the next start.
+    config.en_syslog = config.syslog_log_page = false;
+    changed();
+    syslogService(true);
+    assert(heapBlocks == 1 && newest() == 1);
+    close(server);
+}
+
+// With "off" or "late": a start of a device, which needs its own process.
+int main(int argc, char **argv)
+{
+    if (argc > 1 && !strcmp(argv[1], "late"))
+    {
+        stop(); // As setup() does with both off.
+        testSwitchedOnLater(argc > 2);
+        return 0;
+    }
+    assert(heapBlocks == 1); // Taken before main().
     if (argc > 1)
     {
         testOffAtStart();

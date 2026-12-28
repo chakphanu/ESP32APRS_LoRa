@@ -508,6 +508,7 @@ typedef struct Config_Struct
 
 	// Syslog
 	bool en_syslog;
+	bool syslog_log_page; // The tab Logging of the web pages.
 	uint8_t syslog_level; // 0 error, 1 warning, 2 info, 3 debug
 	uint16_t syslog_port;
 	char syslog_server[syslogServerSize];

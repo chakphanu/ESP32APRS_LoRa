@@ -50,8 +50,8 @@ export default async function system(page) {
   page.append(main.node, login.node, power.node);
 
   if (has.syslog) {
-    const syslog = sheet(text.syslogTitle, [h("p", { className: "dim" }, help.syslogHelp), ...own("syslog", "enable", "server", "port", "level")]);
-    syslog.add("syslog");
+    const syslog = sheet(text.syslogTitle, [h("p", { className: "dim" }, help.syslogHelp), ...own("syslog", "enable", "server", "port", "level", "log_page")]);
+    syslog.add("syslog", { onCurrent: (value) => dispatchEvent(new CustomEvent("logpage", { detail: value("log_page") })) });
     page.append(syslog.node);
   }
 

@@ -149,6 +149,10 @@ while True:
 
 - A new tab, Logging, shows every line of the debug log while it is written, also when Syslog is off. It needs the
   login. Only the firmware of NAWS4 has it.
+- **The tab is off at first**, also after an update. Turn on `Logging page` on the page System; the tab comes at
+  once and shows the lines from then on. Turning it off hides the tab.
+- The device keeps the lines (about 7 KB of RAM) only while `Logging page` or Syslog is on. After both are off, a
+  restart gives that RAM back.
 - The device keeps only the last seconds of the log, so the browser collects the lines, up to 5000, while the page is
   open. Errors, warnings and information lines stay longer in the device. All is lost at a restart.
 - A repeated error, warning or information line stands once, at its last time, with how often it came (x3).

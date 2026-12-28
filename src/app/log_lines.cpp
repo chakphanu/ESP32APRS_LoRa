@@ -8,17 +8,42 @@
 #include <Arduino.h>
 #include <cstdarg>
 #include <cstdio>
+#include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
+#include <new>
 
 extern "C" int log_printfv(const char *format, va_list arg); // esp32-hal-uart.c
 
 namespace fw::logging {
 namespace {
 
-LineBuffer lines;
+constexpr const char *owner = "Log lines (syslog, Logging)";
+
 portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-[[maybe_unused]] const bool noted =
-    (fw::memory::noteMemory("Log lines (syslog, Logging)", fw::memory::Kind::Fixed, sizeof(lines)), true);
+LineBuffer *lines = nullptr; // Under mux, as the two below.
+unsigned writers = 0;        // Lines that are claimed and not published.
+bool stopping = false;       // The last of them frees the buffer.
+
+LineBuffer *kept() { return stopping ? nullptr : lines; }
+
+// Under mux. The caller frees the answer outside of it.
+LineBuffer *takeUnused()
+{
+    if (!stopping || writers)
+        return nullptr;
+    LineBuffer *const unused = lines;
+    lines = nullptr;
+    stopping = false;
+    return unused;
+}
+
+void release(LineBuffer *unused)
+{
+    if (!unused)
+        return;
+    fw::memory::noteMemory(owner, fw::memory::Kind::Heap, 0);
+    heap_caps_free(unused); // It has nothing to destroy.
+}
 
 void capture(const char *format, va_list arg)
 {
@@ -30,8 +55,12 @@ void capture(const char *format, va_list arg)
     if (!severity)
         return;
     const uint32_t now = millis();
+    LineBuffer::Claim claim{nullptr, 0};
     portENTER_CRITICAL(&mux);
-    const LineBuffer::Claim claim = lines.claim(now);
+    LineBuffer *const buffer = kept();
+    if (buffer)
+        claim = buffer->claim(now);
+    writers += claim.line != nullptr;
     portEXIT_CRITICAL(&mux);
     if (!claim.line)
         return;
@@ -39,8 +68,11 @@ void capture(const char *format, va_list arg)
     const int length = vsnprintf(claim.line->text, sizeof(claim.line->text), format, arg);
     const LineBuffer::Content content = LineBuffer::contentOf(claim.line->text, length < 0 ? 0 : length);
     portENTER_CRITICAL(&mux);
-    lines.publish(claim, content, severity);
+    buffer->publish(claim, content, severity);
+    --writers;
+    LineBuffer *const unused = takeUnused();
     portEXIT_CRITICAL(&mux);
+    release(unused);
 }
 
 } // namespace
@@ -63,11 +95,45 @@ uint8_t severityOf(const char *line)
     return 0;
 }
 
+void start()
+{
+    portENTER_CRITICAL(&mux);
+    stopping = false;
+    const bool there = lines != nullptr;
+    portEXIT_CRITICAL(&mux);
+    if (there)
+        return;
+    // Internal RAM: a line is copied out inside a critical section.
+    void *const memory = heap_caps_malloc(sizeof(LineBuffer), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!memory)
+        return;
+    LineBuffer *const fresh = new (memory) LineBuffer;
+    portENTER_CRITICAL(&mux);
+    const bool first = !lines; // Another task may have been first.
+    if (first)
+        lines = fresh;
+    portEXIT_CRITICAL(&mux);
+    if (first)
+        fw::memory::noteBlock(owner, memory, sizeof(LineBuffer));
+    else
+        heap_caps_free(memory);
+}
+
+void stop()
+{
+    portENTER_CRITICAL(&mux);
+    stopping = lines != nullptr;
+    LineBuffer *const unused = takeUnused();
+    portEXIT_CRITICAL(&mux);
+    release(unused);
+}
+
 bool next(uint32_t after, Line &out)
 {
     const uint32_t now = millis();
     portENTER_CRITICAL(&mux);
-    const bool found = lines.next(after, now, out);
+    const LineBuffer *const buffer = kept();
+    const bool found = buffer && buffer->next(after, now, out);
     portEXIT_CRITICAL(&mux);
     return found;
 }
@@ -75,7 +141,8 @@ bool next(uint32_t after, Line &out)
 uint32_t newest()
 {
     portENTER_CRITICAL(&mux);
-    const uint32_t number = lines.newest();
+    const LineBuffer *const buffer = kept();
+    const uint32_t number = buffer ? buffer->newest() : 0;
     portEXIT_CRITICAL(&mux);
     return number;
 }
@@ -83,9 +150,15 @@ uint32_t newest()
 void endStart()
 {
     portENTER_CRITICAL(&mux);
-    lines.endStart();
+    if (LineBuffer *const buffer = kept())
+        buffer->endStart();
     portEXIT_CRITICAL(&mux);
 }
+
+namespace {
+// Before setup(), for the lines of the core. setup() gives it back when nothing reads them.
+[[maybe_unused]] const bool begun = (start(), true);
+} // namespace
 
 } // namespace fw::logging
 

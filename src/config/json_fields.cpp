@@ -487,6 +487,7 @@ constexpr Entry allEntries[] = {
     SAVED("syslogHost", syslog_server),
     SAVED_OR("syslogPort", syslog_port, 514),
     SAVED_OR("syslogLevel", syslog_level, 3),
+    SAVED("syslogLogPage", syslog_log_page),
     fw::table::from<Entry>(true),
     SAVED("trkMicEType", trk_mice_type),
     SAVED("trkTlmInv", trk_tlm_interval),

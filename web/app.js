@@ -11,7 +11,7 @@ const inside = { packets: "dashboard", gnss: "dashboard", commands: "system" };
 const start = "dashboard";
 // A tab has the flag of its name in "system", or the one named here. Without the flag
 // of this list the build does not have the page.
-const needs = { logging: "syslog" };
+const needs = { logging: "log_page" };
 
 const product = "ESP32APRS_LoRa";
 const root = document.documentElement;
@@ -59,15 +59,22 @@ function move() {
   else show();
 }
 
-async function show() {
-  shown = location.hash;
-  const wanted = shown.slice(2);
-  const name = Object.hasOwn(inside, wanted) || pages.includes(wanted) ? wanted : start, tab = inside[name] || name;
+// The tab of the page that is shown.
+let current;
+function mark(tab) {
+  current = tab;
   for (const link of tabs.children) {
     link.ariaCurrent = link.id === "tab-" + tab ? "page" : null;
     // On a phone the row of tabs is wider than the display.
     if (link.ariaCurrent) tabs.scrollLeft = link.offsetLeft - (tabs.clientWidth - link.offsetWidth) / 2;
   }
+}
+
+async function show() {
+  shown = location.hash;
+  const wanted = shown.slice(2);
+  const name = Object.hasOwn(inside, wanted) || pages.includes(wanted) ? wanted : start, tab = inside[name] || name;
+  mark(tab);
   const page = h("div", { className: "page" }, text.loading);
   main.replaceChildren(...(inside[name] ? [h("p", { className: "way" }, h("a", { href: "#/" + tab }, text[tab]), " \u203a " + text[name])] : []), page);
   if (last) last.dispatchEvent(new Event("leave"));
@@ -88,7 +95,10 @@ function drawMenu(system) {
   // The name of a new device is that of the product.
   host.textContent = system.host === product ? "" : system.host;
   version.textContent = "V" + system.version;
-  tabs.replaceChildren(...pages.filter((name) => (needs[name] ? system[needs[name]] : system[name] !== false)).map((name) => h("a", { id: "tab-" + name, href: "#/" + name }, text[name])));
+  const draw = () => tabs.replaceChildren(...pages.filter((name) => (needs[name] ? system[needs[name]] : system[name] !== false)).map((name) => h("a", { id: "tab-" + name, href: "#/" + name }, text[name])));
+  draw();
+  // The card of syslog tells whether the page Logging is on, so its tab comes or goes at once.
+  addEventListener("logpage", ({ detail }) => { system.log_page = detail; draw(); mark(current); });
   addEventListener("hashchange", move);
   addEventListener("beforeunload", (event) => { if (hasChanges()) event.preventDefault(); });
   poll(insecure, "state", 10, (now) => { insecure.hidden = !now.commands_insecure; });
