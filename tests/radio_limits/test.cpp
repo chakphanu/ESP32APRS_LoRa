@@ -62,9 +62,10 @@ uint8_t SPIClass::transfer(uint8_t value)
     return 0x22; // the status: ready
 }
 
-template <typename T> static std::unique_ptr<IRadioHal> make() { return std::make_unique<RadioHal<T>>(SPI, 1, 2, 3, 4); }
+// Shared, as that deletes by the real type: IRadioHal has no virtual destructor, and the firmware deletes no radio.
+template <typename T> static std::shared_ptr<IRadioHal> make() { return std::make_shared<RadioHal<T>>(SPI, 1, 2, 3, 4); }
 
-static std::unique_ptr<IRadioHal> makeHal(uint8_t type)
+static std::shared_ptr<IRadioHal> makeHal(uint8_t type)
 {
     switch (type)
     {

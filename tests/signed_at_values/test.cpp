@@ -76,7 +76,8 @@ static void checkIntervals()
     for (const Source source : {Source::Plain, Source::Signed})
         for (const auto &report : reports)
             // 65536 becomes 0 in the setting.
-            for (const std::string value : {"0", "1", "", "x", "-65536", "65536", std::to_string(report.min - 1).c_str(), std::to_string(report.min).c_str()})
+            for (const std::string &value : {std::string("0"), std::string("1"), std::string(), std::string("x"), std::string("-65536"), std::string("65536"),
+                                             std::to_string(report.min - 1), std::to_string(report.min)})
             {
                 const bool good = value == std::to_string(report.min);
                 const std::string reply = send(std::string(report.switches) + "AT+" + report.interval + "=" + value + "^AT+SAVECONFIG", source);

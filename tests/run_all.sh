@@ -41,6 +41,13 @@ if [ "${1:-}" = --one ]; then
         cannot="needs the libraries of: pio run -e t_beam_s3_1w"
     else
         if head -n 1 "$script" | grep -q bash; then shell=bash; fi
+        # The address sanitizer finds a use after free. Not where the suite brings a sanitizer of its
+        # own, and not where its stubs or its look at the symbols do not go with one.
+        case $name in
+        bus_i2c | ccs811_mode | config | ipc_stack | ppp_uart) ;;
+        *) grep -q fsanitize "$script" || PATH=$logs/bin:$PATH ;;
+        esac
+        export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_stack_use_after_return=1:detect_leaks=0}"
         timeout 900 "$shell" "$script" "$@" > "$log" 2>&1 < /dev/null || code=$?
     fi
     took=$(($(date +%s) - began))
@@ -89,6 +96,12 @@ sums() {
 }
 
 logs=$(mktemp -d)
+mkdir "$logs/bin"
+for compiler in cc c++ gcc g++ clang clang++; do
+    real=$(command -v "$compiler") || continue
+    printf '#!/bin/sh\nexec "%s" -fsanitize=address -fno-omit-frame-pointer "$@"\n' "$real" > "$logs/bin/$compiler"
+    chmod +x "$logs/bin/$compiler"
+done
 sums > "$logs/before"
 : > "$logs/results"
 trap 'rm -rf "$logs"; exit 130' INT TERM
