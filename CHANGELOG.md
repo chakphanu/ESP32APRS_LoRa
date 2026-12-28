@@ -10,6 +10,7 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 
 ### Since release candidate 3
 
+- Fixed: each ping of the gateway and of the Internet lost 40 bytes of RAM. Without memory a ping never ended.
 - Fixed: the device could crash when the modem started over while the VPN was in use.
 - Fixed: each move of the VPN to another link left one more timer running.
 - About and the log show the last crash that the chip kept in flash: task, build, cause and addresses.

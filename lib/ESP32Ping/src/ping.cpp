@@ -141,14 +141,16 @@ static err_t ping_send(int s, ip4_addr_t *addr, int size) {
     if ((err = sendto(s, iecho, ping_size, 0, (struct sockaddr*)&to, sizeof(to)))) {
         transmitted++;
     }
+    mem_free(iecho);
 
     return (err ? ERR_OK : ERR_VAL);
 }
 
 static void ping_recv(int s) {
     char buf[64];
-    int fromlen, len;
+    int len;
     struct sockaddr_in from;
+    int fromlen = sizeof(from);
     struct ip_hdr *iphdr;
     struct icmp_echo_hdr *iecho = NULL;
     char ipa[16];
@@ -316,7 +318,10 @@ bool ping_start(IPAddress adr, int count=0, int interval=0, int size=0, int time
     ping_seq_num = 0;
 
     while ((ping_seq_num < count) && (!stopped)) {
-        if (ping_send(s, &ping_target, size) == ERR_OK) {
+        const err_t sent = ping_send(s, &ping_target, size);
+        if (sent == ERR_MEM)
+            break; // Nothing was counted, so this would go on until there is memory.
+        if (sent == ERR_OK) {
             ping_recv(s);
         }
         delay( interval*1000L);
