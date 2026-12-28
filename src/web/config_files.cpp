@@ -6,9 +6,9 @@
 #include "file_name.h"
 #include "login.h"
 #include "messaging/owner_acts.h"
+#include "storage/flash_gate.h"
 #include <ESPAsyncWebServer.h>
 #include <LITTLEFS.h>
-#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
@@ -27,8 +27,8 @@ constexpr char uploadStageFile[] = "/cfg-upload.tmp";
 AsyncWebServerRequest *configUploadOwner = nullptr;
 // Uploads with an open file. A format must not take it away from them.
 unsigned openUploads = 0;
-// Set by the same task. The job of the format ends it.
-std::atomic<bool> formatting{false};
+// Taken by the same task. The job of the format gives it back.
+storage::FlashClaim formatClaim;
 
 enum class UploadStatus { Idle, Receiving, Ready, Done, Busy, OnTrial, Failed, Reserved, NotSettings };
 struct UploadState
@@ -152,7 +152,8 @@ FileResult removeStorageFile(const String &name)
     const String file = storagePath(name);
     if (!file.length())
         return FileResult::Failed;
-    if (formatting)
+    const storage::FlashUse flash;
+    if (!flash)
         return FileResult::Busy;
     const char *path = configPath(file);
     if (!path)
@@ -173,7 +174,7 @@ FileResult removeStorageFile(const String &name)
 
 FileResult beginFormat()
 {
-    if (configUploadOwner || openUploads || formatting)
+    if (configUploadOwner || openUploads || storage::flashFormats())
         return FileResult::Busy;
     const signed_at::OwnerActs owner;
     if (!settings::pauseIfIdle())
@@ -183,18 +184,22 @@ FileResult beginFormat()
         settings::resume();
         return FileResult::OnTrial;
     }
-    formatting = true;
+    // Last, and without waiting: a download, a list or a row of the log may be at work.
+    formatClaim = storage::FlashClaim::take();
+    if (!formatClaim)
+    {
+        settings::resume();
+        return FileResult::Busy;
+    }
     return FileResult::Ok;
 }
 
 void endFormat()
 {
     forgetAbsentKeys();
-    formatting = false;
+    formatClaim.release();
     settings::resume();
 }
-
-bool storageFormats() { return formatting; }
 
 Problem problemOf(FileResult result)
 {
@@ -237,7 +242,7 @@ void handleUpload(AsyncWebServerRequest *request, const String &filename,
 
     if (index == 0)
     {
-        if (formatting)
+        if (storage::flashFormats())
             return failUpload(request, *state, UploadStatus::Busy);
         if (state->status != UploadStatus::Idle && state->status != UploadStatus::Done)
             return failUpload(request, *state, UploadStatus::Failed);

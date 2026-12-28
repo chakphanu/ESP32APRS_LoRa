@@ -1,6 +1,7 @@
 #include "ESPAsyncWebServer.h"
 #include "config.h"
 #include "config_persistence.h"
+#include "storage/flash_gate.h"
 #include "../../src/messaging/owner_acts.h"
 #include "../../src/config/save_slot.h"
 #include <cassert>
@@ -64,7 +65,7 @@ static FileResult formatStorage()
     const FileResult begun = fw::web::beginFormat();
     if (begun != FileResult::Ok)
         return begun;
-    assert(fw::web::storageFormats() && !ownerActs);
+    assert(fw::storage::flashFormats() && !ownerActs);
     const bool good = LITTLEFS.format();
     fw::web::endFormat();
     return good ? FileResult::Ok : FileResult::Failed;
@@ -286,6 +287,31 @@ static void busyDeleteAndFormat()
     assert(removeStorageFile("last.cfg") == FileResult::Ok && !config.keep_absent_keys);
     assert(slot.pauseIfIdle());
     assert(slot.resume());
+}
+
+// A format frees the file descriptors, so whoever uses the volume keeps it out.
+static void formatAndUsers()
+{
+    using fw::storage::FlashUse;
+    reset();
+    {
+        const FlashUse reader, second;
+        assert(reader && second && fw::web::beginFormat() == FileResult::Busy);
+        assert(slot.pauseIfIdle() && slot.resume()); // The refusal gave the pause back.
+    }
+    assert(fw::web::beginFormat() == FileResult::Ok);
+    {
+        const FlashUse late;
+        assert(!late && removeStorageFile("note.txt") == FileResult::Busy);
+    }
+    fw::web::endFormat();
+    assert(FlashUse() && !fw::storage::flashFormats());
+    // A removal is a use too.
+    LITTLEFS.files["note.txt"] = LITTLEFS.files["/note.txt"] = "x";
+    LITTLEFS.onRemove = [] { assert(!fw::storage::FlashClaim::take()); };
+    assert(removeStorageFile("note.txt") == FileResult::Ok);
+    LITTLEFS.onRemove = nullptr;
+    assert(fw::storage::FlashClaim::take());
 }
 
 // A format and an open file keep each other out.
@@ -567,7 +593,7 @@ int main(int argc, char **argv)
         {"ordinary", ordinaryUpload}, {"ordinary_failure", ordinaryFailure},
         {"reserved", reservedStagingFiles}, {"invalid_names", invalidFileNames},
         {"refused", refusedUpload}, {"trial", trialRunning}, {"switch", switchInBackup},
-        {"other_file", otherFileAsSettings}, {"format", formatAndUploads},
+        {"other_file", otherFileAsSettings}, {"users", formatAndUsers}, {"format", formatAndUploads},
     };
     for (const auto &test : tests)
     {

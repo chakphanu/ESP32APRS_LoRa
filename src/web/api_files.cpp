@@ -9,10 +9,12 @@
 #include "login.h"
 #include "app/power_activity.h"
 #include "config.h"
+#include "storage/flash_gate.h"
 #include "storage/volume.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <LITTLEFS.h>
+#include <WebResponseImpl.h>
 #include <cstring>
 #include <new>
 #include "core/features.h"
@@ -35,10 +37,11 @@ struct FileList : JsonList
     // A row with the longest name. The start of the answer is shorter.
     static constexpr size_t capacity = 6 * longestName + 96;
     char text[1 + capacity] = "";
+    const storage::FlashUse use; // In front of the directory, so that it outlasts it.
     fs::File directory;
     const bool card;
 
-    explicit FileList(bool card) : JsonList(text), card(card) {}
+    explicit FileList(bool card) : JsonList(text), use(!card), card(card) {}
 
     // The list is the last value of the object.
     bool begin(JsonObject &json)
@@ -97,7 +100,7 @@ void sendFiles(AsyncWebServerRequest *request)
     if (!list)
         return sendBusy(request);
     JsonObject json(list->text);
-    if (!card && storageFormats())
+    if (!card && !list->use)
         return sendBusy(request);
     if (card)
     {
@@ -192,6 +195,35 @@ void handleFiles(AsyncWebServerRequest *request)
         changeFiles(request, body);
 }
 
+// A base in front of the response, so that the lease is given back after the response has
+// closed its File: with the request, however that ends.
+struct DownloadUse
+{
+    const storage::FlashUse use;
+};
+struct FlashDownload : private DownloadUse, public AsyncFileResponse
+{
+    FlashDownload(storage::FlashUse &&use, fs::FS &files, const String &file)
+        : DownloadUse{std::move(use)}, AsyncFileResponse(files, file, "application/octet-stream", true)
+    {
+    }
+};
+
+void sendFlashFile(AsyncWebServerRequest *request)
+{
+    storage::FlashUse use;
+    if (!use)
+        return sendBusy(request);
+    fs::FS &files = *storage::internalVolume.files();
+    const String file = storagePath(request->arg("FILE"));
+    if (!file.length() || !files.exists(file))
+        return request->send(404, "text/plain", "File not found");
+    AsyncWebServerResponse *const response = new (std::nothrow) FlashDownload(std::move(use), files, file);
+    if (!response)
+        return sendBusy(request);
+    request->send(response);
+}
+
 void sendFile(AsyncWebServerRequest *request, fs::FS &files)
 {
     const String file = storagePath(request->arg("FILE"));
@@ -216,7 +248,7 @@ void handleDownload(AsyncWebServerRequest *request)
         return askLogin(request);
     fw::power::noteStandbyActivity();
     if (!request->hasArg("card"))
-        return storageFormats() ? sendBusy(request) : sendFile(request, *storage::internalVolume.files());
+        return sendFlashFile(request);
     sendCardFile(request);
 }
 

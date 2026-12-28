@@ -4,6 +4,7 @@
 #include "config_files.h"
 #include "job.h"
 #include "request_guard.h"
+#include "storage/flash_gate.h"
 #include "storage/log_store.h"
 #include <ESPAsyncWebServer.h>
 #include <LITTLEFS.h>
@@ -29,15 +30,15 @@ FileResult removeStorageFile(const String &name)
     calls += "remove " + std::string(name.c_str()) + "\n";
     return result;
 }
-static bool formats = false;
+static storage::FlashClaim claim;
 FileResult beginFormat()
 {
     calls += "format\n";
-    formats = result == FileResult::Ok;
-    return result;
+    if (result == FileResult::Ok)
+        claim = storage::FlashClaim::take();
+    return result == FileResult::Ok && !claim ? FileResult::Busy : result;
 }
-void endFormat() { formats = false; }
-bool storageFormats() { return formats; }
+void endFormat() { claim.release(); }
 Problem problemOf(FileResult) { return {"why", "the reason"}; }
 int statusOf(FileResult result) { return result == FileResult::Ok ? 200 : result == FileResult::OnTrial ? 409 : 503; }
 } // namespace fw::web
@@ -51,10 +52,11 @@ String generateDigestHash(const char *, const char *, const char *) { return "";
 
 // Called after each part that the device has sent.
 static void (*between)() = nullptr;
+static AsyncClient *current;
 
 static std::string talk(const std::string &start, const std::string &body = "", const std::string &headers = login)
 {
-    auto *client = new AsyncClient;
+    auto *client = current = new AsyncClient;
     AsyncClient::output.clear();
     AsyncServer::last->accept(AsyncServer::last->owner, client);
     std::string text = start + " HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\n" + headers +
@@ -64,6 +66,8 @@ static std::string talk(const std::string &start, const std::string &body = "", 
     {
         if (between)
             between();
+        if (!AsyncClient::alive) // The browser went away in between.
+            break;
         client->acknowledge();
     }
     if (AsyncClient::alive)
@@ -168,7 +172,7 @@ static void testChange()
     calls.clear();
     // It takes long, so it runs in a task of its own. Meanwhile nobody opens a file.
     taskFits = false;
-    assert(post("{\"format\":true}").substr(0, 3) == "503" && !fw::web::storageFormats());
+    assert(post("{\"format\":true}").substr(0, 3) == "503" && !fw::storage::flashFormats());
     taskFits = true;
     LITTLEFS.files = {{"/a", {"x"}}};
     for (const bool good : {false, true})
@@ -178,7 +182,7 @@ static void testChange()
         for (const char *start : {"GET /api/v1/files", "GET /download?FILE=a"})
             assert(answer(start).substr(0, 3) == "503");
         task(taskParameter);
-        assert(LITTLEFS.files.empty() == good && !fw::web::storageFormats() && answer("GET /api/v1/files").substr(0, 3) == "200");
+        assert(LITTLEFS.files.empty() == good && !fw::storage::flashFormats() && answer("GET /api/v1/files").substr(0, 3) == "200");
         assert(has(answer("GET /api/v1/device/job"), good ? "\"running\":false}" : "\"running\":false,\"failed\":\"the reason\",\"code\":\"why\"}"));
     }
     calls.clear();
@@ -196,6 +200,56 @@ static void testChange()
     assert(post("{\"clear_log\":true}") == "200 {}" && !logStore().stats().rows[0]);
 #else
     assert(post("{\"clear_log\":true}").substr(0, 3) == "400" && !has(answer("GET /api/v1/files"), "\"log"));
+#endif
+}
+
+// Whether a format could start now.
+static bool volumeFree() { return bool(fw::storage::FlashClaim::take()); }
+static int parts, closes;
+
+// A format frees the file descriptors, so an open file or directory keeps it out.
+static void testFormatGate()
+{
+    LITTLEFS.files = {{"/big", {std::string(40000, 'x')}}};
+    for (int i = 0; i < 600; ++i)
+        LITTLEFS.files["/f" + std::to_string(1000 + i)] = {std::string(10, 'y'), 1};
+    between = [] {
+        if (++parts <= 3) // Still on its way.
+            assert(!AsyncClient::alive || !volumeFree());
+    };
+    File::closing = [] { assert(!volumeFree()); ++closes; };
+    for (const char *start : {"GET /download?FILE=big", "GET /api/v1/files"})
+    {
+        parts = 0;
+        assert(talk(start).substr(9, 3) == "200" && parts > 3 && volumeFree());
+    }
+    assert(closes > 0); // The download closed its File while it still held the volume.
+    // The browser goes away in the middle of the answer.
+    for (const char *start : {"GET /download?FILE=big", "GET /api/v1/files"})
+    {
+        between = [] {
+            if (++parts < 3)
+                return;
+            assert(!volumeFree());
+            current->close();
+        };
+        parts = 0;
+        talk(start);
+        assert(parts == 3 && !AsyncClient::alive && volumeFree());
+    }
+    between = nullptr;
+    File::closing = nullptr;
+    for (const char *name : {"", "?FILE=none"})
+        assert(talk(std::string("GET /download") + name).substr(9, 3) == "404" && volumeFree());
+    // While a format has the volume, the card can still be read.
+    const auto format = fw::storage::FlashClaim::take();
+    assert(answer("GET /api/v1/files").substr(0, 3) == "503" && talk("GET /download?FILE=big").substr(9, 3) == "503");
+#ifdef SDCARD
+    sdCardMounted = true;
+    SD.files = {{"/x.csv", {"1", 9}}};
+    assert(answer("GET /api/v1/files?card=1").substr(0, 3) == "200");
+    assert(talk("GET /download?FILE=x.csv&card=1").substr(9, 3) == "200");
+    sdCardMounted = false;
 #endif
 }
 
@@ -243,6 +297,7 @@ int main()
     testLogin();
     testList();
     testDownload();
+    testFormatGate();
     testChange();
     testCard();
 }

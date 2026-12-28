@@ -5,6 +5,7 @@
 #include "board/profile.h"
 #include <LITTLEFS.h>
 #include <esp_timer.h>
+#include "storage/flash_gate.h"
 #include "../driver.h"
 #include "../fonts.h"
 #include "../ui.h"
@@ -16,6 +17,15 @@ static String upTime()
     char text[24];
     snprintf(text, sizeof(text), "%uD %u:%u:%u", unsigned(seconds / 86400), unsigned(seconds / 3600 % 24), unsigned(seconds / 60 % 60), unsigned(seconds % 60));
     return text;
+}
+
+// No numbers while a format holds the file system.
+[[maybe_unused]] static String fileRoom()
+{
+    const fw::storage::FlashUse flash;
+    if (!flash)
+        return "--";
+    return String((float)LITTLEFS.usedBytes() / 1024, 1) + "/" + String((float)LITTLEFS.totalBytes() / 1024, 1) + "KB";
 }
 
 // The two panels that show it have always divided by different numbers.
@@ -136,7 +146,7 @@ template <class Display> static void drawOled(Display &display)
     // display.print(str);
     display.setCursor(3, 44);
     display.print("FILE:");
-    str = String((float)LITTLEFS.usedBytes() / 1024, 1) + "/" + String((float)LITTLEFS.totalBytes() / 1024, 1) + "KB";
+    str = fileRoom();
     x = str.length() * 6;
     display.setCursor(126 - x, 44);
     display.print(str);
@@ -191,7 +201,7 @@ template <class Display> static void drawColour(Display &display)
 
     display.setCursor(3, 58);
     display.print("FILE:");
-    str = String((float)LITTLEFS.usedBytes() / 1024, 1) + "/" + String((float)LITTLEFS.totalBytes() / 1024, 1) + "KB";
+    str = fileRoom();
     x = str.length() * 6;
     display.setCursor(158 - x, 58);
     display.print(str);

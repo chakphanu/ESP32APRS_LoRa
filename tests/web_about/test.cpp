@@ -12,6 +12,7 @@
 #include "job.h"
 #include "network/modem.h"
 #include "request_guard.h"
+#include "storage/flash_gate.h"
 #include <ESPAsyncWebServer.h>
 #include <esp_efuse.h>
 #include <LITTLEFS.h>
@@ -45,10 +46,8 @@ fw::signed_at::OwnerActs::~OwnerActs() { ownerActs = false; }
 bool fw::settings::savesLocked() { return onTrial || plainTrial; }
 uint8_t wifiModeEffective() { return 3; }
 // A format holds the file system. Then nobody may ask it for its room.
-static bool formats = false;
-bool fw::web::storageFormats() { return formats; }
-unsigned Flash::totalBytes() { return assert(!formats), 4294967295U; }
-unsigned Flash::usedBytes() { return assert(!formats), 4294967295U; }
+unsigned Flash::totalBytes() { return assert(!fw::storage::flashFormats()), 4294967295U; }
+unsigned Flash::usedBytes() { return assert(!fw::storage::flashFormats()), 4294967295U; }
 void fw::power::noteStandbyActivity() {}
 bool checkBasicAuthentication(const char *hash, const char *, const char *) { return !std::strcmp(hash, "good"); }
 bool checkDigestAuthentication(const char *, const char *, const char *, const char *, const char *, bool,
@@ -122,9 +121,10 @@ static void testAbout()
     assert(has(all, "\"start_cause\":\"user request (web)\",\"last_crash\":\"\""));
     assert(has(all, "\"chip_id\":\"00AB00000001\"") && has(all, "\"standard\":\"bgnlr\"") && has(all, "\"tx_power\":19.5,\"ssid\":\"\""));
     assert(has(all, "\"modem_rssi\":null") && has(all, "\"files_used\":4294967295,\"files\":4294967295"));
-    formats = true;
-    assert(has(talk("GET /api/v1/device/about"), "\"files_used\":null,\"files\":null"));
-    formats = false;
+    {
+        const auto format = fw::storage::FlashClaim::take();
+        assert(has(talk("GET /api/v1/device/about"), "\"files_used\":null,\"files\":null"));
+    }
     // The longest texts, each byte escaped, and no terminator in the fields of the modem.
     std::memset(static_cast<void *>(&modem), 1, sizeof(modem));
     WiFi.name = std::string(32, '\1');

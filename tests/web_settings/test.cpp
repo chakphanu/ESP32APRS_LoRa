@@ -22,6 +22,7 @@
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
 #include <LITTLEFS.h>
+#include "storage/flash_gate.h"
 #include <functional>
 #include <iostream>
 #include <sys/time.h>
@@ -1201,6 +1202,11 @@ static void testDevice()
     LITTLEFS.stuck = true;
     assert(act("factory").has("/broken.cfg") && restarts == 1);
     LITTLEFS.stuck = false;
+    {
+        // A format holds the file system: the old file cannot be looked for.
+        const auto format = fw::storage::FlashClaim::take();
+        assert(act("factory").status == 503 && restarts == 1);
+    }
     saves = 0;
     assert(act("factory").status == 200 && config.tx_timeslot == 25 && saves == 1 && restarts == 2 && answered && !keyStored);
     assert(LITTLEFS.names == std::set<std::string>{"/trip.csv"});

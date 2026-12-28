@@ -21,8 +21,14 @@ struct File
     std::string text;
     const Entry *entry = nullptr;
 
+    static inline void (*closing)() = nullptr; // Before an open file is closed.
     operator bool() const { return list || entry; }
-    void close() { *this = {}; }
+    void close()
+    {
+        if (entry && closing)
+            closing();
+        *this = {};
+    }
     size_t size() const { return entry ? entry->bytes.size() : 0; }
     size_t read(uint8_t *out, size_t size)
     {

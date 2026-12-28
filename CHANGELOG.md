@@ -12,6 +12,8 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 
 - Fixed: each ping of the gateway and of the Internet lost 40 bytes of RAM. Without memory a ping never ended.
 - Fixed: the device could crash when the modem started over while the VPN was in use.
+- Fixed: a format of the flash during a download, a file list or a row of the log could crash the device. The format
+  is now refused as busy while the files are in use.
 - Fixed: each move of the VPN to another link left one more timer running.
 - The card PPPoS on the dashboard says in a row Status what the modem is doing, why it is not online and when it tries
   again. `/api/v1/state` has `ppp_state`, `ppp_reason` and `ppp_retry`.

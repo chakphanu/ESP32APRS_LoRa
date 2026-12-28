@@ -10,11 +10,11 @@ namespace fw::web {
 enum class FileResult { Ok, Busy, OnTrial, Failed };
 
 FileResult removeStorageFile(const String &name);
-// Before a format: takes the place of the uploads and the saves of the settings.
+// Before a format: takes the place of the uploads and the saves of the settings, and the
+// claim on the flash, which storage/flash_gate.h tells. Busy while anyone uses the flash.
 // endFormat() gives it back, from any task. All others are for the task of the web server.
 FileResult beginFormat();
 void endFormat();
-bool storageFormats();
 // The problem and the HTTP status of a result other than Ok.
 Problem problemOf(FileResult result);
 int statusOf(FileResult result);

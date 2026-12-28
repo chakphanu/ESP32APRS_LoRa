@@ -8,6 +8,7 @@
 #include "display/fonts.h"
 #include "board/pmu_bus.h"
 #include <LITTLEFS.h>
+#include "storage/flash_gate.h"
 #include <algorithm>
 #include <deque>
 #include <cstring>
@@ -331,6 +332,14 @@ int main(int argc, char **argv) {
         serviceDisplay();
         assert(pmuReads == 1 && flushCalls == 3);
         assert(std::find(printed.begin(), printed.end(), "--") != printed.end());
+        // A format holds the file system: nobody asks it for its room.
+        const auto format = fw::storage::FlashClaim::take();
+        const unsigned asked = LITTLEFS.asked;
+        assert(asked > 0 && std::find(printed.begin(), printed.end(), "1.0/2.0KB") != printed.end());
+        printed.clear();
+        selectDisplayPage();
+        serviceDisplay();
+        assert(LITTLEFS.asked == asked && std::find(printed.begin(), printed.end(), "--") != printed.end());
 #else
         assert(pmuReads == 0);
 #endif

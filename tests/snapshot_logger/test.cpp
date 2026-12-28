@@ -11,6 +11,7 @@
 #include "nvs.h"
 #include <map>
 #include "TimeLib.h"
+#include "storage/flash_gate.h"
 #include <new>
 #include <vector>
 #include <unistd.h>
@@ -22,6 +23,8 @@ using fw::position::PositionSnapshot;
 
 Configuration config{};
 MockFS LITTLEFS;
+// Every call of the file system holds it, so that no format frees the descriptor under it.
+static bool volumeHeld() { return !fw::storage::FlashClaim::take(); }
 double LastLat = 0;
 double LastLng = 0;
 time_t lastTimeStamp = 0;
@@ -618,6 +621,23 @@ void simpleWeather()
 }
 
 // Without LOG_FLASH, the default, the same lines go to the RAM store only.
+// A format frees the file descriptors: the row is left out of the flash and stays in RAM.
+void checkFormat()
+{
+    using fw::storage::LogKind;
+    auto &store = fw::storage::logStore();
+    store.clear();
+    reset();
+    {
+        const auto format = fw::storage::FlashClaim::take();
+        assert(format);
+        simpleWeather();
+        assert(fileCalls == 0 && lines.empty() && store.stats().rows[unsigned(LogKind::Weather)] == 1);
+    }
+    simpleWeather();
+    assert(fileCalls > 0 && lines.size() == 2 && !volumeHeld());
+}
+
 void checkRamOnly()
 {
     using fw::storage::LogKind;
@@ -805,6 +825,7 @@ unsigned long millis() { return fakeMillis; }
 
 bool MockFS::exists(const char *path)
 {
+    assert(volumeHeld());
     ++fileCalls;
     assert(!settingsLocked);
     filename = path;
@@ -813,6 +834,7 @@ bool MockFS::exists(const char *path)
 
 File MockFS::open(const char *path, const char *mode)
 {
+    assert(volumeHeld());
     ++fileCalls;
     assert(!settingsLocked && filename == path && (!std::strcmp(mode, "a") || !std::strcmp(mode, "r")));
     if (!failOpen && !std::strcmp(mode, "a"))
@@ -881,6 +903,7 @@ void nvs_close(nvs_handle_t) {}
 // Every write is one complete line.
 size_t File::write(const uint8_t *data, size_t size)
 {
+    assert(volumeHeld());
     assert(!settingsLocked && size > 2);
     const std::string text(reinterpret_cast<const char *>(data), size);
     assert(text.find("\r\n") == size - 2 && text.find('\0') == std::string::npos);
@@ -900,6 +923,7 @@ size_t File::write(const uint8_t *data, size_t size)
 
 void File::close()
 {
+    assert(volumeHeld());
     assert(!settingsLocked);
     if (loseOnClose)
     {
@@ -928,5 +952,6 @@ int main(int argc, char **)
     }
     checkWeather();
     checkRamOnly();
+    checkFormat();
     std::puts("snapshot logger passed");
 }

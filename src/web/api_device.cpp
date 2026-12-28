@@ -12,6 +12,7 @@
 #include "core/features.h"
 #include "messaging/owner_acts.h"
 #include "messaging/signed_at.h"
+#include "storage/flash_gate.h"
 #include "wireguard_vpn.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -121,6 +122,9 @@ void resetToFactory(AsyncWebServerRequest *request)
         return sendProblem(request, 500, {"key_not_removed", "The settings are the factory ones, but the key of the signed commands could not be removed"});
     // It may hold the passwords. After the save, because a format makes that fail and keeps
     // the file system busy.
+    const storage::FlashUse flash;
+    if (!flash)
+        return sendBusy(request);
     if (LITTLEFS.exists(config_paths::brokenFile) && !LITTLEFS.remove(config_paths::brokenFile))
         return sendProblem(request, 500, {"old_file_not_removed", "The settings are the factory ones, but /broken.cfg with older settings could not be removed. Delete it on the page File"});
     restartAfterAnswer(request);

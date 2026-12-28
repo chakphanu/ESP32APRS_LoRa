@@ -5,6 +5,7 @@
 #include "main.h"
 #include "config_persistence.h"
 #include "log_format.h"
+#include "storage/flash_gate.h"
 #include "storage/log_store.h"
 #include <LITTLEFS.h>
 #include <algorithm>
@@ -231,6 +232,10 @@ void keepRow(LogKind kind, const struct tm &time, const Workspace &lines,
     reported = missing;
 
     if (!flashSelected())
+        return;
+    // A format frees the file descriptors: the row then stays in RAM only.
+    const fw::storage::FlashUse flash;
+    if (!flash)
         return;
     char fileName[32];
     if (fw::storage::formatFileName(fileName, sizeof(fileName), name, time))

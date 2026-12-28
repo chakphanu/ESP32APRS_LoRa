@@ -9,6 +9,7 @@
 #include "config_files.h"
 #include "network/wifi.h"
 #include "sensors/fan.h"
+#include "storage/flash_gate.h"
 #include <LITTLEFS.h>
 #include <WiFi.h>
 #include <esp_timer.h>
@@ -36,10 +37,8 @@ fw::sensor::FanSnapshot fw::sensor::fanSnapshot() { return {38.5F, 40, true}; }
 uint8_t wifiModeEffective() { return 3; }
 uint32_t packetHistoryVersion() { return 77; }
 // A format holds the file system. Then nobody may ask it for its room.
-static bool formats = false;
-bool fw::web::storageFormats() { return formats; }
-unsigned long FilesMock::usedBytes() const { return assert(!formats), 65536; }
-unsigned long FilesMock::totalBytes() const { return assert(!formats), 131072; }
+unsigned long FilesMock::usedBytes() const { return assert(!fw::storage::flashFormats()), 65536; }
+unsigned long FilesMock::totalBytes() const { return assert(!fw::storage::flashFormats()), 131072; }
 void fw::web::registerStationApi(AsyncWebServer &) {} // tests/web_stations has it
 static fw::radio::RxLoadReading loads[2]{{0, true, 0}, {0, true, 0}};
 fw::radio::RxLoadReading APRS_rxLoad(uint8_t channel) { return loads[channel - 1]; }
@@ -103,9 +102,10 @@ void testDashboard(std::string (*get)(const std::string &path))
 #else
     assert(has(text, "\"gain\":18}]}"));
 #endif
-    formats = true;
-    assert(has(get("/api/v1/dashboard"), "\"files\":null,\"files_size\":null,"));
-    formats = false;
+    {
+        const auto format = fw::storage::FlashClaim::take();
+        assert(has(get("/api/v1/dashboard"), "\"files\":null,\"files_size\":null,"));
+    }
     battery = {3.987F, true};
     warm = config.igate_en = true;
     config.rf.pa = 0;
