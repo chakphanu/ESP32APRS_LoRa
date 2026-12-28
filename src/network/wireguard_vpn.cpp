@@ -319,6 +319,23 @@ void vpnRenewAt(uint32_t atMs)
     renewTimer.restart(now, left > 0 ? left : 0);
 }
 
+void vpnReleaseModem()
+{
+    if (wg_netif == NULL)
+        return;
+    bool released = false;
+    LOCK_TCPIP_CORE();
+    struct netif *link;
+    NETIF_FOREACH(link)
+    {
+        if (link->name[0] == 'p' && link->name[1] == 'p')
+            released |= wireguardif_release(wg_netif, netif_get_index(link));
+    }
+    UNLOCK_TCPIP_CORE();
+    if (released)
+        log_i("VPN: off the modem");
+}
+
 void vpnService()
 {
     if (reconnectAsked.exchange(false) && config.vpn)

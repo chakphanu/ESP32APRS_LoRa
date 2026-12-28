@@ -39,6 +39,7 @@
 extern "C" {
 #endif
 
+#include <stdbool.h>
 #include <time.h>
 #include "lwip/arch.h"
 #include "lwip/netif.h"
@@ -147,6 +148,10 @@ time_t wireguardif_latest_handshake(struct netif *netif, u8_t peer_index);
 err_t wireguardif_add_allowed_ip(struct netif *netif, u8_t peer_index, ip_addr_t ip, ip_addr_t mask);
 
 err_t wireguardif_changedevice(struct netif *netif);
+
+// If the socket is bound to the netif of this index, send nothing until wireguardif_changedevice()
+// binds it again, and return true. Under the lwIP core lock.
+bool wireguardif_release(struct netif *netif, u8_t link_index);
 
 #ifdef __cplusplus
 }

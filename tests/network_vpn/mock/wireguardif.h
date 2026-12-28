@@ -21,5 +21,6 @@ void wireguardif_peer_init(wireguardif_peer *);
 err_t wireguardif_add_peer(netif *, wireguardif_peer *, uint8_t *index);
 err_t wireguardif_connect(netif *, uint8_t index);
 err_t wireguardif_changedevice(netif *);
+bool wireguardif_release(netif *, uint8_t link_index);
 err_t wireguardif_update_endpoint(netif *, uint8_t index, const ip_addr_t *, uint16_t port);
 time_t wireguardif_latest_handshake(netif *, uint8_t index);

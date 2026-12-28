@@ -101,12 +101,18 @@ static err_t wireguardif_peer_output(struct netif *netif, struct pbuf *q, struct
 	struct wireguard_device *device = (struct wireguard_device *)netif->state;
 	// Send to last know port, not the connect port
 	//TODO: Support DSCP and ECN - lwip requires this set on PCB globally, not per packet
+	if (device->detached) {
+		return ERR_IF;
+	}
 	// No pointer to the netif below is kept: PPP frees its own when the modem starts over. The
 	// socket knows the number, and lwIP answers ERR_RTE when that netif is gone.
 	return udp_sendto(device->udp_pcb, q, &peer->ip, peer->port);
 }
 
 static err_t wireguardif_device_output(struct wireguard_device *device, struct pbuf *q, const ip_addr_t *ipaddr, u16_t port) {
+	if (device->detached) {
+		return ERR_IF;
+	}
 	return udp_sendto(device->udp_pcb, q, ipaddr, port);
 }
 
@@ -219,6 +225,9 @@ static err_t wireguardif_output(struct netif *netif, struct pbuf *q, const ip4_a
 	if (!device) {
 		//ESP_LOGE(TAG, "wireguardif_output NULL device");
 		return ERR_RTE;
+	}
+	if (device->detached) {
+		return ERR_IF;
 	}
 
 	// Send to peer that matches dest IP
@@ -1133,6 +1142,16 @@ void wireguardif_fini(struct netif *netif) {
 	netif->state = NULL;
 }
 
+bool wireguardif_release(struct netif *netif, u8_t link_index) {
+	struct wireguard_device *device = netif ? (struct wireguard_device *)netif->state : NULL;
+	// The socket stays bound to the number: bound to none, lwIP would route by default.
+	if (!device || !device->udp_pcb || link_index == 0 || device->udp_pcb->netif_idx != link_index) {
+		return false;
+	}
+	device->detached = true;
+	return true;
+}
+
 err_t wireguardif_changedevice(struct netif *netif) {
 	
 	LWIP_ASSERT("netif != NULL", (netif != NULL));
@@ -1169,6 +1188,7 @@ err_t wireguardif_changedevice(struct netif *netif) {
 
 	if(device && device->udp_pcb) {
 		udp_bind_netif(device->udp_pcb, underlying_netif);
+		device->detached = false;
 		// The timer of wireguardif_init() goes on. Another one here would stay for good.
 	}
 	return result;

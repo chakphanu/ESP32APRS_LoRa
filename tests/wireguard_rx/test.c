@@ -254,10 +254,94 @@ static void testLinkTakenAway(void)
     wireguardif_fini(&tunnel);
 }
 
+// A session with the server, so that data of lwIP would go out, or none, so that the timer asks for keys.
+static void session(struct wireguard_peer *peer, bool keys)
+{
+    struct wireguard_keypair *keypair = &peer->curr_keypair;
+    keypair->valid = keypair->initiator = keypair->receiving_valid = keypair->sending_valid = keys;
+    keypair->keypair_millis = wireguard_sys_now();
+}
+
+// What leaves the tunnel now: data of lwIP, a request for keys and a keepalive of the timer.
+static unsigned everyOutput(struct netif *tunnel, struct wireguard_peer *peer, err_t expected)
+{
+    const ip4_addr_t inner = ip(10, 77, 0, 1);
+    struct pbuf *data = pbuf_alloc(PBUF_TRANSPORT, 32, PBUF_RAM);
+    memset(data->payload, 0, data->len);
+    session(peer, false);
+    unsigned count = sentByTimer();
+    session(peer, true);
+    sent = 0;
+    assert(tunnel->output(tunnel, data, &inner) == expected);
+    count += sent;
+    session(peer, true);
+    peer->last_tx = 0;
+    now += 6000;
+    sent = 0;
+    timer(timerOf);
+    count += sent;
+    pbuf_free(data);
+    return count;
+}
+
+// Before the modem is ended the tunnel lets go of its netif: nothing leaves until it is bound again.
+static void testRelease(void)
+{
+    static struct netif tunnel;
+    struct wireguardif_init_data start = {0};
+    start.private_key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+    start.listen_port = 51820;
+    tunnel.state = &start;
+    set(0, gone);
+    set(1, up);
+    assert(wireguardif_init(&tunnel) == ERR_OK && bound == &links[1].netif);
+    struct wireguard_device *const device = tunnel.state;
+
+    struct wireguardif_peer server;
+    wireguardif_peer_init(&server);
+    server.public_key = "CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="; // everything is behind it
+    server.endpoint_ip = ip(192, 0, 2, 1);
+    server.endport_port = 51820;
+    server.keep_alive = 5;
+    u8_t index = WIREGUARDIF_INVALID_INDEX;
+    assert(wireguardif_add_peer(&tunnel, &server, &index) == ERR_OK && wireguardif_connect(&tunnel, index) == ERR_OK);
+    struct wireguard_peer *const peer = &device->peers[index];
+    assert(everyOutput(&tunnel, peer, ERR_OK) == 3);
+
+    // Another netif, or none: nothing changes.
+    const u8_t modem = links[1].netif.num + 1;
+    assert(!wireguardif_release(&tunnel, links[0].netif.num + 1));
+    assert(!wireguardif_release(&tunnel, 0));
+    assert(everyOutput(&tunnel, peer, ERR_OK) == 3);
+
+    assert(wireguardif_release(&tunnel, modem));
+    assert(wireguardif_release(&tunnel, modem)); // Asked again: it is released.
+    assert(tunnelSocket.netif_idx == modem);     // Not bound to none: lwIP would route by default.
+    assert(everyOutput(&tunnel, peer, ERR_IF) == 0);
+    // Not through a netif that is gone, nor through another one with its number.
+    set(1, gone);
+    assert(everyOutput(&tunnel, peer, ERR_IF) == 0);
+    set(1, up);
+    assert(everyOutput(&tunnel, peer, ERR_IF) == 0);
+    // Without a link to move to it stays released.
+    set(1, gone);
+    assert(wireguardif_changedevice(&tunnel) == ERR_IF);
+    set(1, up);
+    assert(everyOutput(&tunnel, peer, ERR_IF) == 0);
+
+    assert(wireguardif_changedevice(&tunnel) == ERR_OK);
+    assert(everyOutput(&tunnel, peer, ERR_OK) == 3);
+    wireguardif_shutdown(&tunnel);
+    assert(!wireguardif_release(&tunnel, modem)); // no socket any more
+    wireguardif_fini(&tunnel);
+    assert(!wireguardif_release(&tunnel, modem));
+}
+
 int main(void)
 {
     testUplink();
     testLinkTakenAway();
+    testRelease();
     const ip4_addr_t hub = ip(10, 77, 0, 1), own = ip(10, 77, 0, 2), other = ip(10, 9, 9, 9);
     const ip4_addr_t host = ip(255, 255, 255, 255), any = ip(0, 0, 0, 0);
 

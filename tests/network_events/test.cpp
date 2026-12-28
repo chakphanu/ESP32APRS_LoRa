@@ -26,7 +26,12 @@ uint32_t millis() { return now; }
 #ifdef PPPOS
 static int pppDeferred;
 static uint32_t pppDelay;
-static bool &modemOnline = PPP.online;
+// The session as the driver has it and as the owner of the modem publishes it.
+static void modemIs(bool online)
+{
+    PPP.online = online;
+    publishPppUp(online);
+}
 void deferPppRestart(uint32_t delayMs)
 {
     ++pppDeferred;
@@ -195,7 +200,8 @@ static void handler()
     {
         bool moves = false; // Only a modem that is up can take the tunnel over.
 #ifdef PPPOS
-        moves = modemOnline = i % 2;
+        moves = i % 2;
+        modemIs(moves);
 #endif
         now += 6000;
         post(ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
@@ -306,10 +312,10 @@ static void nameServers()
     };
     auto modem = [](uint32_t first, uint32_t second) {
         brings(first, second);
-        modemOnline = true;
+        modemIs(true);
         post(ARDUINO_EVENT_PPP_GOT_IP);
     };
-    modemOnline = false;
+    modemIs(false);
     stationUp(1, 0);
     assert(uses(1, 0));
     modem(11, 12); // Comes up last, but the station carries the traffic.
@@ -339,12 +345,41 @@ static void nameServers()
     asked[0].v4 = asked[1].v4 = false; // Only IPv6: what is known stays.
     post(ARDUINO_EVENT_WIFI_STA_GOT_IP);
     assert(uses(3, 4));
-    modemOnline = false;
+    modemIs(false);
     stationDown(); // No link at all: nothing to change.
     assert(uses(3, 4));
 }
 #else
 static void nameServers() {}
+#endif
+
+#ifdef PPPOS
+// What modemUp() answers follows the events at once, and stays false while the owner takes the modem down.
+static void publishedLink()
+{
+    using fw::network::modemUp;
+    modemIs(false);
+    post(ARDUINO_EVENT_PPP_CONNECTED);
+    assert(modemUp());
+    for (auto down : {ARDUINO_EVENT_PPP_LOST_IP, ARDUINO_EVENT_PPP_DISCONNECTED, ARDUINO_EVENT_PPP_STOP})
+    {
+        post(ARDUINO_EVENT_PPP_CONNECTED);
+        post(down);
+        assert(!modemUp());
+    }
+    modemIs(true);
+    closePppLink();
+    assert(!modemUp());
+    post(ARDUINO_EVENT_PPP_CONNECTED); // Late, or of the session that is ended.
+    publishPppUp(true);
+    assert(!modemUp());
+    openPppLink();
+    assert(!modemUp()); // Nothing from before counts.
+    post(ARDUINO_EVENT_PPP_CONNECTED);
+    assert(modemUp());
+    modemIs(false);
+    takeRequests();
+}
 #endif
 
 // Exercise the handoff with concurrent events and cancellation on recovery.
@@ -392,6 +427,7 @@ int main()
     nameServers();
 #ifdef PPPOS
     modemSnapshots();
+    publishedLink();
 #endif
     contention();
     puts("Network events passed");

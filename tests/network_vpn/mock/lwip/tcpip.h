@@ -2,7 +2,10 @@
 #include <cstdint>
 struct ip4_addr_t { uint32_t addr; };
 struct ip_addr_t { ip4_addr_t v4; };
-struct netif { void *state; uint16_t mtu; };
+struct netif { void *state; uint16_t mtu; char name[2]; uint8_t num; netif *next; };
+extern netif *netif_list;
+#define NETIF_FOREACH(n) for ((n) = netif_list; (n) != nullptr; (n) = (n)->next)
+inline uint8_t netif_get_index(const netif *n) { return n->num + 1; }
 using err_t = int;
 inline constexpr err_t ERR_OK = 0;
 using netif_init_fn = err_t (*)(netif *);

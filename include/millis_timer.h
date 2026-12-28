@@ -19,4 +19,6 @@ public:
     {
         return nowMs - startedMs >= intervalMs;
     }
+
+    uint32_t leftMs(uint32_t nowMs) const { return due(nowMs) ? 0 : intervalMs - (nowMs - startedMs); }
 };

@@ -6,8 +6,10 @@
 #include "PPP.h"
 #include "stdlib_noniso.h"
 #include "esp32-hal-periman.h"
+#include "wireguard_vpn.h"
 
 #include <cassert>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -81,6 +83,8 @@ unsigned resetCount = 0;
 unsigned writeCount = 0;
 unsigned beginCount = 0;
 unsigned baudCount = 0;
+bool vpnReleased = false; // The VPN has let go of the modem since the driver was last ended.
+bool lossDuringEnd = false; // The events of a teardown can come while the attempt still runs.
 
 void record(const char *step)
 {
@@ -120,6 +124,15 @@ unsigned count(const char *step)
     for (const auto &s: trace)
         result += s == step;
     return result;
+}
+
+using fw::network::PppReason;
+
+// What a page would show of the modem now.
+void expectState(const char *phase, const char *reason, int retrySeconds)
+{
+    const fw::network::ModemState state = fw::network::modemState();
+    assert(!strcmp(state.phase, phase) && !strcmp(state.reason, reason) && state.retrySeconds == retrySeconds);
 }
 
 void expectNoIo()
@@ -174,6 +187,14 @@ SerialSettings serialSettings()
 }
 
 } // namespace fw::settings
+
+// The driver of the modem is ended only after this, and nothing counts the modem as up.
+void fw::network::vpnReleaseModem()
+{
+    assert(!settingsHeld && !modemUp());
+    assert(!strcmp(modemState().phase, "stopping"));
+    vpnReleased = true;
+}
 
 namespace fw::bus {
 
@@ -291,9 +312,15 @@ PPPClass::~PPPClass() = default;
 
 void PPPClass::end()
 {
+    // Never without the VPN off the netif first.
+    assert(vpnReleased && !fw::network::modemUp());
+    assert(!strcmp(fw::network::modemState().phase, "stopping"));
+    vpnReleased = false;
     record("end");
     ++endCount;
     modemRunning = false;
+    if (lossDuringEnd)
+        deferPppRestart(60000);
     clearOwnPin(_pin_tx);
     clearOwnPin(_pin_rx);
 #ifdef MOCK_NEW_PPP
@@ -513,6 +540,22 @@ void testCaller(const std::string &scenario)
         timeMs += 10;
         callerService();
         assert(readAttempts == 2 && endCount == 1);
+        return;
+    }
+
+    if (scenario == "caller_loss_during_start")
+    {
+        // The attempt answers it: the next one comes ten minutes after its end.
+        lossDuringEnd = true;
+        callerStart();
+        const uint32_t ended = timeMs;
+        linkConnected = false;
+        timeMs = ended + 599999;
+        callerService();
+        assert(readAttempts == 1);
+        ++timeMs;
+        callerService();
+        assert(readAttempts == 2 && endCount == 2);
         return;
     }
 
@@ -748,8 +791,33 @@ int main(int argc, char **argv)
     else if (scenario == "no_mutex")
         mutexAvailable = false;
 
-    const bool attempted = PPPOS_Start(config.ppp_serial);
-    assert(attempted == (scenario != "busy"));
+    const PppReason why = PPPOS_Start(config.ppp_serial);
+    const auto any = [&](std::initializer_list<const char *> names) {
+        for (const char *name : names)
+            if (scenario == name)
+                return true;
+        return false;
+    };
+    const PppReason expected =
+        any({"busy"}) ? PppReason::SettingsBusy
+        : any({"disabled"}) ? PppReason::Disabled
+        : any({"apn_terminator", "pin_terminator", "invalid_pin", "apn_fail", "pin_fail"}) ? PppReason::BadSettings
+        : any({"invalid", "bad_profile", "pre_end", "post_end", "reset_claim", "reset_tag", "setpins_fail",
+               "setpins_conflict", "lost_claim", "retry_after_fail"}) ? PppReason::Wiring
+        : any({"begin_fail", "begin_fail_low", "reset_lost_begin"}) ? PppReason::NoModem
+        : any({"no_sim", "retry_after_no_sim"}) ? PppReason::NoSim
+        : any({"registration_timeout"}) ? PppReason::NoNetwork
+        : any({"link_timeout"}) ? PppReason::NoSession
+        : PppReason::None;
+    assert(why == expected);
+    if (why == PppReason::SettingsBusy)
+        expectState("waiting", "settings_busy", 30);
+    else if (why == PppReason::Disabled)
+        expectState("off", "disabled", -1);
+    else if (why == PppReason::None)
+        expectState("online", "", -1);
+    else
+        expectState("waiting", fw::network::pppReasonName(why), 600);
 
     if (scenario == "busy" || scenario == "disabled" || scenario == "invalid" ||
         scenario == "apn_terminator" || scenario == "pin_terminator" ||
@@ -841,9 +909,19 @@ int main(int argc, char **argv)
         // What the rest of the firmware reads of the modem.
         assert(fw::network::modemRssi() == -73 && !strcmp(fw::network::modemInfo().imei, "sample"));
         assert(fw::network::modemUp() == linkConnected);
-        linkConnected = !linkConnected;
-        assert(fw::network::modemUp() == linkConnected);
-        linkConnected = !linkConnected;
+        // Only what the owner publishes: a reader never asks the driver.
+        linkConnected = false;
+        assert(fw::network::modemUp());
+        callerService();
+        assert(!fw::network::modemUp() && endCount == 1);
+        expectState("waiting", "link_lost", 600);
+        callerLostIp();
+        callerService();
+        expectState("waiting", "link_lost", 60);
+        linkConnected = true; // It comes back by itself.
+        callerService();
+        assert(fw::network::modemUp() && endCount == 1);
+        expectState("online", "", -1);
         if (scenario == "no_reset")
             assert(resetCount == 0 && writeCount == 0 && timeMs == 1000 + 500 + 1000);
         else
@@ -854,8 +932,9 @@ int main(int argc, char **argv)
             assert((Serial.writes > 0) == consolePermitted);
         if (scenario == "cooldown")
         {
-            PPPOS_Start(config.ppp_serial);
+            assert(PPPOS_Start(config.ppp_serial) == PppReason::Cooldown);
             assert(endCount == 1 && beginCount == 1);
+            expectState("online", "", -1); // The session goes on.
         }
     }
     assert(!settingsHeld);

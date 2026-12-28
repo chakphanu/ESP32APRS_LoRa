@@ -25,6 +25,10 @@ time_t handshake = 0;
 int netifs = 0, peers = 0, connects = 0, changes = 0, moves = 0;
 bool noLink = false; // The library finds no link to move the tunnel to.
 netif *tunnel = nullptr;
+netif *netif_list = nullptr;
+int boundTo = 0;    // The netif index of the socket of the tunnel.
+int releases = 0;   // Times that the tunnel let go of it.
+std::vector<uint8_t> asked;
 wireguardif_peer added; // the last peer, and its preshared key
 uint8_t addedKey[32];
 ip_addr_t endpoint;
@@ -115,6 +119,15 @@ err_t wireguardif_add_peer(netif *n, wireguardif_peer *peer, uint8_t *index)
 err_t wireguardif_connect(netif *n, uint8_t) { assert(n); ++connects; return 0; }
 time_t wireguardif_latest_handshake(netif *n, uint8_t index) { assert(n && coreLocked && index == 0); return handshake; }
 err_t wireguardif_changedevice(netif *n) { assert(n && coreLocked); ++changes; return noLink ? -1 : 0; }
+bool wireguardif_release(netif *n, uint8_t index)
+{
+    assert(n == tunnel && coreLocked && index);
+    asked.push_back(index);
+    if (index != boundTo)
+        return false;
+    ++releases;
+    return true;
+}
 err_t wireguardif_update_endpoint(netif *n, uint8_t, const ip_addr_t *address, uint16_t port)
 {
     assert(n && coreLocked && port == 51820);
@@ -152,6 +165,7 @@ int main(int argc, char **argv)
     assert(!wireguard_public_key("short", own) && !own[0]);
 
     config.vpn = false;
+    vpnReleaseModem(); // No tunnel, nothing to let go of.
     vpnClockSet();
     assert(!wireguard_active() && netifs == 0);
     assert(wireguard_status().state == VpnState::Off);
@@ -310,6 +324,22 @@ int main(int argc, char **argv)
     assert(changes == changed + 4 && connects == unmoved + 1);
     pass(10001);
     assert(changes == changed + 4);
+
+    // Before the modem is ended only a tunnel on its netif lets go.
+    static netif loop{nullptr, 0, {'l', 'o'}, 0, nullptr}, station{nullptr, 0, {'s', 't'}, 1, &loop},
+        modem{nullptr, 0, {'p', 'p'}, 4, &station};
+    netif_list = &station; // no modem netif
+    fw::network::vpnReleaseModem();
+    assert(!coreLocked && asked.empty());
+    netif_list = &modem;
+    boundTo = 2; // on the station
+    said.clear();
+    fw::network::vpnReleaseModem();
+    assert(!coreLocked && asked == std::vector<uint8_t>{5} && releases == 0 && said.empty());
+    boundTo = 5;
+    fw::network::vpnReleaseModem();
+    assert(!coreLocked && releases == 1 && said.size() == 1 && said[0] == "I VPN: off the modem");
+    netif_list = nullptr;
 
     handshake = 0;
     config.vpn = false;

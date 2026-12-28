@@ -2,7 +2,9 @@
 #include "ppp_control.h"
 
 #include "config.h"
+#include <Arduino.h>
 #include <PPP.h>
+#include <atomic>
 #include <cstring>
 #include <freertos/FreeRTOS.h>
 
@@ -10,6 +12,11 @@ namespace {
 
 portMUX_TYPE statusMux = portMUX_INITIALIZER_UNLOCKED;
 fw::network::ModemInfo statusSnapshot = idleModem;
+fw::network::PppStatus stateSnapshot;
+
+// modemUp() answers from this: PPP.end() frees what PPP.connected() reads.
+constexpr uint8_t linkUpBit = 1, linkClosedBit = 2;
+std::atomic<uint8_t> link{0};
 
 class StatusGuard
 {
@@ -24,7 +31,17 @@ public:
 
 namespace fw::network {
 
-bool modemUp() { return PPP.connected(); }
+bool modemUp() { return link.load() == linkUpBit; }
+
+ModemState modemState()
+{
+    PppStatus status;
+    {
+        const StatusGuard guard;
+        status = stateSnapshot;
+    }
+    return {pppPhaseName(status.phase), pppReasonName(status.reason), status.retrySeconds(millis())};
+}
 
 int modemRssi()
 {
@@ -41,6 +58,24 @@ ModemInfo modemInfo()
 } // namespace fw::network
 
 bool modemEnabled() { return config.ppp_enable; }
+
+void publishPppUp(bool up)
+{
+    if (up)
+        link.fetch_or(linkUpBit);
+    else
+        link.fetch_and(static_cast<uint8_t>(~linkUpBit));
+}
+
+void closePppLink() { link.store(linkClosedBit); }
+
+void openPppLink() { link.store(0); }
+
+void publishPppState(const fw::network::PppStatus &status)
+{
+    const StatusGuard guard;
+    stateSnapshot = status;
+}
 
 void resetPppStatus()
 {

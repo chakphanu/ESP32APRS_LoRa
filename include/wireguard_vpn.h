@@ -27,5 +27,7 @@ namespace fw::network {
 void vpnClockSet();             // The tunnel is set up once the time of day is known.
 void vpnRenewAt(uint32_t atMs); // The uplink under the tunnel has changed.
 void vpnService();              // In each pass with an uplink.
+// Before the modem is ended: nothing is sent over its netif from the return on.
+void vpnReleaseModem();
 
 } // namespace fw::network

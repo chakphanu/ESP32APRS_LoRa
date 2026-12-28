@@ -280,7 +280,7 @@ static void checkModemLink(PppRestart &pppRestart)
     if (health.restartLostModem(links, millis()))
     {
         log_d("PPP link lost");
-        pppRestart.request(pppController);
+        pppRestart.request(pppController, fw::network::PppReason::LinkLost);
         return;
     }
     if (!fw::network::probeInternet(links))
@@ -290,7 +290,7 @@ static void checkModemLink(PppRestart &pppRestart)
     const bool answered = ping_start(googleIP, 2, 0, 0, 10);
     log_d("Ping Google %s", answered ? "Success!!" : "Fail!");
     if (health.restartSilentModem(links, answered, millis()))
-        pppRestart.request(pppController);
+        pppRestart.request(pppController, fw::network::PppReason::Silent);
 }
 
 // The station and the own network at the start of the task.
@@ -523,7 +523,7 @@ void taskNetwork(void *pvParameters)
     resetPppStatus();
     PppRestart pppRestart;
     if constexpr (fw::feature::pppos)
-        pppRestart.request(fw::settings::serialSettings().externalUart);
+        pppRestart.request(fw::settings::serialSettings().externalUart, fw::network::PppReason::Boot);
 
     if (modemEnabled() || (wifiMode & WIFI_AP_STA_FIX))
         webService();

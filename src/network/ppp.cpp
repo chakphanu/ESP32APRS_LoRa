@@ -4,18 +4,52 @@
 #include "config.h"
 #include "config_persistence.h"
 #include "bus/uart.h"
+#include "core/features.h"
 #include "network/ppp_uart.h"
+#include "wireguard_vpn.h"
 #include <PPP.h>
 #include <esp32-hal-periman.h>
 #include <cstring>
 #include <atomic>
 
+using fw::network::PppCore;
+using fw::network::PppPhase;
+using fw::network::PppReason;
+using fw::network::PppStatus;
+
 namespace {
 
 constexpr auto modem = fw::board::profile.modem == fw::board::Modem::Sim7000 ? PPP_MODEM_SIM7000 : PPP_MODEM_SIM800;
-constexpr uint32_t retryMs = 30000;
-constexpr uint32_t restartMs = 600000;
-std::atomic<uint32_t> restartDeadline{0};
+// From the event task: when the link was lost, and how long then to wait; 0: nothing new.
+std::atomic<uint32_t> lossAtMs{0};
+std::atomic<uint32_t> lossDelayMs{0};
+
+PppCore core; // Only taskNetwork uses it, as all below.
+PppPhase loggedPhase = PppPhase::Off;
+
+bool takeLoss(uint32_t &atMs, uint32_t &delayMs)
+{
+    delayMs = lossDelayMs.exchange(0, std::memory_order_acquire);
+    atMs = lossAtMs.load(std::memory_order_relaxed);
+    return delayMs != 0;
+}
+
+// After each event: what the pages read, and one line for a new phase.
+void report()
+{
+    const PppStatus status = core.status();
+    publishPppState(status);
+    if (status.phase == loggedPhase)
+        return;
+    loggedPhase = status.phase;
+    const char *const phase = fw::network::pppPhaseName(status.phase);
+    const char *const reason = fw::network::pppReasonName(status.reason);
+    const int32_t retry = status.retrySeconds(millis());
+    if (retry < 0)
+        log_i("PPP %s %s", phase, reason);
+    else
+        log_i("PPP %s %s, next attempt in %ld s", phase, reason, static_cast<long>(retry));
+}
 
 struct PppStartSettings
 {
@@ -85,19 +119,35 @@ void releaseResetPin(int pin)
         perimanClearPinBus(pin);
 }
 
-void cleanupFailedStart(const PppStartSettings &request)
+// The one way the modem goes down, in Stopping: nothing counts it as up, then the VPN lets go
+// of its netif, and only then is the driver ended.
+void takeDown(bool endDriver, int resetPin)
 {
+    closePppLink();
+    if constexpr (fw::feature::vpn)
+        fw::network::vpnReleaseModem();
+    if (endDriver)
+        PPP.end();
+    releaseResetPin(resetPin);
+    core.released(millis());
+    openPppLink();
+    report();
+}
+
+// A failed start goes down the same way. Its netif never had an address.
+void cleanupFailedStart(const PppStartSettings &request, PppReason why)
+{
+    if (!core.failed(why, millis()))
+        return;
+    report();
     // PPP retains TX and RX even on a partial setPins failure. If both
     // still belong to PPP, losing the separate reset GPIO cannot block end().
-    if (fw::bus::externalUartApproved(request.controller, request.wiring) ||
-        uartClaimed(request.wiring))
-    {
-        // end() frees the reset pin it holds, also one that is no longer ours.
-        if (request.wiring.aux >= 0 && !resetClaimed(request.wiring.aux))
-            PPP.setResetPin(-1);
-        PPP.end();
-    }
-    releaseResetPin(request.wiring.aux);
+    const bool endDriver = fw::bus::externalUartApproved(request.controller, request.wiring) ||
+                           uartClaimed(request.wiring);
+    // end() frees the reset pin it holds, also one that is no longer ours.
+    if (endDriver && request.wiring.aux >= 0 && !resetClaimed(request.wiring.aux))
+        PPP.setResetPin(-1);
+    takeDown(endDriver, request.wiring.aux);
 }
 
 void printModemReply(const char *command)
@@ -118,64 +168,61 @@ fw::bus::ExternalUart fw::network::modemClaim()
 
 void deferPppRestart(uint32_t delayMs)
 {
-    restartDeadline.store(static_cast<uint32_t>(millis()) + delayMs, std::memory_order_relaxed);
+    lossAtMs.store(static_cast<uint32_t>(millis()), std::memory_order_relaxed);
+    lossDelayMs.store(delayMs, std::memory_order_release);
 }
 
-void PppRestart::request(int16_t controller)
+PppRestart::PppRestart() { core.forgetSettingsRetry(); }
+
+void PppRestart::request(int16_t controller, PppReason why)
 {
     // A ping or a disconnected timeout cannot bypass a pending retry.
-    if (pendingController_ >= 0)
+    if (core.waitsForSettings())
         return;
-    if (controller >= 0 && !PPPOS_Start(controller))
+    if (controller >= 0)
     {
-        pendingSince_ = static_cast<uint32_t>(millis());
-        pendingController_ = controller;
+        PPPOS_Start(controller, why);
         return;
     }
-    deferPppRestart(restartMs);
+    uint32_t atMs, delayMs;
+    takeLoss(atMs, delayMs);
+    core.result(PppReason::Disabled, controller, millis());
+    report();
 }
 
 void PppRestart::service()
 {
+    uint32_t atMs, delayMs;
+    if (takeLoss(atMs, delayMs))
+        core.lost(atMs, delayMs);
+    const bool up = PPP.connected();
+    publishPppUp(up);
     const int16_t controller = fw::settings::serialSettings().externalUart;
-    if (pendingController_ >= 0)
-    {
-        if (controller != pendingController_)
-        {
-            pendingController_ = -1;
-            deferPppRestart(restartMs);
-        }
-        else if (static_cast<uint32_t>(millis()) - pendingSince_ >= retryMs)
-        {
-            pendingController_ = -1;
-            request(controller);
-        }
+    const bool waited = core.waitsForSettings();
+    core.observe(up, controller >= 0, millis());
+    const int16_t next = core.due(controller, up, millis());
+    report();
+    if (next < 0)
         return;
-    }
-
-    if (controller < 0 || PPP.connected())
-        return;
-
-    // A scheduled future deadline is at most restartMs away, even at wrap.
-    // A much older deadline can remain after a long connected or disabled period.
-    const uint32_t remaining = restartDeadline.load(std::memory_order_relaxed) -
-                               static_cast<uint32_t>(millis());
-    if (remaining == 0 || remaining > restartMs)
-    {
+    if (!waited)
         log_d("PPP connection timeout!");
-        request(controller);
-    }
+    request(next);
 }
 
-bool PPPOS_Start(int16_t expectedController)
+namespace {
+
+// What leaves the modem as it is returns before core.restart().
+PppReason startModem(int16_t expectedController, PppReason trigger)
 {
     PppStartSettings request;
     {
         const fw::settings::Read read;
         if (!read && fw::settings::editsAvailable())
-            return false;
-        if (!config.ppp_enable || config.ppp_serial != expectedController)
-            return true;
+            return PppReason::SettingsBusy;
+        if (!config.ppp_enable)
+            return PppReason::Disabled;
+        if (config.ppp_serial != expectedController)
+            return PppReason::SettingsChanged;
 
         request.wiring = fw::network::modemClaim();
         request.controller = config.ppp_serial;
@@ -193,46 +240,42 @@ bool PPPOS_Start(int16_t expectedController)
         request.pin[strspn(request.pin, "0123456789")] != 0)
     {
         log_d("Invalid modem settings");
-        return true;
+        return PppReason::BadSettings;
     }
 
-    static uint32_t lastStartMs = 0;
-    static bool startedSinceBoot = false;
-    const uint32_t now = static_cast<uint32_t>(millis());
     // Never restart faster than every 30s: the modem needs time to settle
     // and hammering PPP.end()/begin() keeps the event task racing with the
     // netif teardown (which used to assert in on_ppp_notify_phase()).
-    if (startedSinceBoot && now - lastStartMs < retryMs)
+    if (const uint32_t wait = core.coolingMs(millis()))
     {
-        log_d("PPP restart skipped, cooldown %lus left",
-              static_cast<unsigned long>((retryMs - (now - lastStartMs)) / 1000));
-        return true;
+        log_d("PPP restart skipped, cooldown %lus left", static_cast<unsigned long>(wait / 1000));
+        return PppReason::Cooldown;
     }
     const int reset = request.wiring.aux;
     if (!fw::bus::externalUartApproved(request.controller, request.wiring) ||
         (reset >= 0 && perimanGetPinBusType(reset) != ESP32_BUS_TYPE_INIT && !resetClaimed(reset)))
     {
         log_d("PPP wiring not approved");
-        return true;
+        return PppReason::Wiring;
     }
-    lastStartMs = static_cast<uint32_t>(millis());
-    startedSinceBoot = true;
+    if (!core.restart(trigger, millis()))
+        return core.reason();
+    report();
     log_d("Starting the modem. It might take a while!");
-    PPP.end();
-    releaseResetPin(request.wiring.aux);
+    takeDown(true, request.wiring.aux);
     resetPppStatus();
     if (!fw::bus::externalUartApproved(request.controller, request.wiring, true))
-        return true;
+        return PppReason::Wiring;
 
     if (!PPP.setApn(request.apn) || !PPP.setPin(request.pin[0] != 0 ? request.pin : nullptr))
     {
         log_d("Failed to set modem credentials");
-        return true;
+        return PppReason::BadSettings;
     }
 
     if (!fw::bus::externalUartApproved(request.controller, request.wiring, true) ||
         !prepareResetPin(request))
-        return true;
+        return PppReason::Wiring;
 
     // Only with the reset pin does the driver wait long for the modem to
     // answer. The setting is the asserted level; the driver asks whether LOW
@@ -243,8 +286,8 @@ bool PPPOS_Start(int16_t expectedController)
         !readyToStart(request))
     {
         log_d("Failed to claim modem pins");
-        cleanupFailedStart(request);
-        return true;
+        cleanupFailedStart(request, PppReason::Wiring);
+        return PppReason::Wiring;
     }
     auto details = idleModem;
     log_d("PPP Modem Init...");
@@ -260,8 +303,8 @@ bool PPPOS_Start(int16_t expectedController)
         log_d("PPP failed to start");
         strcpy(details.manufacturer, "Not found modem");
         publishPppDetails(details);
-        cleanupFailedStart(request);
-        return true;
+        cleanupFailedStart(request, PppReason::NoModem);
+        return PppReason::NoModem;
     }
 
     // Configure the modem
@@ -315,16 +358,17 @@ bool PPPOS_Start(int16_t expectedController)
     if (!simReady)
     {
         const char *simError = "No SIM";
+        PppReason why = PppReason::NoSim;
         if (simState.indexOf("SIM PIN") >= 0)
-            simError = "SIM PIN";
+            simError = "SIM PIN", why = PppReason::SimPin;
         else if (simState.indexOf("SIM PUK") >= 0)
-            simError = "SIM PUK";
+            simError = "SIM PUK", why = PppReason::SimPuk;
         else if (simState.length() > 0)
-            simError = "SIM error";
+            simError = "SIM error", why = PppReason::SimError;
         log_d("SIM not ready (%s), PPP connection skipped", simError);
         snprintf(details.oper, sizeof(details.oper), "%s", simError);
         publishPppDetails(details);
-        return true;
+        return why;
     }
 
     bool attached = PPP.attached();
@@ -376,6 +420,7 @@ bool PPPOS_Start(int16_t expectedController)
         {
             log_d("Failed to connect to internet!");
             PPP.mode(ESP_MODEM_MODE_COMMAND); // Switch back to command mode
+            return PppReason::NoSession;
         }
         else
         {
@@ -385,6 +430,23 @@ bool PPPOS_Start(int16_t expectedController)
     else
     {
         log_d("Failed to connect to network!");
+        return PppReason::NoNetwork;
     }
-    return true;
+    return PppReason::None;
+}
+
+} // namespace
+
+PppReason PPPOS_Start(int16_t expectedController, PppReason trigger)
+{
+    const PppReason why = startModem(expectedController, trigger);
+    // A session that came up within this attempt is known to modemUp() at once.
+    publishPppUp(PPP.connected());
+    // A loss seen during the attempt is answered by it: the next one is timed from its end.
+    uint32_t atMs, delayMs;
+    if (why != PppReason::SettingsBusy)
+        takeLoss(atMs, delayMs);
+    core.result(why, expectedController, millis());
+    report();
+    return why;
 }

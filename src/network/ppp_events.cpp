@@ -15,6 +15,7 @@ ModemEvent onPppEvent(arduino_event_id_t event, const arduino_event_info_t &info
         break;
     case ARDUINO_EVENT_PPP_CONNECTED:
         log_d("PPP Connected");
+        publishPppUp(true);
         return ModemEvent::Connected;
     case ARDUINO_EVENT_PPP_GOT_IP:
     {
@@ -29,16 +30,19 @@ ModemEvent onPppEvent(arduino_event_id_t event, const arduino_event_info_t &info
     case ARDUINO_EVENT_PPP_LOST_IP:
         log_d("PPP Lost IP");
         publishPppAddress(0, 0, 0);
+        publishPppUp(false);
         deferPppRestart(60 * 1000);
         return ModemEvent::ShareStop;
     case ARDUINO_EVENT_PPP_DISCONNECTED:
         log_d("PPP Disconnected");
         publishPppAddress(0, 0, 0);
+        publishPppUp(false);
         deferPppRestart(60 * 1000);
         return ModemEvent::ShareStop;
     case ARDUINO_EVENT_PPP_STOP:
         log_d("PPP Stopped");
         publishPppAddress(0, 0, 0);
+        publishPppUp(false);
         return ModemEvent::ShareStop;
     default:
         break;
