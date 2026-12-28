@@ -247,7 +247,8 @@ static void testLinkTakenAway(void)
     set(1, up);
     links[1].netif.num = 7;
     assert(sentByTimer() == 0);
-    assert(wireguardif_changedevice(&tunnel) == ERR_OK);
+    timers = 0;
+    assert(wireguardif_changedevice(&tunnel) == ERR_OK && !timers); // The first timer goes on.
     assert(sentByTimer() == 1);
     wireguardif_shutdown(&tunnel);
     wireguardif_fini(&tunnel);

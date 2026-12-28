@@ -1171,8 +1171,7 @@ err_t wireguardif_changedevice(struct netif *netif) {
 	if(device && device->udp_pcb) {
 		device->underlying_netif = underlying_netif;
 		udp_bind_netif(device->udp_pcb, device->underlying_netif);
-		// Start a periodic timer for this wireguard device
-		sys_timeout(WIREGUARDIF_TIMER_MSECS, wireguardif_tmr, device);
+		// The timer of wireguardif_init() goes on. Another one here would stay for good.
 	}
 	return result;
 }
