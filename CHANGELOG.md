@@ -14,6 +14,8 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 - Fixed: the device could crash when the modem started over while the VPN was in use.
 - Fixed: a format of the flash during a download, a file list or a row of the log could crash the device. The format
   is now refused as busy while the files are in use.
+- Fixed: `AT+WIFI_SCAN` while the station looked for a network could use freed memory. It now answers
+  `ERR: WiFi busy` then.
 - Fixed: each move of the VPN to another link left one more timer running.
 - The card PPPoS on the dashboard says in a row Status what the modem is doing, why it is not online and when it tries
   again. `/api/v1/state` has `ppp_state`, `ppp_reason` and `ppp_retry`.

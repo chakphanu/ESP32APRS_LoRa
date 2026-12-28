@@ -80,7 +80,7 @@ The commands in one APRS message are checked together, so there the order does n
 | AT+WIFI_DISCONNECT | `AT+WIFI_DISCONNECT` | None | Disconnect WiFi | `AT+WIFI_DISCONNECT` | `WiFi Disconnected` |
 | AT+WIFI_CONNECT | `AT+WIFI_CONNECT` | None | Reconnect WiFi | `AT+WIFI_CONNECT` | `WiFi Reconnecting` |
 | AT+WIFI_STATUS? | `AT+WIFI_STATUS?` | None | Check WiFi status | `AT+WIFI_STATUS?` | `WiFi Status: Connected` |
-| AT+WIFI_SCAN | `AT+WIFI_SCAN` | None | Scan for WiFi networks | `AT+WIFI_SCAN` | Network list |
+| AT+WIFI_SCAN | `AT+WIFI_SCAN` | None | Scan for WiFi networks. Answers `ERR: WiFi busy` while the device connects by itself or another scan runs. | `AT+WIFI_SCAN` | Network list |
 | AT+WIFI? | `AT+WIFI?` | None | Get the WiFi mode in use, with an access point that is always on, and the network | `AT+WIFI?` | `Mode:STA,SSID:MyNetwork,RSSI:-65dBm` |
 
 ### WiFi Settings

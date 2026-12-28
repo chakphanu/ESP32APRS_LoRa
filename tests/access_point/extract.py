@@ -22,7 +22,7 @@ parts += [take(r"^static IPAddress %s\([^)]*\);$" % name, network)
 parts += [take(r"^static std::atomic<[^>]*> %s\{[^}]*\};$" % name, network)
           for name in ("wifiConfigChangedTime", "wifiConfigChanged")]
 parts += [take(r"^%s\([^)]*\)\n\{.*?^\}" % head, network)
-          for head in ("uint8_t wifiModeEffective", "static void wifiReloadAPList", "static void wifiTrackCurrentAP", "void wifiConfigApplyRequest",
+          for head in ("uint8_t wifiModeEffective", "static void wifiReloadAPList", "static void wifiTrackCurrentAP", "static uint8_t connectFromList", "void wifiConfigApplyRequest",
                        "static void startAccessPoint", "static wifi_mode_t driverMode", "static void prepareAccessPoint",
                        "static void radioMode",
                        "static void wifiApplyConfig", "static void wifiConnection", "static void startWifi",

@@ -12,6 +12,7 @@
 #include "main.h"
 #include "messaging/owner_acts.h"
 #include "network/wifi.h"
+#include "network/wifi_scan.h"
 #include <WiFi.h>
 
 
@@ -145,6 +146,9 @@ String handleATCommand(String cmd, AtSource source, size_t replyLimit)
 
     if(cmd == "AT+WIFI_SCAN")
     {
+        const fw::network::ScanLease scan;
+        if (!scan)
+            return "ERR: WiFi busy";
         int16_t n = WiFi.scanNetworks();
         String scanResult = "Scan Complete: " + String(n) + " networks found.\n";
         for (int i = 0; i < n; ++i)

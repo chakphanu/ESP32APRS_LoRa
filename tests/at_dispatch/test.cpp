@@ -4,6 +4,7 @@
 #include "WiFi.h"
 #include "main.h"
 #include "messaging/owner_acts.h"
+#include "network/wifi_scan.h"
 #include "radio_state.h"
 #include "settings/groups.h"
 #include "stdlib_noniso.h"
@@ -35,6 +36,19 @@ fw::signed_at::OwnerActs::~OwnerActs()
 {
     assert(!fw::settings::editLocked);
     ownerActs = false;
+}
+
+// The mutex itself is in tests/access_point.
+fw::network::ScanLease::ScanLease(uint32_t waitMs) : held_(!scanElsewhere && !scanLeased)
+{
+    assert(waitMs == 0); // A command does not wait.
+    if (held_)
+        scanLeased = true;
+}
+fw::network::ScanLease::~ScanLease()
+{
+    if (held_)
+        scanLeased = false;
 }
 
 // The host C library lacks these two ESP32 integer conversion functions.
@@ -344,13 +358,17 @@ static void testDispatch()
     assert(fw::settings::readAcquisitions == reads + 2);
     assert(fw::settings::editAcquisitions == before);
 
+    scanElsewhere = true; // taskNetwork is in WiFiMulti.run().
+    expect("AT+WIFI_SCAN", "ERR: WiFi busy");
+    assert(WiFi.scans == 0 && WiFi.deletes == 0);
+    scanElsewhere = false;
     expect("AT+WIFI_SCAN", "Scan Complete: 1 networks found.\n"
                           "1: Mock AP, RSSI: -51dBm, BSSID: 00:11:22:33:44:55, Channel: 6, Encryption: 3\n");
     WiFi.networks = 0;
     expect("AT+WIFI_SCAN", "Scan Complete: 0 networks found.\n");
     WiFi.networks = -1;
     expect("AT+WIFI_SCAN", "Scan Complete: -1 networks found.\n");
-    assert(WiFi.scans == 3 && WiFi.deletes == 3);
+    assert(WiFi.scans == 3 && WiFi.deletes == 3 && !scanLeased);
 
     // One pair around the whole value goes. Every other quote belongs to it.
     expect("AT+WIFI_AP_SSID=\"Lab \"AP\"=1?\"", "OK");

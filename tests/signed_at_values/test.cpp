@@ -7,6 +7,7 @@
 #include "messaging/owner_acts.h"
 #include "signed_commands.h"
 #include "stdlib_noniso.h"
+#include "network/wifi_scan.h"
 #include <string>
 
 using namespace fw::signed_at;
@@ -29,6 +30,8 @@ bool fw::settings::save()
 // Only orders that do not come by message need it.
 fw::signed_at::OwnerActs::OwnerActs() { std::abort(); }
 fw::signed_at::OwnerActs::~OwnerActs() {}
+fw::network::ScanLease::ScanLease(uint32_t) : held_(false) {}
+fw::network::ScanLease::~ScanLease() {}
 
 // As in src/messaging/signed_at.cpp.
 struct Handler final : Executor

@@ -17,6 +17,7 @@
 #include "network/syslog.h"
 #include "network/ntp.h"
 #include "network/tx_power.h"
+#include "network/wifi_scan.h"
 #include "ppp_control.h"
 #include "config/serial_settings.h"
 #include "webservice.h"
@@ -110,6 +111,16 @@ static void wifiTrackCurrentAP()
             break;
         }
     }
+}
+
+// run() reads the one scan result of the library by pointer, so nobody may delete it
+// meanwhile. After the time of a scan the attempt counts as not connected.
+static uint8_t connectFromList()
+{
+    const fw::network::ScanLease scan(10000);
+    if (!scan)
+        return WL_DISCONNECTED;
+    return wifiMulti.run();
 }
 
 // Request applying the saved WiFi settings at runtime (called from the web UI)
@@ -255,7 +266,7 @@ static void wifiConnection()
     if (wifiMode & WIFI_AP_FIX)
         startAccessPoint(true);
     wifiReloadAPList();
-    if (wifiMulti.run() == WL_CONNECTED)
+    if (connectFromList() == WL_CONNECTED)
     {
         fw::network::stationConnected();
         health.restart(millis(), HealthCheck::reconnectedMs);
@@ -412,7 +423,7 @@ static bool serviceStation()
     {
         // Fallback to wifiMulti only if no current AP or current AP is disabled
         log_d("Using wifiMulti to find available AP");
-        wifiStatus = wifiMulti.run();
+        wifiStatus = connectFromList();
         if (wifiStatus == WL_CONNECTED)
             wifiTrackCurrentAP(); // Or saved settings applied next would drop it.
     }

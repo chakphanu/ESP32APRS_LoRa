@@ -10,6 +10,8 @@
 
 #include "millis_timer.h"
 #include "network/tx_power.h"
+#include "network/wifi_scan.h"
+#include <freertos/FreeRTOS.h>
 
 #define log_d(...) ((void)0)
 #define log_w(...) assert(!"warning")
@@ -284,6 +286,7 @@ struct
     wl_status_t run()
     {
         runs++;
+        assert(mockMutex && mockMutex->taken); // It reads the scan result by pointer.
         onAir("wifiMulti.run");
         driver.connected = false;
         for (const Network &network : around)
@@ -609,8 +612,33 @@ static void buttonCycles()
     }
 }
 
+// While a command has the scan result, no attempt scans and the next one comes as ever.
+static void scanInUse()
+{
+    stationResult = WL_CONNECTED;
+    boot(WIFI_STA_FIX, "secret-password");
+    {
+        const fw::network::ScanLease command;
+        assert(command && !fw::network::ScanLease());
+        for (int rebuild = 0; rebuild < 2; rebuild++)
+        {
+            runs = 0;
+            mockWait = 0;
+            wifiConnection();
+            assert(runs == 0 && !driver.connected && mockWait == 10000);
+        }
+        currentAPIndex = -1; // With one known, the retry joins it without a scan.
+        mockWait = 0;
+        run(60000); // The retry of the task takes the list.
+        assert(runs == 0 && !driver.connected && mockWait == 10000 && mockMutex->taken);
+    }
+    run(60000);
+    assert(runs == 1 && driver.connected && !mockMutex->taken);
+}
+
 int main()
 {
+    scanInUse();
     for (const char *password : {"secret-password", ""}) // Empty: open by choice.
     {
         for (uint8_t mode : {WIFI_AP_STA_FIX, WIFI_STA_FIX, WIFI_AP_FIX})

@@ -77,7 +77,7 @@
 | AT+WIFI_DISCONNECT | `AT+WIFI_DISCONNECT` | ไม่มี | ตัดการเชื่อมต่อ WiFi | `AT+WIFI_DISCONNECT` | `WiFi Disconnected` |
 | AT+WIFI_CONNECT | `AT+WIFI_CONNECT` | ไม่มี | เชื่อมต่อ WiFi อีกครั้ง | `AT+WIFI_CONNECT` | `WiFi Reconnecting` |
 | AT+WIFI_STATUS? | `AT+WIFI_STATUS?` | ไม่มี | ตรวจสอบสถานะ WiFi | `AT+WIFI_STATUS?` | `WiFi Status: Connected` |
-| AT+WIFI_SCAN | `AT+WIFI_SCAN` | ไม่มี | สแกนเครือข่าย WiFi | `AT+WIFI_SCAN` | รายชื่อเครือข่าย |
+| AT+WIFI_SCAN | `AT+WIFI_SCAN` | ไม่มี | สแกนเครือข่าย WiFi ตอบ `ERR: WiFi busy` ระหว่างที่อุปกรณ์กำลังต่อเครือข่ายเองหรือมีการสแกนอื่นอยู่ | `AT+WIFI_SCAN` | รายชื่อเครือข่าย |
 | AT+WIFI? | `AT+WIFI?` | ไม่มี | โหมด WiFi ที่ใช้อยู่จริง รวม access point ที่เปิดตลอด และเครือข่ายที่ต่ออยู่ | `AT+WIFI?` | `Mode:STA,SSID:MyNetwork,RSSI:-65dBm` |
 
 ### การตั้งค่า WiFi
