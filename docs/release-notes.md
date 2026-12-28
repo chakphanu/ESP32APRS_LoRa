@@ -16,7 +16,8 @@ What changes for users, and what to check after an update. Newest first.
 - What is bound on the page WX is also in the weather report that goes on air and to APRS-IS.
 - **Batt(%)** is the gauge of the AXP2101 (BPF, Supreme, V1.2). Other boards show none: a number worked out from the
   voltage would be wrong.
-- The sign of IBat is that of the sensor. Which direction is charging depends on how it is wired.
+- The sign of IBat is that of the sensor, so it depends on how it is wired. To have charging positive and discharging
+  negative where it reads the other way round, set **b** of **Factor** to -1 for that row on the page SENSOR.
 
 ### DashBoard: the sensors, and values above settings
 
