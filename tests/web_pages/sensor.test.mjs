@@ -13,7 +13,7 @@ const answers = {
       { ports: [16, 17], kind: "i2c", address: 90, supported: false }, { ports: [23], kind: "unit", address: 1, supported: true }] },
   sensors: { bme_address: 118, sensors: [sensor, { ...sensor, age: 900, old: true }, { ...sensor, enabled: false, type: 8 },
     { ...sensor, unit: "A", digits: 3, value: 0.15, type: 9, unlikely: true, note: 6 }, { ...sensor, value: null, age: null, served: false }, { ...sensor, value: null, age: null, type: 0 }, { ...sensor, value: null, age: null, served: true, supported: false }] },
-  weather: { enabled: true, temperature: 21.5, humidity: 40, pressure: null, battery_current: 0.0124, old: ["humidity"] },
+  weather: { enabled: true, temperature: 21.5, humidity: 40, pressure: null, battery_current: 0.0124, old: ["humidity"], energy_rows: [6] },
 };
 const stored = { type: 6, name: "", unit: "", input: 7, address: 4 };
 let seen;
@@ -45,6 +45,7 @@ async function open(name) {
 
 {
   const all = await open("sensor"), rows = all.filter((n) => n.tagName === "TR").slice(1);
+  assert.equal(all.find((n) => n.tagName === "H2").textContent, "Readings", "above the settings");
   assert.deepEqual(rows.map((n) => [n.className, n.children.at(-1).textContent]), [["", "9 s"], ["old", "15 min, old"], ["", "9 s"], ["", "--"], ["", "--"], ["", "--"]]);
   assert.deepEqual(rows.map((n) => n.children[1].textContent), ["21.50 C", "21.50 C", "0.150 A, out of range", "This input has no reading for this sensor.", "--", "not in this firmware"]);
   const titles = all.filter((n) => n.tagName === "SUMMARY").map((n) => n.textContent);
@@ -100,7 +101,9 @@ async function open(name) {
   assert.deepEqual([notes[3].hidden, seen], [true, ["sensor/4", "{\"values\":{}}"]]);
 }
 {
-  const values = (await open("wx")).filter((n) => n.tagName === "DD").map((n) => [n.className, n.textContent]);
+  const all = await open("wx");
+  assert.equal(all.find((n) => n.tagName === "H2").textContent, "Weather now", "above the settings");
+  const values = all.filter((n) => n.tagName === "DD").map((n) => [n.className, n.textContent]);
   assert.deepEqual(values, [["", "21.5 \u00b0C"], ["old", "40 %, old"], ["", "--"], ["", "0.012 A"]]);
 }
 {

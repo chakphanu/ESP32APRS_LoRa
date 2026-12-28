@@ -153,10 +153,18 @@ export default async function dashboard(page) {
   const gps = facts([text.gpsInfo + " ", h("a", { href: "#/gnss" }, "[View]")], ["LAT", "LON", "ALT", "SAT"]);
   gps.hidden = true;
   const setup = h("div", { className: "side" }), wifi = wifiCard(), heard = heardTable(page);
-  const side = h("div", { className: "side" }, modes, links, counters, gps, setup), board = h("div", { className: "board" }, side, heard);
+  // Of the battery, only on a board that has one, and of the sensors in use.
+  const tile = ([name, value, kind]) => h("div", null, h("dt", null, name), h("dd", { className: kind || "" }, value));
+  const power = h("dl", { className: "tiles power" }), readings = h("dl", { className: "tiles sensors" });
+  const powerCard = has.battery && card(text.powerCard, power);
+  const sensorCard = card([text.sensorsCard + " ", h("a", { href: "#/sensor" }, "[View]")], readings);
+  if (powerCard) powerCard.hidden = true;
+  sensorCard.hidden = true;
+  const main = h("div", { className: "main" }, [powerCard, sensorCard, heard].filter(Boolean));
+  const side = h("div", { className: "side" }, modes, links, counters, gps, setup), board = h("div", { className: "board" }, side, main);
   heard.firstChild.after(foldButton(board));
   page.append(top, board);
-  let radios = [], loads = [], device, weather;
+  let radios = [], loads = [], sensors = [], device, weather;
   const drawLoads = () => radios.forEach((node, i) => node.load(loads[i]));
   // Of a board with a battery. A row bound on the page Weather wins over what the board measures.
   const battery = () => {
@@ -176,8 +184,22 @@ export default async function dashboard(page) {
     const tiles = [["Up Time", upTime(device.uptime)], ["RAM(KByte)", memory(device.ram_size - device.ram, device.ram_size)],
       device.psram_size && ["PSRAM(KByte)", memory(device.psram_size - device.psram, device.psram_size)],
       ["SPIFFS(KByte)", device.files == null ? "--" : memory(device.files, device.files_size)], device.sd_size && ["SD Card(MByte)", (device.sd_size / 1048576).toFixed(1)],
-      ...battery(), ["CPU(Mhz)", device.cpu], ["CPU.Temp(\u00b0C)", known(device.cpu_temperature)]];
-    top.replaceChildren(...tiles.filter(Boolean).map(([name, value, kind]) => h("div", null, h("dt", null, name), h("dd", { className: kind || "" }, value))));
+      ["CPU(Mhz)", device.cpu], ["CPU.Temp(\u00b0C)", known(device.cpu_temperature)]];
+    top.replaceChildren(...tiles.filter(Boolean).map(tile));
+    if (!powerCard) return;
+    const rows = battery().filter(Boolean);
+    power.replaceChildren(...rows.map(tile));
+    powerCard.hidden = !rows.length;
+  };
+  const reading = ({ value, digits, unit, old, unlikely }) => (value === null ? text.unknown : value.toFixed(digits) + (unit ? " " + unit : "")) +
+    (unlikely ? ", " + text.unlikely : "") + (old ? ", " + text.old : "");
+  const drawSensors = () => {
+    // A row that the card of the battery shows is not shown a second time.
+    const shownAbove = (powerCard && weather?.energy_rows) || [];
+    const tiles = sensors.map((sensor, i) => sensor.enabled && !shownAbove.includes(i + 1) &&
+      tile([sensor.name || "SENSOR#" + (i + 1), reading(sensor), sensor.old ? "old" : ""])).filter(Boolean);
+    readings.replaceChildren(...tiles);
+    sensorCard.hidden = !tiles.length;
   };
 
   poll(page, "dashboard", 60, (now) => {
@@ -223,10 +245,15 @@ export default async function dashboard(page) {
     heard.update(now.heard);
     cards.update("statistics", now);
   });
+  poll(page, "sensors", 10, (now) => {
+    sensors = now.sensors;
+    drawSensors();
+  });
   if (has.battery)
     poll(page, "weather", 10, (now) => {
       weather = now;
       drawTiles();
+      drawSensors();
     });
   poll(page, "gnss", 10, (now) => {
     gps.hidden = !now.enabled;

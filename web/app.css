@@ -196,6 +196,12 @@ dt b { display: inline-block; width: .8rem; height: .8rem; margin-right: .5rem; 
 .tiles small { display: block; color: var(--dim); font-size: .7rem; font-weight: 400; line-height: 1.2; }
 .board { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1rem; align-items: start; }
 .side { display: grid; gap: 1rem; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.main > .card { --pad: .5rem; }
+.main > .card[hidden] { display: none; }
+.main .tiles { border: 0; border-radius: 0; }
+.tiles.sensors div { min-width: 0; }
+.tiles.sensors dt { overflow-wrap: anywhere; }
 .side .card { --pad: .6rem; font-size: .85rem; }
 .side .card[hidden] { display: none; }
 .side button { min-height: 1.5rem; padding: 0 .5rem; }
@@ -300,7 +306,8 @@ code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; word-break: brea
   footer { border-radius: 0; }
   /* The modes and the network come first, then the stations, then the rest. */
   .board { grid-template-columns: minmax(0, 1fr); }
-  .side { display: contents; }
+  .side, .main { display: contents; }
+  .main > * { order: 1; }
   .side .card { order: 2; }
   .board > .side > :nth-child(-n+2) { order: 0; }
   .heard .fold { display: none; }

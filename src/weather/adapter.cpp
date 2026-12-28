@@ -161,7 +161,7 @@ bool captureLive(Live &out)
         plan.inputsVersion = fw::sensor::requestedInputsVersion();
     }
     for (size_t i = 0; i < fieldCount; ++i)
-        if (plan.fields.fields[i].channel)
+        if ((out.row[i] = plan.fields.fields[i].channel))
             out.bound |= uint32_t{1} << i;
 
     fw::sensor::SensorSnapshot input;

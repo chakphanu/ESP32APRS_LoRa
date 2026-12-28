@@ -64,7 +64,7 @@ export default async function sensors(page) {
     parts[i].open = sensor.enabled || sensor.note > 0;
     return note;
   });
-  readings.before(main.node);
+  page.append(main.node);
 
   poll(page, "sensors", 5, ({ sensors }) => {
     const title = (sensor, i) => "SENSOR#" + (i + 1) + " " + sensor.name;

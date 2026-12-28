@@ -18,10 +18,11 @@ let stations = [
 let detail = null;
 const asked = [];
 let weather = { enabled: true, old: [] };
+let sensors = [];
 globalThis.fetch = async (path) => {
   const name = path.slice(8);
   asked.push(name);
-  const answer = { system, state, statistics, dashboard: device, stations: { stations }, gnss: { enabled: false, lat: null }, "device/network": { ssid: "Home <i>" }, weather }[name] ?? detail;
+  const answer = { system, state, statistics, dashboard: device, stations: { stations }, gnss: { enabled: false, lat: null }, "device/network": { ssid: "Home <i>" }, weather, sensors: { sensors } }[name] ?? detail;
   return new Response(JSON.stringify(answer ?? { error: "gone" }), { status: answer ? 200 : 404 });
 };
 const page = document.createElement("div");
@@ -34,13 +35,15 @@ const card = (title) => [...page.all()].find((n) => n.className.startsWith("card
 const values = (title) => [...card(title).all()].filter((n) => n.tagName === "DD").map((n) => n.textContent);
 const table = () => all("TR").slice(1).map((row) => row.children.map((cell) => cell.textContent));
 
-assert.deepEqual(all("H2").map((n) => n.textContent), ["Modes Enabled", "Network Status", "STATISTICS", "GPS Info [View]", "Radio Info", "WiFi", "LAST HEARD [RAW]"]);
+assert.deepEqual(all("H2").map((n) => n.textContent), ["Modes Enabled", "Network Status", "STATISTICS", "GPS Info [View]", "Radio Info", "WiFi", "Sensors [View]", "LAST HEARD [RAW]"]);
+assert.ok(card("Sensors").hidden, "no sensor in use");
 assert.ok(card("GPS").hidden);
 // A board without a battery: nothing about one, and no question about it.
 const tiles = () => [...page.all()].find((n) => n.className === "tiles").children.map((n) => n.children.map((c) => c.textContent));
-const power = () => [...page.all()].find((n) => n.className === "tiles").children.filter((n) => /^(VBat|IBat|Batt|VSolar)/.test(n.children[0].textContent))
-  .map((n) => [n.children[0].textContent, n.children[1].textContent, n.children[1].className]);
-assert.ok(power().length === 0 && !asked.includes("weather"));
+const readings = (title) => [...card(title).all()].filter((n) => n.tagName === "DD")
+  .map((n) => [n.parent.children[0].textContent, n.textContent, n.className]);
+const power = () => (card("Power") && !card("Power").hidden ? readings("Power") : []);
+assert.ok(!card("Power") && !asked.includes("weather"));
 assert.deepEqual([...card("Modes").all()].filter((n) => n.className.startsWith("pill")).map((n) => n.className + n.textContent), ["pill onIGATE", "pill offDIGI", "pill offWX", "pill onTRACKER"]);
 assert.deepEqual([...card("Network").all()].filter((n) => n.className.startsWith("pill")).map((n) => n.className + n.textContent), ["pill partAPRS-IS (RX only)", "pill onVPN"]);
 assert.deepEqual(values("STATISTICS"), ["1", "2", "3", "4", "5", "6", "7/8"]);
@@ -209,12 +212,26 @@ assert.deepEqual(await onBoard({ battery: 3.987, battery_percent: 0 }, {}), [["V
 // The rows that are bound on the page Weather, also with weather off.
 assert.deepEqual(await onBoard({}, { battery_volt: 13.068, battery_current: 0.0901, solar_volt: null }),
   [["VBat(V)", "13.07", ""], ["IBat(A)", "0.090", ""], ["VSolar(V)", "--", ""]]);
-assert.deepEqual(tiles().map(([name]) => name), ["Up Time", "RAM(KByte)", "SPIFFS(KByte)", "VBat(V)", "IBat(A)", "VSolar(V)", "CPU(Mhz)", "CPU.Temp(\u00b0C)"]);
+// The system tiles are of the device alone.
+assert.deepEqual(tiles().map(([name]) => name), ["Up Time", "RAM(KByte)", "SPIFFS(KByte)", "CPU(Mhz)", "CPU.Temp(\u00b0C)"]);
 // A bound row is the word of the user: it wins over the board, also without a value.
 assert.deepEqual(await onBoard({ battery: 3.987 }, { battery_volt: 12.5 }), [["VBat(V)", "12.50", ""]]);
 assert.deepEqual(await onBoard({ battery: 3.987 }, { battery_volt: null }), [["VBat(V)", "--", ""]]);
 // An old value is marked, and a current may flow the other way.
 assert.deepEqual(await onBoard({}, { battery_current: -0.25, solar_volt: 18.4, old: ["battery_current"] }),
   [["IBat(A)", "-0.250, old", "old"], ["VSolar(V)", "18.40", ""]]);
+// The sensors in use. A row that the card of the battery shows is not shown twice.
+const row = (name, value, more) => ({ enabled: true, name, unit: "V", digits: 2, value, old: false, unlikely: false, ...more });
+sensors = [row("Temp", 31.24, { unit: "C", digits: 1 }), row("Off", 1, { enabled: false }), row("", null, { old: true }),
+  row("VBAT", 13.07), row("Gas", 9000, { unit: "", digits: 0, unlikely: true })];
+const bound = { battery_volt: 13.07, energy_rows: [4] };
+await onBoard({}, bound);
+assert.ok(!card("Sensors").hidden);
+assert.deepEqual(readings("Sensors"), [["Temp", "31.2 C", ""], ["SENSOR#3", "--, old", "old"], ["Gas", "9000, out of range", ""]]);
+assert.deepEqual(all("H2").map((n) => n.textContent).slice(-3), ["Power", "Sensors [View]", "LAST HEARD [RAW]"]);
+system = { ...system, battery: false };
+await onBoard({}, bound);
+assert.ok(!card("Power"));
+assert.deepEqual(readings("Sensors").map(([name]) => name), ["Temp", "SENSOR#3", "VBAT", "Gas"]);
 console.log("Dashboard page passed");
 process.exit(0);

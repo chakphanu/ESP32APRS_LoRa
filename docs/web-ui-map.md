@@ -35,7 +35,9 @@ back what is stored. A field that the device refuses is marked and explained.
 | Radio | Only the fields of the chosen modem are shown | The others are not in use |
 | Radio, DashBoard | TX Power is that of the radio chip. "Output after external PA" stands below it where the board has one | The old number was the sum of both, with a wrong gain on some boards |
 | Radio | PA and Max Power are not shown where the output of the board is known | The table of the maker takes their place |
-| WX | "Weather now" is below the settings | New: shows what a report would carry |
+| WX | "Weather now" is above the settings | New: shows what a report would carry, and it is what is looked at |
+| DashBoard | VBat, IBat, Batt(%) and VSolar are in a card Power, not in the top row. A card Sensors shows the sensors in use; a row that Power shows is not in it | The top row is of the device; the readings were only on their own pages |
+| IGATE | The counters of INET2RF are above the settings | What is looked at stands above what is set |
 | WX | Sensors that are not in use are under "Show unused" | 26 rows, of which a station uses a few |
 | IGATE, DIGI, TRACKER, TLM | The channels of the telemetry, CH A1 to A5 and B1 to B8, are closed at first | Long, and seldom changed |
 | SENSOR | Sensors that are off are closed; a table of the values stands above | Ten long groups, of which a station uses a few |
@@ -791,12 +793,25 @@ Call signs and the rest of what goes on the air are shown to everybody.
 | PSRAM(KByte) | Used, free and total. Before: free and total | - |
 | SPIFFS(KByte) | Used, free and total. Before: used and total | - |
 | SD Card(MByte) |  | - |
-| VBat(V) | Only on a board with a battery. A sensor row bound as VBAT on the page WX wins over the measurement of the board | - |
-| (new) | IBat(A): the sensor row bound as IBAT on the page WX | - |
-| (new) | Batt(%): the gauge of an AXP2101 | - |
-| (new) | VSolar(V): the sensor row bound as VSOLAR, on a board with a battery | - |
 | CPU(Mhz) |  | - |
 | CPU.Temp |  | - |
+
+### Power
+
+Only on a board with a battery.
+
+| Old label | Now | Setting |
+|---|---|---|
+| VBat(V) | A sensor row bound as VBAT on the page WX wins over the measurement of the board | - |
+| (new) | IBat(A): the sensor row bound as IBAT on the page WX | - |
+| (new) | Batt(%): the gauge of an AXP2101 | - |
+| (new) | VSolar(V): the sensor row bound as VSOLAR | - |
+
+### Sensors
+
+| Old label | Now | Setting |
+|---|---|---|
+| (new) | The sensors in use with their newest values, without those that Power shows | - |
 
 ### Modes Enabled
 

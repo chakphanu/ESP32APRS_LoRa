@@ -12,6 +12,7 @@ struct Live {
     uint32_t valid; // Its value is known now.
     uint32_t old;   // It is valid, but its sensor should have given a newer one.
     float values[fieldCount];
+    uint8_t row[fieldCount]; // The sensor row of a bound field, from 1; else 0.
 };
 
 // Copy the bindings and the latest readings. The gust is the peak of the last

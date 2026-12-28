@@ -37,7 +37,8 @@ export default function weather(page) {
       nameOf: (option, key) => nameOf(option) + (fits(option, key) ? "" : ", " + text.otherQuantity) });
     sources.append(form.node);
   });
-  page.append(main.node, card(text.weatherNow, values, hint, h("p", { className: "dim" }, help.weatherHelp)));
+  // What is shown stands above what is set.
+  page.append(card(text.weatherNow, values, hint, h("p", { className: "dim" }, help.weatherHelp)), main.node);
 
   poll(page, "weather", 5, (now) => {
     const rows = weatherRows(now);

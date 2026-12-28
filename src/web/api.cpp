@@ -201,6 +201,21 @@ bool describeWeather(JsonObject &json, const Shown &shown)
         if (live.old & (uint32_t{1} << i))
             json.item(settings::weatherSourcesGroup.fields[i].key);
     json.endList();
+    // The sensor rows of the battery and the solar panel: a page that shows those values
+    // does not show the rows a second time.
+    bool listed = false;
+    for (unsigned i = 0; i < wx::fieldCount; ++i)
+    {
+        const char *key = settings::weatherSourcesGroup.fields[i].key;
+        if (!live.row[i] || (std::strncmp(key, "battery_", 8) && std::strcmp(key, "solar_volt")))
+            continue;
+        if (!listed)
+            json.beginList("energy_rows");
+        listed = true;
+        json.item(int{live.row[i]});
+    }
+    if (listed)
+        json.endList();
     return true;
 }
 

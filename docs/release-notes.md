@@ -9,7 +9,7 @@ What changes for users, and what to check after an update. Newest first.
 ### DashBoard: the battery
 
 - Only a board with a battery: T-Beam S3 1W, BPF, Supreme and V1.2, Heltec V3 and Wireless Tracker, APRS LoRa HT, the
-  buoy and NAWS4.
+  buoy and NAWS4. The values are in a card **Power** above LAST HEARD.
 - **VBat(V)** is what the board measures. **IBat(A)** and **VSolar(V)** need a sensor, such as an INA219: bind its row
   as **IBAT** or **VSOLAR** on the page WX. A row bound as **VBAT** wins over the measurement of the board, and
   NAWS4 needs it, because the board measures no battery itself.
@@ -17,6 +17,12 @@ What changes for users, and what to check after an update. Newest first.
 - **Batt(%)** is the gauge of the AXP2101 (BPF, Supreme, V1.2). Other boards show none: a number worked out from the
   voltage would be wrong.
 - The sign of IBat is that of the sensor. Which direction is charging depends on how it is wired.
+
+### DashBoard: the sensors, and values above settings
+
+- A card **Sensors** above LAST HEARD shows the sensors in use with their newest values; an old one is marked. It is
+  there when a sensor is on. A row that **Power** shows is not repeated.
+- On the pages WX, IGATE and SENSOR, what is looked at stands above the settings.
 
 ### VPN: set up from a WireGuard .conf file
 

@@ -209,7 +209,15 @@ static void testWeather()
     liveBusy = true;
     get("/api/v1/weather", 503);
     liveBusy = false;
+    // The sensor rows of the battery and of the solar panel, so that they are not shown twice.
+    live.bound = 1u << 23 | 1u << 25;
+    live.valid = live.old = 0;
+    live.row[23] = 8;
+    live.row[25] = 10;
+    assert(has(get("/api/v1/weather"), "\"battery_volt\":null,\"solar_volt\":null,\"old\":[],\"energy_rows\":[8,10]}"));
     live.bound = live.valid = live.old = (1u << fw::wx::fieldCount) - 1;
+    for (uint8_t &row : live.row)
+        row = SENSOR_NUMBER;
     for (float &value : live.values)
         value = -1.17549435e-38F;
     get("/api/v1/weather"); // the longest answer

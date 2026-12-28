@@ -42,9 +42,10 @@ counted = { inet2rf: 12, inet2rf_own: 0, inet2rf_not_heard: 345, inet2rf_repeate
 igate(page);
 for (let i = 0; i < 8; i++) await settle(); // The requests go one after another.
 assert.equal(downlink(), "Sent12Not heard345Own call0Repeated6");
+assert.match(page.children[0].textContent, /Not heard/, "what is shown stands above the settings");
 const groups = ["igate", "server", "igate_beacon", "rf_to_inet", "inet_to_rf"];
 assert.deepEqual(sent.map(([, group]) => group), groups, "the channels load when they are opened");
-assert.match(page.textContent, /^\[IGATE\] Internet Gateway ModeAPRS-ISNot connectedThe server cannot be reached\./);
+assert.match(page.textContent, /\[IGATE\] Internet Gateway ModeAPRS-ISNot connectedThe server cannot be reached\./);
 
 const symbol = byId("igate_beacon-symbol"), usual = [...page.all()].filter((n) => n.className === "usual");
 assert.equal(usual.length, 1, "only a symbol has the list");

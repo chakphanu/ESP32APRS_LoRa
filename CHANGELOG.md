@@ -11,7 +11,10 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 ### Since release candidate 3
 
 - The tabs stand in four groups with a color each, with MSG next to the DashBoard.
-- The dashboard shows the battery of a board that has one: voltage, current, charge and solar voltage.
+- The dashboard shows the battery of a board that has one in a card Power: voltage, current, charge and solar voltage.
+- A card Sensors on the dashboard shows the sensors in use. `/api/v1/weather` has `energy_rows`, the sensor rows of
+  the battery and solar values.
+- What is looked at stands above the settings: Weather now, the counters of INET2RF and the sensor readings.
 - The tab Logging is now off until it is turned on (page System, `Logging page`). With it and Syslog off, the
   log lines are not kept and about 7 KB of RAM is free.
 
@@ -105,8 +108,8 @@ same, so an update over the web page works, and bookmarks of the old pages lead 
 
 ### Added
 
-- **Battery on the dashboard:** a board with a battery shows VBat, and IBat and VSolar from the sensor rows bound on the
-  page WX, which are then also in the weather report on air. Batt(%) comes from the gauge of an AXP2101 only; it is
+- **Battery on the dashboard:** a board with a battery has a card Power with VBat, and IBat and VSolar from the sensor
+  rows bound on the page WX, which are then also in the weather report on air. Batt(%) comes from the gauge of an AXP2101 only; it is
   never worked out from the voltage. NAWS4 counts as a board with a battery. `/api/v1/system` has `battery`, and
   `/api/v1/dashboard` has `battery_percent`.
 - **VPN from a WireGuard .conf file:** choose the file on the page VPN, then save and restart. New settings Preshared

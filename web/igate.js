@@ -35,5 +35,5 @@ export default function igate(page) {
     filterItems("rf_to_inet", text.toInet), filterItems("inet_to_rf", text.toRf)]);
   filter.add("rf_to_inet");
   filter.add("inet_to_rf");
-  page.append(main.node, filter.node, downlink);
+  page.append(downlink, main.node, filter.node);
 }

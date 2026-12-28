@@ -9,7 +9,7 @@ export const rowNodes = (rows) => rows.flatMap(([name, value, kind]) => [h("dt",
 export const modemRows = (now) => [now.modem_maker, now.modem, now.imei, now.imsi, now.operator, now.modem_rssi == null ? "N/A" : now.modem_rssi + " dBm", now.modem_ip, now.modem_gateway]
   .map((value, i) => [aboutRows.modem[i], value]);
 
-export const weatherRows = ({ enabled, old, ...fields }) => Object.keys(fields).map((key) => [labels[key], fields[key] === null ? text.unknown
+export const weatherRows = ({ enabled, old, energy_rows, ...fields }) => Object.keys(fields).map((key) => [labels[key], fields[key] === null ? text.unknown
   : Number(fields[key].toFixed(key === "battery_current" ? 3 : 2)) + " " + weatherUnits[key] + (old.includes(key) ? ", " + text.old : ""), old.includes(key) ? "old" : ""]);
 
 // Each state is: on or not, its word, and the reason if there is one.

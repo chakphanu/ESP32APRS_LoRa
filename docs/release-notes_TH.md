@@ -9,7 +9,7 @@
 ### DashBoard: battery
 
 - เฉพาะบอร์ดที่มี battery: T-Beam S3 1W, BPF, Supreme และ V1.2, Heltec V3 และ Wireless Tracker, APRS LoRa HT, ทุ่น
-  และ NAWS4
+  และ NAWS4 ค่าอยู่ใน card **Power** เหนือ LAST HEARD
 - **VBat(V)** คือค่าที่บอร์ดวัดได้ ส่วน **IBat(A)** และ **VSolar(V)** ต้องมี sensor เช่น INA219 แล้วผูกแถวของมันเป็น
   **IBAT** หรือ **VSOLAR** ในหน้า WX แถวที่ผูกเป็น **VBAT** จะใช้แทนค่าที่บอร์ดวัด และ NAWS4 ต้องผูก เพราะบอร์ด
   ไม่ได้วัด battery เอง
@@ -17,6 +17,12 @@
 - **Batt(%)** มาจาก fuel gauge ของ AXP2101 (BPF, Supreme, V1.2) บอร์ดอื่นไม่แสดง เพราะตัวเลขที่คำนวณจาก voltage
   จะผิด
 - เครื่องหมายของ IBat เป็นของ sensor ทิศไหนคือการชาร์จขึ้นกับการต่อสาย
+
+### DashBoard: sensor และการวางค่าที่ดูไว้เหนือค่าตั้ง
+
+- card **Sensors** เหนือ LAST HEARD แสดง sensor ที่ใช้อยู่พร้อมค่าล่าสุด ค่าที่เก่าจะมีเครื่องหมาย card นี้ขึ้น
+  เมื่อมี sensor เปิดอยู่ แถวที่ **Power** แสดงแล้วจะไม่แสดงซ้ำ
+- หน้า WX, IGATE และ SENSOR วางส่วนที่ไว้ดูอยู่เหนือค่าตั้ง
 
 ### VPN: ตั้งค่าจากไฟล์ WireGuard .conf
 
