@@ -342,6 +342,8 @@ void vpnReleaseModem()
     tunnel.released(millis());
     publish();
     log_i("VPN: off the modem");
+    if (WiFi.isConnected()) // Else the modem asks for it when it is back.
+        vpnRenewAt(millis() + 3000);
 }
 
 void vpnService()

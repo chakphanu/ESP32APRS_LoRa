@@ -337,8 +337,20 @@ int main(int argc, char **argv)
     fw::network::vpnReleaseModem();
     assert(!coreLocked && asked == std::vector<uint8_t>{5} && releases == 0 && said.empty());
     boundTo = 5;
+    // With the station up no event of the modem asks for the renewal.
+    int held = changes;
     fw::network::vpnReleaseModem();
     assert(!coreLocked && releases == 1 && said.size() == 1 && said[0] == "I VPN: off the modem");
+    pass(2999);
+    assert(changes == held);
+    pass(1);
+    assert(changes == held + 1);
+    pass(60000);
+    assert(changes == held + 1);
+    WiFi.up = false;
+    fw::network::vpnReleaseModem();
+    assert(!coreLocked && releases == 2);
+    WiFi.up = true;
     netif_list = nullptr;
     // The pages see what they saw before: the uplink and the last answer of the server.
     handshake = 0;
@@ -351,7 +363,7 @@ int main(int argc, char **argv)
     assert(wireguard_status().state == VpnState::Waiting);
     WiFi.up = true;
     // It stays released until the renewal that the link of the new session asks for.
-    const int held = changes;
+    held = changes;
     pass(60000);
     assert(changes == held);
     noLink = true;
