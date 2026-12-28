@@ -6,6 +6,16 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### PPPoS: the card says what the modem is doing
+
+- The card **PPPoS** of the DashBoard has a row **Status:** with the state (Off, Starting, Online, Stopping or
+  Waiting), why the modem is not online, such as no SIM card or no answer of the modem, and the seconds to the next
+  try. It is shown without login. The times of the tries are as before.
+- For programs: `/api/v1/state` has `ppp_state` (`off`, `starting`, `online`, `stopping`, `waiting`), `ppp_reason`
+  (empty, or a word such as `no_sim`, `no_network` or `link_lost`) and `ppp_retry` (seconds or `null`).
+- Before the modem is started over, the VPN now stops sending through it, and takes the new connection when that
+  stands.
+
 ### VPN: the tunnel follows the modem when WiFi STA is turned off
 
 On a device with a modem and the access point on, turning WiFi STA off left the tunnel on a link that was gone,

@@ -109,6 +109,24 @@ for (const end of [() => lamp.aprs_is.click(), () => fire(document.body, "keydow
   assert.equal(boxes().length, 0);
 }
 
+// What the modem is doing and why, when the device says it. Without the keys, as older firmware
+// answers, the card above has no such row.
+const modemCard = async (now) => {
+  cards.update("state", { ...state, ...now });
+  await click(lamp.ppp);
+  const shown = words();
+  await click(lamp.ppp);
+  return shown;
+};
+const { help } = await import(process.env.WEB + "/help.js");
+assert.ok((await modemCard({ ppp_state: "waiting", ppp_reason: "no_sim", ppp_retry: 420 }))
+  .startsWith("PPPoS StatusConnectedStatus:Waiting, next try in 420 s. " + help.pppReasons.no_sim + "Manufacturer:SIMCOM"));
+assert.ok((await modemCard({ ppp_state: "online", ppp_reason: "", ppp_retry: null })).startsWith("PPPoS StatusConnectedStatus:OnlineManufacturer:"));
+assert.ok((await modemCard({ ppp_state: "off", ppp_reason: "disabled", ppp_retry: null })).includes("Status:Off. " + help.pppReasons.disabled));
+assert.ok((await modemCard({ ppp_state: "stopping", ppp_reason: "new_reason", ppp_retry: 0 })).includes("Status:Stopping, next try in 0 sManufacturer:"));
+assert.ok((await modemCard({})).startsWith("PPPoS StatusConnectedManufacturer:"));
+cards.update("state", state);
+
 // A refusal is told once, and not asked again before the user wants it.
 const later = Date.now() + 60000, clock = Date.now;
 Date.now = () => later;

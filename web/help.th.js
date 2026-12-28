@@ -143,6 +143,19 @@ export default {
   },
 
   // By the RadioLib code. The device tries a failed radio again every 30 s.
+  pppReasons: {
+    boot: "อุปกรณ์เพิ่งเริ่มทำงาน", link_lost: "การเชื่อมต่อกับเครือข่ายมือถือหลุด",
+    silent: "อินเทอร์เน็ตไม่ตอบ จึงเริ่ม modem ใหม่", settings_busy: "ค่าตั้งกำลังถูกใช้งานอยู่",
+    settings_changed: "port ของ modem ในค่าตั้งถูกเปลี่ยน", disabled: "modem ถูกปิดในค่าตั้ง",
+    bad_settings: "APN หรือ PIN ของ SIM ไม่ถูกต้อง", cooldown: "เพิ่งเริ่ม modem ไปเมื่อครู่",
+    wiring: "ใช้ pin ของ modem ไม่ได้ ตรวจการต่อสายในค่าตั้ง",
+    no_modem: "modem ไม่ตอบ ตรวจการต่อสาย ไฟเลี้ยง และ port", no_sim: "ไม่พบ SIM card",
+    sim_pin: "SIM card ถาม PIN ตรวจ PIN ในค่าตั้ง",
+    sim_puk: "SIM card ถูกล็อกและถาม PUK ให้ปลดล็อกในโทรศัพท์", sim_error: "SIM card แจ้งข้อผิดพลาด",
+    no_network: "ไม่พบเครือข่ายมือถือ ตรวจสายอากาศและพื้นที่สัญญาณ",
+    no_session: "เครือข่ายไม่ให้การเชื่อมต่อข้อมูล ตรวจ APN และแพ็กเกจอินเทอร์เน็ต",
+  },
+
   radioReasons: {
     "-2": "ชิปวิทยุไม่ตอบ ตรวจ Chip Type, ขาที่ต่อ และไฟเลี้ยง",
     "-3": "หน่วยความจำไม่พอ", "-8": "ชิปไม่รับค่า BW นี้", "-9": "ชิปไม่รับค่า Spread Factor นี้",

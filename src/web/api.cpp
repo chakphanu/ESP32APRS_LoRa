@@ -139,7 +139,13 @@ bool describeState(JsonObject &json, const Shown &shown)
         json.flag("vpn_overlap", status.overlap);
     }
     if constexpr (feature::pppos)
+    {
         json.flag("ppp", network::modemUp());
+        const network::ModemState modem = network::modemState();
+        json.text("ppp_state", modem.phase);
+        json.text("ppp_reason", modem.reason);
+        json.real("ppp_retry", modem.retrySeconds >= 0, modem.retrySeconds, 0);
+    }
     if constexpr (feature::mqtt)
         json.flag("mqtt", network::mqttConnected());
     return true;

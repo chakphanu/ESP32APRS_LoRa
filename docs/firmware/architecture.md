@@ -110,7 +110,7 @@ Headers that are internal to a module are next to the files that use them.
 | Report building | `aprs/line.cpp`, `aprs/station.cpp`, `aprs/path.cpp`, `aprs/position_text.cpp`, `aprs/position.cpp`, `aprs/status.cpp`, `aprs/beacon.cpp`, `aprs/encoding.cpp`, `aprs/weather_report.cpp`, `aprs/telemetry.cpp`, `aprs/telemetry_frame.cpp` | The sender holds the buffer and passes its capacity in. `LineWriter` returns a length of zero when the text does not fit. `position_text.cpp` does not read config. `position.cpp` selects the values and `task.cpp` puts them into the queue |
 | iGate and messages | `aprs/igate.cpp`, `aprs/igate_uplink.cpp`, `aprs/downlink.cpp`, `aprs/downlink_rules.cpp`, `aprs/digirepeater.cpp`, `messaging/message.cpp`, `messaging/message_text.cpp`, `messaging/message_cipher.cpp`, `messaging/history.cpp` | `igate_uplink.cpp`, `downlink_rules.cpp` and `message_text.cpp` hold the rules and the message formats as Sans-I/O. `downlink.cpp` holds the list of stations heard on the radio and the lines just sent from APRS-IS to RF, which is empty after a restart. Config, queues and ACK/retry are in `igate.cpp` and `message.cpp` |
 | Signed AT commands | `messaging/lms.cpp`, `messaging/signed_*.cpp`, `messaging/plain_commands.cpp`, `messaging/batch_sender.cpp`, `web/api_commands.cpp` | A Sans-I/O core is connected to the device in `messaging/signed_at.cpp`. It is off by default and can be turned on only from the web page. See [format and limits](signed-at.md) |
-| Network | `network/wifi.cpp`, `network/events.cpp`, `network/link.cpp`, `network/mqtt.cpp`, `network/ppp.cpp`, `network/ppp_link.cpp`, `network/name_servers.cpp`, `network/ntp.cpp`, `network/wireguard_vpn.cpp`, `network/syslog.cpp`, `network/syslog_format.cpp`, `app/log_lines.cpp`, `app/log_buffer.h` | `taskNetwork` is in wifi.cpp. events.cpp records the requests from the event task for `taskNetwork` to carry out. The owner of the APRS-IS session is in link.cpp and the owner of the MQTT client is in mqtt.cpp. Other domains use `include/network/aprs_is.h`, `include/network/mqtt.h` and `include/network/modem.h` (modem status without vendor types; `PPP.h` is only in `ppp.cpp` and `ppp_link.cpp`). The uplink health rules are in `network/uplink_policy.h` as Sans-I/O. With the feature `syslog` every task puts its log lines into the history of `app/log_buffer.h` through `app/log_lines.cpp` (static, no heap; lines have numbers, a new one takes the place of the oldest, and a few important ones are kept longer). Readers get copies and keep their own cursor: the sender in `taskNetwork`, which alone owns the UDP socket, and `web/api_log.cpp` for the page Logging. Nothing on that path may log |
+| Network | `network/wifi.cpp`, `network/events.cpp`, `network/link.cpp`, `network/mqtt.cpp`, `network/ppp.cpp`, `network/ppp_link.cpp`, `network/ppp_fsm.h`, `network/vpn_fsm.h`, `network/name_servers.cpp`, `network/ntp.cpp`, `network/wireguard_vpn.cpp`, `network/syslog.cpp`, `network/syslog_format.cpp`, `app/log_lines.cpp`, `app/log_buffer.h` | `taskNetwork` is in wifi.cpp. events.cpp records the requests from the event task for `taskNetwork` to carry out. The owner of the APRS-IS session is in link.cpp and the owner of the MQTT client is in mqtt.cpp. Other domains use `include/network/aprs_is.h`, `include/network/mqtt.h` and `include/network/modem.h` (modem status without vendor types; `PPP.h` is only in `ppp.cpp` and `ppp_link.cpp`). The uplink health rules are in `network/uplink_policy.h` as Sans-I/O. With the feature `syslog` every task puts its log lines into the history of `app/log_buffer.h` through `app/log_lines.cpp` (static, no heap; lines have numbers, a new one takes the place of the oldest, and a few important ones are kept longer). Readers get copies and keep their own cursor: the sender in `taskNetwork`, which alone owns the UDP socket, and `web/api_log.cpp` for the page Logging. Nothing on that path may log |
 | Pins and shared buses | `board/bus_pins.cpp`, `bus/i2c.cpp`, `bus/i2c_lifecycle.cpp`, `bus/i2c_device.cpp`, `bus/uart.cpp`, `bus/uart_policy.cpp`, `board/i2c_recovery.cpp`, `board/adc.cpp`, `board/digital_input.cpp`, `board/gpio_isr.cpp` | Keep the wanted value apart from the lease that was really granted. Users must release the lease before they send the ACK for a work pause. See [bus rules](bus-sensor.md) |
 | Sensor worker | `sensors/worker.cpp`, `sensors/lifecycle.cpp`, `sensors/core.cpp`, `sensors/rows.cpp`, `sensors/row_table.h` | The worker holds a settings snapshot and issues one ticket at a time. The core takes time and results as data and checks the generation before it changes a row. The `sen[]` rows are declared only in `sensors/row_table.h`, for the sensor domain and the host tests of this domain |
 | Sensor units | `include/sensors/quantity.h` | One table of name, unit and number of decimals by row type. The web page reads it through `/api/v1/sensor_types` |
@@ -334,6 +334,58 @@ Test the rules as Sans-I/O with simulated time. Check hook order, timeouts acros
 events that arrive late, and cancels that overlap with ACKs. Keep the atomic handoff of ISRs and the parsers
 that have per-byte state when moving them gives no clear benefit. Avoid a central task and queues that
 duplicate what FreeRTOS already has.
+
+### The modem link and the VPN tunnel
+
+`network/ppp_fsm.h` and `network/vpn_fsm.h` hold the two states. Only `taskNetwork` dispatches. The event task only
+records facts: the link came or went, and when the next attempt may follow.
+
+**`PPP.end()` runs only in `Stopping`, after the release.** The order is fixed: `modemUp()` turns false, the VPN
+releases the netif of the modem under the lwIP core lock (`vpnReleaseModem()`), then the driver is ended. `Starting`
+follows only from there, and a failed start goes down the same way. `modemUp()` reads an atomic and may be called
+from any task. `PPP.connected()`, `linkUp()` and `cmd()` belong to `taskNetwork`, because `PPP.end()` deletes what
+they read. The one exception is inside the library: a `PPP.begin()` that fails ends itself, before its netif has had
+an address.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Off
+    Off --> Stopping: Restart
+    Waiting --> Stopping: Restart
+    Online --> Stopping: Restart
+    Stopping --> Starting: Released
+    Starting --> Online: Result ok
+    Starting --> Waiting: Result not ok
+    Starting --> Stopping: Failed
+    Stopping --> Waiting: Released after Failed
+    Off --> Waiting: Result, nothing was stopped
+    Waiting --> Off: Result Disabled, Deselected
+    Off --> Online: LinkUp
+    Waiting --> Online: LinkUp
+    Online --> Waiting: LinkDown
+```
+
+A released tunnel is `Detached`: its socket stays bound to the number of the netif that it had, and nothing is sent
+until `wireguardif_changedevice()` binds it again, which the renewal does when a link comes back. The socket is not
+bound to number 0, which lwIP would route by default. That lwIP looks the netif up by number at each send stays the
+second protection.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Off
+    Off --> Waiting: Wait
+    Off --> Connecting: SetUp ok
+    Waiting --> Connecting: SetUp ok
+    Waiting --> Off: SetUp not ok
+    Connecting --> Online: Answer yes
+    Online --> Offline: Answer no
+    Offline --> Online: Answer yes
+    Connecting --> Detached: Release
+    Online --> Detached: Release
+    Offline --> Detached: Release
+    Detached --> Connecting: Attach, no answer before
+    Detached --> Online: Attach, answered before
+```
 
 ## Module boundaries
 

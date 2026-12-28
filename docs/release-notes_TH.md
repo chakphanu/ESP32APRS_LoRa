@@ -6,6 +6,15 @@
 
 ## ยังไม่ออกรุ่น
 
+### PPPoS: card บอกว่าโมเด็มกำลังทำอะไร
+
+- card **PPPoS** ในหน้า DashBoard มีแถว **Status:** บอกสถานะ (Off, Starting, Online, Stopping หรือ Waiting)
+  เหตุที่โมเด็มยังไม่ online เช่น ไม่มี SIM หรือโมเด็มไม่ตอบ และจำนวนวินาทีก่อนลองครั้งต่อไป ดูได้โดยไม่ต้อง login
+  ระยะเวลาการลองใหม่เหมือนเดิม
+- สำหรับโปรแกรม: `/api/v1/state` มี `ppp_state` (`off`, `starting`, `online`, `stopping`, `waiting`), `ppp_reason`
+  (ว่าง หรือคำเช่น `no_sim`, `no_network`, `link_lost`) และ `ppp_retry` (วินาที หรือ `null`)
+- ก่อนเริ่มโมเด็มใหม่ VPN จะหยุดส่งผ่านโมเด็มก่อน และใช้การเชื่อมต่อใหม่เมื่อต่อได้แล้ว
+
 ### VPN: tunnel ย้ายไปใช้โมเด็มเมื่อปิด WiFi STA
 
 อุปกรณ์ที่มีโมเด็มและเปิด AP ไว้ เมื่อปิด WiFi STA tunnel จะค้างอยู่บน link ที่ไม่มีแล้วจนกว่าจะ restart

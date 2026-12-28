@@ -1,6 +1,6 @@
 // The cards that open at the lamps of the dashboard, and what they share with other pages.
 import { h, card, get, loggedIn, pill } from "./core.js";
-import { text, labels, aboutRows, weatherUnits } from "./text.js";
+import { text, labels, aboutRows, weatherUnits, pppStates } from "./text.js";
 import { help } from "./help.js";
 
 // Names and values for a <dl>: [name, value, class of the value].
@@ -8,6 +8,11 @@ export const rowNodes = (rows) => rows.flatMap(([name, value, kind]) => [h("dt",
 
 export const modemRows = (now) => [now.modem_maker, now.modem, now.imei, now.imsi, now.operator, now.modem_rssi == null ? "N/A" : now.modem_rssi + " dBm", now.modem_ip, now.modem_gateway]
   .map((value, i) => [aboutRows.modem[i], value]);
+
+// What the link of the modem is doing and why, in one row. Older firmware does not say.
+const modemStatus = ({ ppp_state, ppp_reason, ppp_retry }) => (!ppp_state ? []
+  : [[text.status, [(pppStates[ppp_state] || ppp_state) + (ppp_retry == null ? "" : ", " + text.nextTry + " " + ppp_retry + " s"),
+    help.pppReasons[ppp_reason]].filter(Boolean).join(". ")]]);
 
 export const weatherRows = ({ enabled, old, energy_rows, ...fields }) => Object.keys(fields).map((key) => [labels[key], fields[key] === null ? text.unknown
   : Number(fields[key].toFixed(key === "battery_current" ? 3 : 2)) + " " + weatherUnits[key] + (old.includes(key) ? ", " + text.old : ""), old.includes(key) ? "old" : ""]);
@@ -38,7 +43,7 @@ const cards = {
     rows: ({ dashboard, statistics }) => [["HOST", dashboard.server], ["PORT", dashboard.port], [labels.rf_to_inet, statistics.rf2inet], [labels.inet_to_rf, statistics.inet2rf]] },
   vpn: { title: "VPN", state: link("vpn"), paths: ["settings/vpn"],
     rows: (now, own) => (own ? [...server(own), [labels.vpn_address, own.vpn_address], [labels.gateway, own.gateway]] : []) },
-  ppp: { title: text.modemStatus, state: link("ppp"), paths: ["device/about"], rows: (now, own) => (own ? modemRows(own) : []) },
+  ppp: { title: text.modemStatus, state: link("ppp"), paths: ["device/about"], rows: (now, own) => [...modemStatus(now.state), ...(own ? modemRows(own) : [])] },
   mqtt: { title: "MQTT", state: link("mqtt"), paths: ["settings/mqtt", "settings/mqtt_topics"], rows: (now, own) => (own ? [...server(own), [labels.topic, own.topic]] : []) },
 };
 // The settings come as a list of fields.

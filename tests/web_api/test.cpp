@@ -26,6 +26,8 @@ bool fw::network::mqttConnected() { return broker; }
 static bool modemOnline = false;
 bool fw::network::modemUp() { return modemOnline; }
 static bool busy = false, held = false, uplink = false, feed = false, tunnel = false;
+static fw::network::ModemState modemNow{"off", "", -1};
+fw::network::ModemState fw::network::modemState() { assert(!held); return modemNow; }
 static fw::data::ReadStatus positionStatus = fw::data::ReadStatus::Empty;
 static fw::position::PositionData current{};
 
@@ -337,12 +339,23 @@ int main()
     assert(has(get("/api/v1/system"), "\"syslog\":true,\"log_page\":true,"));
 
     assert(get("/api/v1/state") == "{\"commands_insecure\":false,\"igate\":false,\"digi\":false,\"wx\":false,\"tracker\":false,\"aprs_is\":false,"
-                                   "\"aprs_is_rx\":false,\"aprs_is_state\":\"off\",\"vpn\":false,\"vpn_waits\":false,\"vpn_state\":\"off\",\"vpn_handshake\":null,\"vpn_overlap\":false,\"ppp\":false,\"mqtt\":false}");
+                                   "\"aprs_is_rx\":false,\"aprs_is_state\":\"off\",\"vpn\":false,\"vpn_waits\":false,\"vpn_state\":\"off\",\"vpn_handshake\":null,\"vpn_overlap\":false,\"ppp\":false,"
+                                   "\"ppp_state\":\"off\",\"ppp_reason\":\"\",\"ppp_retry\":null,\"mqtt\":false}");
     config.igate_en = config.digi_en = config.wx_en = config.trk_en = config.gnss_enable = true;
     feed = tunnel = modemOnline = true;
     linkState = AprsIsState::ReadOnly;
     broker = true;
-    assert(has(get("/api/v1/state"), "\"tracker\":true,\"aprs_is\":false,\"aprs_is_rx\":true,\"aprs_is_state\":\"read_only\",\"vpn\":true,\"vpn_waits\":false,\"vpn_state\":\"off\",\"vpn_handshake\":null,\"vpn_overlap\":false,\"ppp\":true,\"mqtt\":true}"));
+    assert(has(get("/api/v1/state"), "\"tracker\":true,\"aprs_is\":false,\"aprs_is_rx\":true,\"aprs_is_state\":\"read_only\",\"vpn\":true,\"vpn_waits\":false,\"vpn_state\":\"off\",\"vpn_handshake\":null,\"vpn_overlap\":false,\"ppp\":true,\"ppp_state\":\"off\",\"ppp_reason\":\"\",\"ppp_retry\":null,\"mqtt\":true}"));
+    modemNow = {"waiting", "no_sim", 420};
+    assert(has(get("/api/v1/state"), "\"ppp_state\":\"waiting\",\"ppp_reason\":\"no_sim\",\"ppp_retry\":420,"));
+    // The longest answer of the state fits.
+    modemNow = {"stopping", "settings_changed", 600};
+    vpnNow = {VpnState::NoAddress, INT32_MIN, false};
+    linkState = AprsIsState::Connecting;
+    const std::string longestState = get("/api/v1/state");
+    assert(has(longestState, "\"ppp_reason\":\"settings_changed\",\"ppp_retry\":600,\"mqtt\":true}"));
+    linkState = AprsIsState::ReadOnly;
+    vpnNow = {VpnState::Off, -1, false};
     answered = false; // The tunnel is there, but its server is silent.
     assert(has(get("/api/v1/state"), "\"vpn\":false,\"vpn_waits\":true,"));
     answered = true;

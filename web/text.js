@@ -102,7 +102,7 @@ export const text = {
   ramLog: "RAM LOG", clearLog: "CLEAR RAM LOG",
   sdCard: "SD Card", noCard: "Not detected / Not mounted",
   uploadTitle: "UPLOAD FILE", upload: "UPLOAD", file: "File:",
-  systemInfo: "System Information", developer: "Developer/Support Information", wifiStatus: "WiFi Status", modemStatus: "PPPoS Status",
+  systemInfo: "System Information", developer: "Developer/Support Information", wifiStatus: "WiFi Status", modemStatus: "PPPoS Status", status: "Status:", nextTry: "next try in",
   manualUpdate: "Manual Firmware Update", supportFirmware: "Support Firmware:", firmwareUpload: "Firmware UpLoad",
   onlineUpdate: "OTA Online Firmware Update", firmwareFile: "Firmware File:", currentVersion: "Current Version:",
   checkVersion: "Check New Version", firmwareUpdate: "Firmware Update", checking: "Checking...",
@@ -207,6 +207,9 @@ export const ownLabels = {
   "wifi_own.wifi_password": "WiFi AP PASSWORD", "commands.uart_or_usb": "UART PORT", "gnss.server": "TCP Host", "gnss.port": "TCP Port",
   "display.enable": "OLED/TFT Enable",
 };
+
+// By the phase of the modem link in the answer of the device (ppp_state).
+export const pppStates = { off: "Off", starting: "Starting", online: "Online", stopping: "Stopping", waiting: "Waiting" };
 
 // By the state of the tunnel in the answer of the device (vpn_state).
 export const vpnStates = { off: "Off", waiting: "Waiting", connecting: "Connecting", online: "Online", offline: "Offline", no_address: "No address", bad_key: "Bad key" };

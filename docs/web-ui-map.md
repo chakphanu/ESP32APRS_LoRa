@@ -26,6 +26,7 @@ back what is stored. A field that the device refuses is marked and explained.
 | MOD, WiFi | A line below Enable names what uses the port, bus or network although it is off | GNSS, the modem, the display and the start with power do not ask this switch |
 | MOD, System | A line below a pin says what else has it, or that the board has wired it | Two parts on one pin do not work, and nothing told so |
 | DashBoard | A card opens at each light of Modes Enabled and Network Status, by mouse, tap or keyboard | The details were on other pages, such as PPPoS Status on About |
+| DashBoard | The card of PPPoS has a row Status: what the modem is doing, why and the seconds to the next try | Nothing told why the modem was not online |
 | DashBoard | On a phone LAST HEARD has six columns; the rest opens with the call sign | More does not fit |
 | DashBoard | A button on the heading of LAST HEARD gives the table the whole width; the cards beside it go away until it is pressed again. The browser remembers it. Not on a phone | The path of a packet broke into lines |
 | DashBoard | LAST HEARD has a row for each radio and one for the Internet, so a station can stand twice | UHF and VHF are different links, and an Internet copy hid what the radio had heard |
@@ -781,7 +782,8 @@ The old MESSAGE switch under AT-COMMAND CHANNEL ran commands of anybody who knew
 
 The page shows values and changes nothing. Everybody may read it without login, but the name
 of the network under WiFi, which is a secret, only after login. The same is true for the cards of the
-lights of VPN, PPPoS and MQTT, with addresses and the numbers of the modem: "Show" asks for the login.
+lights of VPN, PPPoS and MQTT, with addresses and the numbers of the modem: "Show" asks for the login. The row
+Status of the PPPoS card stands there without it.
 Call signs and the rest of what goes on the air are shown to everybody.
 
 

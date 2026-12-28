@@ -142,6 +142,20 @@ export default {
     no_address: "No address was found for the name of the server.", bad_key: "A key is not valid. Enter the keys again.",
   },
 
+  // Why the modem is not online, or why it was last started again.
+  pppReasons: {
+    boot: "The device has just started.", link_lost: "The link to the mobile network was lost.",
+    silent: "The Internet did not answer, so the modem is started again.", settings_busy: "The settings are in use.",
+    settings_changed: "The port of the modem has changed in the settings.", disabled: "The modem is off in the settings.",
+    bad_settings: "The APN or the SIM PIN is not valid.", cooldown: "The modem was started a moment ago.",
+    wiring: "The pins of the modem cannot be used. Check the wiring in the settings.",
+    no_modem: "The modem does not answer. Check the wiring, the power and the port.", no_sim: "No SIM card was found.",
+    sim_pin: "The SIM card asks for its PIN. Check the PIN in the settings.",
+    sim_puk: "The SIM card is locked and asks for its PUK. Unlock it in a phone.", sim_error: "The SIM card reports an error.",
+    no_network: "No mobile network was found. Check the antenna and the coverage.",
+    no_session: "The network gave no data connection. Check the APN and the data plan.",
+  },
+
   // By the RadioLib code. The device tries a failed radio again every 30 s.
   radioReasons: {
     "-2": "The chip does not answer. Check the chip type, the pins and the power supply.",
