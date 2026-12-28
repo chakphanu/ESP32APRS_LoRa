@@ -5,4 +5,4 @@
 #define ESP_LOGD(tag, ...) ((void)(tag))
 #define ESP_LOGV(tag, ...) ((void)(tag))
 #include <stdint.h>
-static inline uint32_t esp_random(void) { return 4; }
+static inline uint32_t esp_random(void) { static uint32_t last = 4; return last++; } // Another each time: the library asks until it is new.

@@ -1,5 +1,5 @@
 // What the tunnel lets in: a packet whose SOURCE is in AllowedIPs of the peer that sent it.
-// And the link under the tunnel: that of the station, else that of the modem.
+// And the link under the tunnel: that of the station, else that of the modem, until it is taken away.
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -15,9 +15,10 @@
 // Not in the header: the callback that the library gives to its UDP socket.
 void wireguardif_network_rx(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u16_t port);
 
-static unsigned delivered;
+static unsigned delivered, sent, timers;
 
-uint32_t wireguard_sys_now(void) { return 1000; }
+static uint32_t now = 1000;
+uint32_t wireguard_sys_now(void) { return now; }
 void wireguard_random_bytes(void *out, size_t n) { memset(out, 7, n); }
 void wireguard_tai64n_now(uint8_t *out) { memset(out, 0, 12); }
 bool wireguard_is_under_load(void) { return false; }
@@ -58,18 +59,40 @@ struct netif *netif_find(const char *name)
 }
 void netif_set_link_up(struct netif *netif) { (void)netif; }
 void netif_set_link_down(struct netif *netif) { (void)netif; }
-struct udp_pcb *udp_new(void) { return NULL; }
+static struct udp_pcb tunnelSocket;
+struct udp_pcb *udp_new(void) { return &tunnelSocket; }
 err_t udp_bind(struct udp_pcb *pcb, const ip_addr_t *addr, u16_t port) { (void)pcb, (void)addr, (void)port; return ERR_OK; }
-void udp_bind_netif(struct udp_pcb *pcb, const struct netif *netif) { (void)pcb; bound = netif; }
+void udp_bind_netif(struct udp_pcb *pcb, const struct netif *netif) { pcb->netif_idx = netif->num + 1; bound = netif; }
 void udp_disconnect(struct udp_pcb *pcb) { (void)pcb; }
 void udp_recv(struct udp_pcb *pcb, udp_recv_fn receive, void *arg) { (void)pcb, (void)receive, (void)arg; }
 void udp_remove(struct udp_pcb *pcb) { (void)pcb; }
 err_t udp_sendto_if(struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *to, u16_t port, struct netif *netif)
 {
-    (void)pcb, (void)p, (void)to, (void)port, (void)netif;
+    (void)pcb, (void)p, (void)to, (void)port;
+    bool listed = false;
+    for (unsigned i = 0; i < 3; ++i)
+        listed |= links[i].listed && netif == &links[i].netif;
+    assert(listed); // lwIP calls netif->output, and the memory of a removed one is free.
+    ++sent;
     return ERR_OK;
 }
-void sys_timeout(u32_t ms, void (*handler)(void *), void *arg) { (void)ms, (void)handler, (void)arg; }
+// As in lwIP: the socket knows its netif by the number, and a removed one is no longer found.
+err_t udp_sendto(struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *to, u16_t port)
+{
+    for (unsigned i = 0; i < 3; ++i)
+        if (links[i].listed && links[i].netif.num + 1 == pcb->netif_idx)
+            return udp_sendto_if(pcb, p, to, port, &links[i].netif);
+    return ERR_RTE;
+}
+static void (*timer)(void *);
+static void *timerOf;
+void sys_timeout(u32_t ms, void (*handler)(void *), void *arg)
+{
+    (void)ms;
+    timer = handler;
+    timerOf = arg;
+    ++timers;
+}
 void sys_untimeout(void (*handler)(void *), void *arg) { (void)handler, (void)arg; }
 esp_netif_t *esp_netif_get_handle_from_ifkey(const char *key)
 {
@@ -158,10 +181,10 @@ static const struct netif *moves(enum link station, enum link modem)
 {
     static struct wireguard_device device;
     static struct netif netif;
-    static struct udp_pcb *const socket = (struct udp_pcb *)&device;
+    static struct udp_pcb socket;
     memset(&device, 0, sizeof(device));
     netif.state = &device;
-    device.udp_pcb = socket;
+    device.udp_pcb = &socket;
     set(0, station);
     set(1, modem);
     links[2].netif.ip_addr = ip(127, 0, 0, 1);
@@ -186,9 +209,54 @@ static void testUplink(void)
     assert(moves(gone, gone) == NULL);
 }
 
+// The timer of the tunnel runs once, when the last request for keys is old enough for another.
+static unsigned sentByTimer(void)
+{
+    now += 6000;
+    sent = timers = 0;
+    timer(timerOf);
+    assert(timers == 1); // It only sets itself again.
+    return sent;
+}
+
+// The modem starts over: its netif is freed while the tunnel asks the server for keys.
+static void testLinkTakenAway(void)
+{
+    static struct netif tunnel;
+    struct wireguardif_init_data start = {0};
+    start.private_key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+    start.listen_port = 51820;
+    tunnel.state = &start;
+    set(0, gone);
+    set(1, up);
+    timers = 0;
+    assert(wireguardif_init(&tunnel) == ERR_OK && timers == 1 && bound == &links[1].netif);
+
+    struct wireguardif_peer server;
+    wireguardif_peer_init(&server);
+    server.public_key = "CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    server.endpoint_ip = ip(192, 0, 2, 1);
+    server.endport_port = 51820;
+    u8_t index = WIREGUARDIF_INVALID_INDEX;
+    assert(wireguardif_add_peer(&tunnel, &server, &index) == ERR_OK && wireguardif_connect(&tunnel, index) == ERR_OK);
+
+    assert(sentByTimer() == 1);
+    set(1, gone);
+    assert(sentByTimer() == 0);
+    // The new one has another number: nothing goes out before the tunnel is bound to it.
+    set(1, up);
+    links[1].netif.num = 7;
+    assert(sentByTimer() == 0);
+    assert(wireguardif_changedevice(&tunnel) == ERR_OK);
+    assert(sentByTimer() == 1);
+    wireguardif_shutdown(&tunnel);
+    wireguardif_fini(&tunnel);
+}
+
 int main(void)
 {
     testUplink();
+    testLinkTakenAway();
     const ip4_addr_t hub = ip(10, 77, 0, 1), own = ip(10, 77, 0, 2), other = ip(10, 9, 9, 9);
     const ip4_addr_t host = ip(255, 255, 255, 255), any = ip(0, 0, 0, 0);
 

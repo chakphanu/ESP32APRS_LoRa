@@ -12,6 +12,6 @@ for cc in "${CC:-gcc}" "${CLANG:-clang}"; do
     done
     "$cc" -std=gnu11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
         -Itests/wireguard_rx/mock -I"$lib" tests/wireguard_rx/test.c "$tmp"/*.o -lsodium -o "$tmp/test"
-    "$tmp/test"
+    timeout 20 "$tmp/test"
     rm "$tmp"/*.o
 done
