@@ -3,6 +3,7 @@
 // The modem link as a state machine: its phase, why, and when it is tried again. No I/O.
 #include "core/fsm.h"
 #include "millis_timer.h"
+#include "uplink_policy.h"
 
 namespace fw::network {
 
@@ -30,6 +31,14 @@ constexpr const char *pppReasonName(PppReason reason)
     return names[static_cast<uint8_t>(reason)];
 }
 
+// Another try soon can help. Not with settings that have to be changed first; and a SIM
+// that refuses its PIN locks itself after three tries.
+constexpr bool pppRetriesSoon(PppReason reason)
+{
+    return reason != PppReason::Disabled && reason != PppReason::BadSettings && reason != PppReason::SimPin &&
+           reason != PppReason::SimPuk;
+}
+
 // What a reader of another task gets.
 struct PppStatus
 {
@@ -51,7 +60,7 @@ class PppCore
 public:
     static constexpr uint32_t settingsRetryMs = 30000;
     static constexpr uint32_t startSpacingMs = 30000;
-    static constexpr uint32_t nextAttemptMs = 600000;
+    static constexpr uint32_t longWaitMs = 600000;
 
     constexpr PppPhase phase() const { return machine_.state(); }
     constexpr PppReason reason() const { return machine_.snapshot().reason; }
@@ -84,7 +93,7 @@ public:
         if (!dispatch(PppEvent::Released, reason(), now))
             return false;
         if (aborting_)
-            next_.restart(now, nextAttemptMs);
+            next_.restart(now, waitAfter(reason()));
         return true;
     }
 
@@ -107,7 +116,11 @@ public:
         }
         else
         {
-            next_.restart(now, nextAttemptMs);
+            if (why == PppReason::None)
+                failures_ = 0;
+            next_.restart(now, waitAfter(why));
+            if (why != PppReason::None && pppRetriesSoon(why) && failures_ < UINT8_MAX)
+                ++failures_;
         }
         dispatch(PppEvent::Result, why, now);
     }
@@ -119,7 +132,10 @@ public:
     void observe(bool up, bool selected, uint32_t now)
     {
         if (up)
+        {
+            failures_ = 0;
             dispatch(PppEvent::LinkUp, PppReason::None, now);
+        }
         else if (phase() == PppPhase::Online)
             dispatch(PppEvent::LinkDown, PppReason::LinkLost, now);
         else if (!selected)
@@ -156,6 +172,8 @@ public:
 
 private:
     using Decision = fsm::Decision<PppPhase, PppReason>;
+
+    uint32_t waitAfter(PppReason why) const { return pppRetriesSoon(why) ? modemRetryMs(failures_) : longWaitMs; }
 
     static constexpr Decision rule(PppPhase phase, PppEvent event, PppReason why, PppReason current, bool aborting)
     {
@@ -214,6 +232,7 @@ private:
     uint32_t startedMs_ = 0;
     uint32_t busySinceMs_ = 0;
     int16_t busyController_ = -1;
+    uint8_t failures_ = 0; // Attempts since the last session.
     bool started_ = false;
     bool aborting_ = false;
 };

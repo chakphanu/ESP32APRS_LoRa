@@ -10,11 +10,24 @@ What changes for users, and what to check after an update. Newest first.
 
 - The card **PPPoS** of the DashBoard has a row **Status:** with the state (Off, Starting, Online, Stopping or
   Waiting), why the modem is not online, such as no SIM card or no answer of the modem, and the seconds to the next
-  try. It is shown without login. The times of the tries are as before.
+  try. It is shown without login.
 - For programs: `/api/v1/state` has `ppp_state` (`off`, `starting`, `online`, `stopping`, `waiting`), `ppp_reason`
   (empty, or a word such as `no_sim`, `no_network` or `link_lost`) and `ppp_retry` (seconds or `null`).
 - Before the modem is started over, the VPN now stops sending through it, and takes the new connection when that
   stands.
+
+### PPPoS: a silent modem is found within minutes
+
+| | Before | Now |
+|---|---|---|
+| The Internet is asked over the modem | every 10 minutes | every minute, only while the modem carries the traffic |
+| The modem is started over | after one silent answer | after three in a row |
+| A start gave no connection | again after 10 minutes | again after 1, 2, 5, then each 10 minutes |
+
+- If the Internet stays silent after a restart, the next restarts come after 3, 3, 5 and then each 10 minutes.
+- With a refused SIM PIN, a SIM that asks for its PUK or invalid settings the wait stays 10 minutes. Each start tries the
+  PIN once, and a SIM locks itself after three wrong ones. Correct a wrong PIN soon.
+- One ping a minute is some 5 MB of mobile data in a month.
 
 ### VPN: the tunnel follows the modem when WiFi STA is turned off
 

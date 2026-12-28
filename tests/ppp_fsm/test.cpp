@@ -74,7 +74,7 @@ static void transitions()
                 assert(!core.failed(Why::Wiring, 201));
                 assert(core.released(202) && core.phase() == Phase::Waiting && core.reason() == Why::NoModem);
                 core.result(Why::NoModem, port, 203);
-                assert(core.phase() == Phase::Waiting && core.status().next.leftMs(203) == 600000);
+                assert(core.phase() == Phase::Waiting && core.status().next.leftMs(203) == 60000);
             }
         }
         // The link as the owner sees it.
@@ -130,7 +130,7 @@ static void results()
                 assert(core.phase() == Phase::Off && core.reason() == why && !core.status().scheduled);
             else
                 assert(core.phase() == Phase::Waiting && core.reason() == why && core.status().scheduled &&
-                       core.status().next.leftMs(1000) == 600000);
+                       core.status().next.leftMs(1000) == (why == Why::BadSettings ? 600000u : from == Phase::Waiting ? 120000u : 60000u));
             assert(!core.waitsForSettings());
         }
     // A success outside of a start is not an outcome.
@@ -143,7 +143,56 @@ static void results()
     assert(core.phase() == Phase::Stopping && core.reason() == Why::Boot);
 }
 
-// Six hundred seconds after an attempt, also across the wrap of the clock.
+// After 1, 2 and 5 minutes, then each 10, until a session stands again.
+static void ladder(uint32_t now)
+{
+    PppCore core;
+    for (int round = 0; round < 2; ++round)
+    {
+        for (const uint32_t wait : {60000u, 120000u, 300000u, 600000u, 600000u})
+        {
+            assert(core.restart(Why::Boot, now) && core.released(now));
+            core.result(Why::NoNetwork, port, now);
+            assert(core.status().next.leftMs(now) == wait);
+            assert(core.due(port, false, now + wait - 1) == -1 && core.due(port, false, now + wait) == port);
+            now += wait;
+        }
+        if (round == 0) // A session made by an attempt.
+        {
+            assert(core.restart(Why::Boot, now) && core.released(now));
+            core.result(Why::None, port, now);
+            core.observe(false, true, now += 1000);
+        }
+    }
+    core.observe(true, true, now); // One that comes by itself.
+    core.observe(false, true, now += 1000);
+    assert(core.restart(Why::LinkLost, now) && core.released(now));
+    // A half made driver goes down the same way, with the same wait at once.
+    assert(core.failed(Why::NoModem, now) && core.released(now) && core.status().next.leftMs(now) == 60000);
+    core.result(Why::NoModem, port, now);
+    assert(core.status().next.leftMs(now) == 60000);
+}
+
+// What a try soon cannot help waits long, and a PIN is not tried until the SIM locks itself.
+static void longWaits()
+{
+    for (const Why why : {Why::SimPin, Why::SimPuk, Why::BadSettings})
+    {
+        PppCore core;
+        for (int i = 0; i < 3; ++i)
+        {
+            assert(core.restart(Why::Boot, 700000u * i) && core.released(700000u * i));
+            core.result(why, port, 700000u * i);
+            assert(core.status().next.leftMs(700000u * i) == 600000);
+        }
+        // They do not count for the others.
+        assert(core.restart(Why::Boot, 2800000) && core.released(2800000));
+        core.result(Why::NoNetwork, port, 2800000);
+        assert(core.status().next.leftMs(2800000) == 60000);
+    }
+}
+
+// The next attempt, also across the wrap of the clock.
 static void nextAttempt(uint32_t start)
 {
     PppCore core;
@@ -152,12 +201,12 @@ static void nextAttempt(uint32_t start)
     assert(core.due(port, true, start) == -1);
     enter(core, Phase::Waiting, start);
     assert(core.due(port, false, start) == -1);
-    assert(core.due(port, false, start + 599999) == -1);
-    assert(core.status().next.leftMs(start + 599999) == 1);
-    assert(core.due(port, false, start + 600000) == port);
-    assert(core.status().next.leftMs(start + 600000) == 0);
+    assert(core.due(port, false, start + 59999) == -1);
+    assert(core.status().next.leftMs(start + 59999) == 1);
+    assert(core.due(port, false, start + 60000) == port);
+    assert(core.status().next.leftMs(start + 60000) == 0);
 
-    // A lost link shortens the wait to a minute, counted from when it was lost.
+    // After a lost link the wait is a minute, counted from when it was lost.
     core.observe(true, true, start + 1);
     core.lost(start + 5000, 60000);
     core.observe(false, true, start + 6000);
@@ -193,12 +242,12 @@ static void busy(uint32_t start)
         assert(core.due(port, true, start + 29999) == -1 && core.waitsForSettings());
         assert(core.due(port, true, start + 30000) == port && !core.waitsForSettings());
     }
-    // Another controller in the settings cancels it; then ten minutes.
+    // Another controller in the settings cancels it; then a minute.
     PppCore core;
     core.result(Why::SettingsBusy, port, start);
     assert(core.due(2, false, start + 100) == -1 && !core.waitsForSettings());
-    assert(core.due(port, false, start + 600099) == -1);
-    assert(core.due(port, false, start + 600100) == port);
+    assert(core.due(port, false, start + 60099) == -1);
+    assert(core.due(port, false, start + 60100) == port);
     // A new owner task does not wait for the old one.
     core.result(Why::SettingsBusy, port, start);
     core.forgetSettingsRetry();
@@ -264,9 +313,11 @@ int main()
     for (const uint32_t start : {0u, 1000u, UINT32_MAX - 100000u, UINT32_MAX - 5u})
     {
         nextAttempt(start);
+        ladder(start);
         busy(start);
         spacing(start);
     }
+    longWaits();
     again();
     names();
     puts("PPP state passed");

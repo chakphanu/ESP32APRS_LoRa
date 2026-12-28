@@ -298,7 +298,7 @@ static void checkModemLink(PppRestart &pppRestart)
         return;
     IPAddress googleIP;
     googleIP.fromString("8.8.8.8");
-    const bool answered = ping_start(googleIP, 2, 0, 0, 10);
+    const bool answered = ping_start(googleIP, 1, 0, 0, 5); // Often, so it holds the task for a short time only.
     log_d("Ping Google %s", answered ? "Success!!" : "Fail!");
     if (health.restartSilentModem(links, answered, millis()))
         pppRestart.request(pppController, fw::network::PppReason::Silent);
@@ -589,6 +589,8 @@ void taskNetwork(void *pvParameters)
             continue;
         }
         const bool stationUp = serviceStation();
+        if (!fw::network::modemUp())
+            health.modemDown();
         if (!stationUp && !fw::network::modemUp())
             continue;
         serviceClock();
@@ -596,9 +598,8 @@ void taskNetwork(void *pvParameters)
             fw::network::vpnService();
         serviceAprsIs(raw, isHistory);
         if (health.due(millis()))
-        {
             checkGateway();
+        if (health.modemDue(millis()))
             checkModemLink(pppRestart);
-        }
     } // for loop
 }

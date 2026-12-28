@@ -365,6 +365,8 @@ PppReason startModem(int16_t expectedController, PppReason trigger)
             simError = "SIM PUK", why = PppReason::SimPuk;
         else if (simState.length() > 0)
             simError = "SIM error", why = PppReason::SimError;
+        if (pinTried && why != PppReason::SimPuk)
+            why = PppReason::SimPin; // Whatever it says now, the PIN did not open it.
         log_d("SIM not ready (%s), PPP connection skipped", simError);
         snprintf(details.oper, sizeof(details.oper), "%s", simError);
         publishPppDetails(details);

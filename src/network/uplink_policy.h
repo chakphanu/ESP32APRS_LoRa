@@ -41,13 +41,22 @@ constexpr bool modemLinkLost(const Links &links)
     return links.modem.enabled && links.modem.ip && !links.modem.link;
 }
 
-// Only a modem can gain from the answer, so without one nothing is sent.
+// Only a modem that carries the traffic can gain from the answer, else nothing is sent.
 constexpr bool probeInternet(const Links &links)
 {
-    return links.modem.enabled && links.modem.ip && links.modem.link;
+    return links.modem.enabled && links.modem.link && defaultRoute(links) == Route::Modem;
 }
 
-// The health pass of the network task. A gateway that stays silent rebuilds the
+// How long after a try of the modem that did not help the next one comes: soon at first,
+// for a short fault of the network, then seldom.
+constexpr uint32_t modemRetryMs(unsigned failures)
+{
+    constexpr uint32_t waits[] = {60000, 120000, 300000, 600000};
+    constexpr unsigned last = sizeof(waits) / sizeof(waits[0]) - 1;
+    return waits[failures < last ? failures : last];
+}
+
+// The health passes of the network task. A gateway that stays silent rebuilds the
 // station. An Internet address is probed over the default route, so its silence
 // counts against the modem only while that route is the modem's.
 class HealthCheck
@@ -58,6 +67,8 @@ public:
     static constexpr uint32_t reconnectedMs = 60000; // The station is up again.
     static constexpr uint32_t clockSetMs = 2000;
     static constexpr uint32_t serverHeardMs = 300000;
+    static constexpr uint32_t modemPeriodMs = 60000;
+    static constexpr uint8_t silentLimit = 3; // One lost ping is no fault of the modem.
 
     // Every reason to look sooner or later replaces the pending delay.
     void restart(uint32_t now, uint32_t delayMs) { timer_.restart(now, delayMs); }
@@ -74,7 +85,20 @@ public:
     // The pass rebuilt the station. Whoever asks, the next one waits.
     void stationRebuilt(uint32_t now) { rebuild_.start(now); }
 
-    // True asks the modem owner for a restart, at most once in a period.
+    // The pass of the modem has a period of its own.
+    bool modemDue(uint32_t now)
+    {
+        if (!modemTimer_.due(now))
+            return false;
+        modemTimer_.restart(now, modemPeriodMs);
+        return true;
+    }
+
+    // Without its link the modem is not silent, and a new session starts the count again.
+    void modemDown() { silent_ = 0; }
+
+    // True asks the modem owner for a restart. Each one that brought no answer makes the
+    // wait for the next longer.
     bool restartLostModem(const Links &links, uint32_t now)
     {
         return modemLinkLost(links) && allowModemRestart(now);
@@ -82,7 +106,16 @@ public:
 
     bool restartSilentModem(const Links &links, bool internetAnswered, uint32_t now)
     {
-        return !internetAnswered && defaultRoute(links) == Route::Modem && allowModemRestart(now);
+        if (internetAnswered || defaultRoute(links) != Route::Modem)
+        {
+            silent_ = 0;
+            if (internetAnswered)
+                restarts_ = 0;
+            return false;
+        }
+        if (silent_ < silentLimit)
+            ++silent_;
+        return silent_ == silentLimit && allowModemRestart(now);
     }
 
 private:
@@ -110,15 +143,21 @@ private:
 
     bool allowModemRestart(uint32_t now)
     {
-        if (modem_.active(now, periodMs))
+        if (restarts_ && modem_.active(now, modemRetryMs(restarts_ - 1u)))
             return false;
         modem_.start(now);
+        silent_ = 0;
+        if (restarts_ < UINT8_MAX)
+            ++restarts_;
         return true;
     }
 
     MillisTimer timer_;
     Hold rebuild_;
     Hold modem_;
+    MillisTimer modemTimer_;
+    uint8_t silent_ = 0;   // Passes in a row without an answer.
+    uint8_t restarts_ = 0; // Since the last answer.
 };
 
 } // namespace fw::network

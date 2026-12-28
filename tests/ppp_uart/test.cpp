@@ -508,6 +508,13 @@ struct
 } WiFi;
 #include "caller.inc"
 
+// Silent often enough that the modem counts as dead.
+void callerSilent()
+{
+    for (unsigned i = 0; i < fw::network::HealthCheck::silentLimit; ++i)
+        callerPing();
+}
+
 void testCaller(const std::string &scenario)
 {
     if (scenario == "caller_disabled_no_probe")
@@ -545,12 +552,12 @@ void testCaller(const std::string &scenario)
 
     if (scenario == "caller_loss_during_start")
     {
-        // The attempt answers it: the next one comes ten minutes after its end.
+        // The attempt answers it: the next one comes a minute after its end.
         lossDuringEnd = true;
         callerStart();
         const uint32_t ended = timeMs;
         linkConnected = false;
-        timeMs = ended + 599999;
+        timeMs = ended + 59999;
         callerService();
         assert(readAttempts == 1);
         ++timeMs;
@@ -566,14 +573,17 @@ void testCaller(const std::string &scenario)
         callerStart();
         timeMs += 31000;
         callerPing();
-        assert(pingCount == 1 && endCount == 1); // Evidence of the route only.
+        assert(pingCount == 0 && endCount == 1); // The answer would come by the station.
         stationUp = false;
         const uint32_t restarted = timeMs;
         callerPing();
-        assert(pingCount == 2 && endCount == 2);
-        timeMs = restarted + 599999; // The start itself takes a while.
         callerPing();
-        assert(endCount == 2); // At most one restart for the probe in ten minutes.
+        assert(pingCount == 2 && endCount == 1); // Not for two lost pings.
+        callerPing();
+        assert(pingCount == 3 && endCount == 2);
+        timeMs = restarted + 59999; // The start itself takes a while.
+        callerSilent();
+        assert(endCount == 2); // Not again within a minute.
         ++timeMs;
         callerPing();
         assert(endCount == 3);
@@ -590,7 +600,7 @@ void testCaller(const std::string &scenario)
     if (scenario == "caller_zero_cooldown")
     {
         pingGoogleSuccess = false;
-        callerPing();
+        callerSilent();
         assert(endCount == 1);
         return;
     }
@@ -621,7 +631,7 @@ void testCaller(const std::string &scenario)
             callerLostIp();
         callerService();
         assert(readAttempts == 1);
-        timeMs += event ? 59999 : 599999;
+        timeMs += 59999;
         callerService();
         assert(readAttempts == 1);
         ++timeMs;
@@ -633,6 +643,8 @@ void testCaller(const std::string &scenario)
     {
         timeMs += 31000;
         pingGoogleSuccess = false;
+        callerPing();
+        callerPing();
         editDuringPing = true;
         callerPing();
         assert(readAttempts == 2 && endCount == 1);
@@ -654,7 +666,7 @@ void testCaller(const std::string &scenario)
         else
             pingGoogleSuccess = false;
         mutexBusy = true;
-        callerPing();
+        scenario == "caller_connected_busy" ? callerPing() : callerSilent();
     }
     assert(readAttempts == 2 && endCount == 1);
 
@@ -714,7 +726,7 @@ void testCaller(const std::string &scenario)
     assert(readAttempts == 4 && endCount == 2 && beginCount == 2);
 
     linkConnected = false;
-    timeMs += 599999;
+    timeMs += 59999;
     callerService();
     assert(readAttempts == 4);
     ++timeMs;
@@ -817,7 +829,7 @@ int main(int argc, char **argv)
     else if (why == PppReason::None)
         expectState("online", "", -1);
     else
-        expectState("waiting", fw::network::pppReasonName(why), 600);
+        expectState("waiting", fw::network::pppReasonName(why), fw::network::pppRetriesSoon(why) ? 60 : 600);
 
     if (scenario == "busy" || scenario == "disabled" || scenario == "invalid" ||
         scenario == "apn_terminator" || scenario == "pin_terminator" ||
@@ -914,7 +926,7 @@ int main(int argc, char **argv)
         assert(fw::network::modemUp());
         callerService();
         assert(!fw::network::modemUp() && endCount == 1);
-        expectState("waiting", "link_lost", 600);
+        expectState("waiting", "link_lost", 60);
         callerLostIp();
         callerService();
         expectState("waiting", "link_lost", 60);

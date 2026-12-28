@@ -17,6 +17,10 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 - Fixed: `AT+WIFI_SCAN` while the station looked for a network could use freed memory. It now answers
   `ERR: WiFi busy` then.
 - Fixed: each move of the VPN to another link left one more timer running.
+- A modem without an answer is found sooner. While it carries the traffic the Internet is asked every minute instead of
+  every 10, and three silent answers in a row start the modem over. A start that gave no connection is tried again after
+  1, 2, 5 and then each 10 minutes, not always after 10. With a refused SIM PIN, a SIM that asks for its PUK or invalid
+  settings the wait stays 10 minutes.
 - The card PPPoS on the dashboard says in a row Status what the modem is doing, why it is not online and when it tries
   again. `/api/v1/state` has `ppp_state`, `ppp_reason` and `ppp_retry`.
 - About and the log show the last crash that the chip kept in flash: task, build, cause and addresses.

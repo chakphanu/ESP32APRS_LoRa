@@ -33,9 +33,11 @@ struct Task
 
     void pass()
     {
-        if (!online(links) || !health.due(now))
+        if (!links.modem.ip)
+            health.modemDown();
+        if (!online(links))
             return;
-        if (probeGateway(links))
+        if (health.due(now) && probeGateway(links))
         {
             ++gatewayPings;
             if (!gatewayAnswers)
@@ -45,6 +47,8 @@ struct Task
                 health.restart(now, HealthCheck::reconnectedMs);
             }
         }
+        if (!health.modemDue(now))
+            return;
         if (health.restartLostModem(links, now))
         {
             ++restarts;
@@ -80,7 +84,8 @@ void routes()
     static_assert(!online({down, down}) && online({off, up}) && online({up, down}));
     // Without an address there is no gateway: the station retry reconnects, not a ping.
     static_assert(!probeGateway({off, up}) && !probeGateway({down, up}) && probeGateway({up, off}));
-    static_assert(!probeInternet({up, off}) && !probeInternet({up, down}) && probeInternet({up, up}));
+    static_assert(!probeInternet({up, off}) && !probeInternet({up, down}) && probeInternet({down, up}));
+    static_assert(!probeInternet({up, up})); // The answer would come by the station.
 }
 
 void noLink()
@@ -141,7 +146,7 @@ void lanWithoutInternet()
         task.boot(0);
         task.run(3600000, 4000);
         assert(task.gatewayPings && !task.rebuilds && !task.restarts);
-        assert((task.internetPings != 0) == modem.ip);
+        assert(!task.internetPings);
     }
 }
 
@@ -169,7 +174,7 @@ void deadGateway()
     both.gatewayAnswers = both.internetAnswers = false;
     both.boot(0);
     both.run(HealthCheck::firstMs);
-    assert(both.rebuilds == 1 && both.internetPings == 1 && !both.restarts);
+    assert(both.rebuilds == 1 && !both.internetPings && !both.restarts);
 }
 
 void modemOnly()
@@ -183,13 +188,53 @@ void modemOnly()
         task.run(1800000);
         assert(task.internetPings && !task.gatewayPings && !task.restarts);
 
+        assert(task.internetPings == 30); // One a minute.
+
+        // Two silent passes are not enough, and an answer starts the count again.
         task.internetAnswers = false;
-        task.run(HealthCheck::periodMs);
+        task.run(2 * HealthCheck::modemPeriodMs);
+        task.internetAnswers = true;
+        task.run(HealthCheck::modemPeriodMs);
+        task.internetAnswers = false;
+        task.run(2 * HealthCheck::modemPeriodMs);
+        assert(!task.restarts);
+        task.run(HealthCheck::modemPeriodMs);
         assert(task.restarts == 1 && !task.rebuilds);
-        // Early passes do not restart it again before the period is over.
-        task.run(3600000, 4000);
-        assert(task.restarts >= 6 && task.restarts <= 8);
+        // While it stays silent the restarts get rare: after 3, 3, 5 and then 10 minutes. Early
+        // passes of the gateway change nothing.
+        for (const uint32_t minutes : {3u, 3u, 5u, 10u, 10u, 10u})
+        {
+            const int before = task.restarts;
+            task.run(minutes * 60000 - 60000, 4000);
+            assert(task.restarts == before);
+            task.run(60000, 4000);
+            assert(task.restarts == before + 1);
+        }
+        // An answer ends that: the next silence counts from the start.
+        task.internetAnswers = true;
+        task.run(HealthCheck::modemPeriodMs);
+        task.internetAnswers = false;
+        const int before = task.restarts;
+        task.run(3 * HealthCheck::modemPeriodMs);
+        assert(task.restarts == before + 1);
     }
+}
+
+// The passes before a loss do not count for the session after it.
+void newSession()
+{
+    Task task;
+    task.links = {off, up};
+    task.internetAnswers = false;
+    task.boot(0);
+    task.run(2 * HealthCheck::modemPeriodMs);
+    task.links.modem = down;
+    task.run(HealthCheck::modemPeriodMs);
+    task.links.modem = up;
+    task.run(2 * HealthCheck::modemPeriodMs);
+    assert(!task.restarts);
+    task.run(HealthCheck::modemPeriodMs);
+    assert(task.restarts == 1);
 }
 
 void lostModemLink()
@@ -199,10 +244,14 @@ void lostModemLink()
     task.boot(0);
     task.run(HealthCheck::firstMs);
     assert(task.restarts == 1 && !task.internetPings);
-    task.run(HealthCheck::periodMs - 1000, 4000);
+    task.run(HealthCheck::modemPeriodMs - 10000, 4000);
     assert(task.restarts == 1);
-    task.run(5000, 4000);
+    task.run(10000, 4000);
     assert(task.restarts == 2);
+    task.run(HealthCheck::modemPeriodMs, 4000);
+    assert(task.restarts == 2);
+    task.run(HealthCheck::modemPeriodMs, 4000);
+    assert(task.restarts == 3);
 }
 
 void losses()
@@ -215,7 +264,7 @@ void losses()
     assert(!task.restarts);
     // The station goes: the route and the evidence are the modem's now.
     task.links.station = down;
-    task.run(HealthCheck::periodMs);
+    task.run(3 * HealthCheck::modemPeriodMs);
     assert(task.restarts == 1 && !task.rebuilds);
     // Both gone: nothing is probed.
     task.links.modem = down;
@@ -242,10 +291,10 @@ void timerWrap()
     assert(task.rebuilds == 2);
 
     HealthCheck health;
-    const Links modem{down, up};
-    assert(health.restartSilentModem(modem, false, UINT32_MAX - 1000));
-    assert(!health.restartSilentModem(modem, false, HealthCheck::periodMs - 1002));
-    assert(health.restartSilentModem(modem, false, HealthCheck::periodMs - 1001));
+    const Links modem{down, {true, false, true}};
+    assert(health.restartLostModem(modem, UINT32_MAX - 1000));
+    assert(!health.restartLostModem(modem, modemRetryMs(0) - 1002));
+    assert(health.restartLostModem(modem, modemRetryMs(0) - 1001));
 }
 
 // Over every state of both sides, a silent Internet restarts the modem only on its own route.
@@ -256,6 +305,7 @@ void everyState()
         const Links links{{(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0},
                           {(bits & 8) != 0, (bits & 16) != 0, (bits & 32) != 0}};
         HealthCheck health;
+        assert(!health.restartSilentModem(links, false, 0) && !health.restartSilentModem(links, false, 0));
         assert(health.restartSilentModem(links, false, 0) == (!links.station.ip && links.modem.ip));
         HealthCheck answered;
         assert(!answered.restartSilentModem(links, true, 0));
@@ -273,6 +323,7 @@ int main()
     lanWithoutInternet();
     deadGateway();
     modemOnly();
+    newSession();
     lostModemLink();
     losses();
     timerWrap();
