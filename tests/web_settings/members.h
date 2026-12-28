@@ -151,7 +151,7 @@ inline std::vector<Member> membersOf(Configuration &c)
     path = "vpn";
     add("enable", c.vpn), add("server", c.wg_peer_address), add("port", c.wg_port), add("vpn_address", c.wg_local_address);
     add("netmask", c.wg_netmask_address), add("gateway", c.wg_gw_address), add("public_key", c.wg_public_key), add("private_key", c.wg_private_key);
-    add("preshared_key", c.wg_preshared_key), add("keepalive", c.wg_keepalive), add("allowed_ips", c.wg_allowed_ips);
+    add("preshared_key", c.wg_preshared_key), add("keepalive", c.wg_keepalive), add("allowed_ips", c.wg_allowed_ips), add("mtu", c.wg_mtu);
     path = "mqtt";
     add("enable", c.en_mqtt), add("server", c.mqtt_host), add("port", c.mqtt_port), add("user", c.mqtt_user), add("password", c.mqtt_pass);
     path = "syslog";

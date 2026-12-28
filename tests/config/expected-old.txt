@@ -39,6 +39,7 @@
 2024-12-v0.4: vpnPSK is new: ""
 2024-12-v0.4: vpnKeep is new: 0
 2024-12-v0.4: vpnAllowed is new: ""
+2024-12-v0.4: vpnMTU is new: 0
 2024-12-v0.4: webLang is new: ""
 2024-12-v0.4: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2024-12-v0.4: uart2En is new: false    <not buoy buoy-ht-ct62 buoy-lora-tracker esp32-c6-devkit esp32c3-mini ht-ct62 lora-tracker>
@@ -128,6 +129,7 @@
 2025-08-v0.6: vpnPSK is new: ""
 2025-08-v0.6: vpnKeep is new: 0
 2025-08-v0.6: vpnAllowed is new: ""
+2025-08-v0.6: vpnMTU is new: 0
 2025-08-v0.6: webLang is new: ""
 2025-08-v0.6: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2025-08-v0.6: btTxPower is new: 9    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -185,6 +187,7 @@
 2026-02-v0.7: vpnPSK is new: ""
 2026-02-v0.7: vpnKeep is new: 0
 2026-02-v0.7: vpnAllowed is new: ""
+2026-02-v0.7: vpnMTU is new: 0
 2026-02-v0.7: webLang is new: ""
 2026-02-v0.7: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2026-02-v0.7: btTxPower is new: 9    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -227,6 +230,7 @@
 2026-12-19-v0.9: vpnPSK is new: ""
 2026-12-19-v0.9: vpnKeep is new: 0
 2026-12-19-v0.9: vpnAllowed is new: ""
+2026-12-19-v0.9: vpnMTU is new: 0
 2026-12-19-v0.9: webLang is new: ""
 2026-12-19-v0.9: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2026-12-19-v0.9: btTxPower is new: 9    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>
@@ -268,6 +272,7 @@
 2026-12-22-sensor-units: vpnPSK is new: ""
 2026-12-22-sensor-units: vpnKeep is new: 0
 2026-12-22-sensor-units: vpnAllowed is new: ""
+2026-12-22-sensor-units: vpnMTU is new: 0
 2026-12-22-sensor-units: webLang is new: ""
 2026-12-22-sensor-units: customWiring is new: false    <not esp32c3-mini heltec-htit-tracker heltec-v3-gps ht-ct62 t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1 ttgo-lora32-v1_6 ttgo-lora32-v1_8MB ttgo-lora32-v21 ttgo-t-beam-v1_2>
 2026-12-22-sensor-units: btTxPower is new: 9    <aprs-lora-dongle aprs-lora-ht esp32-sh1106_8MB heltec-htit-tracker heltec-v3-gps t-beam-s3-1w t-beam-s3-bpf t-beam-s3-supreme ttgo-lora32-v1_8MB>

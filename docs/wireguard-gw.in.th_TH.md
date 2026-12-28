@@ -47,6 +47,7 @@ PersistentKeepalive = 25
 |---|---|---|
 | `PrivateKey` | ต้องมี | Private Client Key |
 | `Address` | ต้องมี, IPv4 หนึ่ง address; รายการ IPv6 ถูกตัดออก | Local Address, Netmask |
+| `MTU` | ไม่บังคับ, 576 ถึง 1420 byte ค่าที่มากกว่านั้นใช้เป็น 1420 | MTU |
 | `PublicKey` | ต้องมี | Public Server Key |
 | `PresharedKey` | ไม่บังคับ | Preshared Key |
 | `AllowedIPs` | ต้องมี, เครือข่าย IPv4 หนึ่งวง; รายการ IPv6 ถูกตัดออก | Allowed IPs, Gateway |
@@ -57,7 +58,7 @@ PersistentKeepalive = 25
   netmask `/24` ส่วน gateway คือ address ใน `AllowedIPs` หากเป็น address เดียว (`/32`) มิฉะนั้นใช้ address แรกของ
   เครือข่าย address เดียวใน `AllowedIPs` ที่อยู่นอกเครือข่ายของ `Address` จะถูกปฏิเสธ
 - มี `[Peer]` ได้เดียว อันที่สองจะถูกปฏิเสธ
-- `DNS`, `MTU`, `ListenPort`, `Table`, `PreUp`, `PostUp`, `PreDown`, `PostDown`, `SaveConfig` และ `FwMark` ไม่ถูกใช้
+- `DNS`, `ListenPort`, `Table`, `PreUp`, `PostUp`, `PreDown`, `PostDown`, `SaveConfig` และ `FwMark` ไม่ถูกใช้
   คำสั่งจะไม่ถูกรัน อุปกรณ์รับที่ port ของ server บวก 1
 - บรรทัดอื่นนอกจากนี้จะถูกปฏิเสธพร้อมเลขบรรทัด
 
@@ -69,6 +70,7 @@ PersistentKeepalive = 25
 | Waiting | ยังไม่มีเครือข่ายหรือเวลาปัจจุบัน | ตรวจ WiFi หรือ modem และ NTP |
 | Connecting | server ยังไม่ตอบ | รอหนึ่งนาที |
 | Offline | server ไม่ตอบ | ตรวจชื่อ server, port, key และ firewall ต้องให้ UDP ผ่าน หากอยู่หลัง router ให้ตั้ง Keepalive มากกว่า 0 |
+| Online แต่ upload ค้าง | packet ขนาดเต็มหายระหว่างทาง พบได้ในเครือข่ายมือถือบางแห่ง | ตั้ง MTU เป็น 1280 แล้ว restart |
 | No address | หา address ของชื่อ server ไม่พบ | ตรวจชื่อและ Internet |
 | Bad key | มี key ที่ใช้ไม่ได้ | โหลดไฟล์ใหม่ |
 

@@ -297,6 +297,7 @@ vpn.private_key  text 44
 vpn.preshared_key  text 44
 vpn.keepalive  0..65535 /1 s
 vpn.allowed_ips  text 18
+vpn.mtu  0..1420 /1
 mqtt.enable  flag
 mqtt.server  text 62
 mqtt.port  1..65535 /1

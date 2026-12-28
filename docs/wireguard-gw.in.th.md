@@ -48,6 +48,7 @@ PersistentKeepalive = 25
 |---|---|---|
 | `PrivateKey` | required | Private Client Key |
 | `Address` | required, one IPv4 address; IPv6 entries are left out | Local Address, Netmask |
+| `MTU` | optional, 576 to 1420 bytes; a larger one is used as 1420 | MTU |
 | `PublicKey` | required | Public Server Key |
 | `PresharedKey` | optional | Preshared Key |
 | `AllowedIPs` | required, one IPv4 network; IPv6 entries are left out | Allowed IPs, Gateway |
@@ -58,7 +59,7 @@ PersistentKeepalive = 25
   netmask `/24`. The gateway is the address of `AllowedIPs` if that is a single one (`/32`), else the first address of
   the network. A single address in `AllowedIPs` outside the network of `Address` is refused.
 - There is one `[Peer]`. A second one is refused.
-- `DNS`, `MTU`, `ListenPort`, `Table`, `PreUp`, `PostUp`, `PreDown`, `PostDown`, `SaveConfig` and `FwMark` are not used.
+- `DNS`, `ListenPort`, `Table`, `PreUp`, `PostUp`, `PreDown`, `PostDown`, `SaveConfig` and `FwMark` are not used.
   Commands never run. The device listens on the server port plus 1.
 - Any other line is refused with its number.
 
@@ -70,6 +71,7 @@ PersistentKeepalive = 25
 | Waiting | No network or no time of day yet | Check WiFi or the modem, and NTP |
 | Connecting | The server has not answered yet | Wait a minute |
 | Offline | The server does not answer | Check the server name, the port and the keys, and that a firewall passes UDP. Keep Keepalive above 0 behind a router |
+| Online, but an upload stops | Full packets are lost on the way, as on some mobile networks | Set MTU to 1280 and restart |
 | No address | The name of the server was not found | Check the name and the Internet |
 | Bad key | A key is not valid | Load the file again |
 

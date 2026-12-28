@@ -17,6 +17,7 @@ constexpr Field rows[] = {
     {"preshared_key", nullptr, Kind::Secret, 0, 0, Key, SETTINGS_MEMBER(Configuration, wg_preshared_key)},
     {"keepalive", "s", Kind::Number, 0, 65535, Whole, SETTINGS_MEMBER(Configuration, wg_keepalive)},
     {"allowed_ips", nullptr, Kind::Text, 0, 0, Network, SETTINGS_MEMBER(Configuration, wg_allowed_ips)},
+    {"mtu", nullptr, Kind::Number, 0, 1420, Whole, SETTINGS_MEMBER(Configuration, wg_mtu)},
 };
 constexpr auto table = place(rows);
 static_assert(table.size <= maxDraft);

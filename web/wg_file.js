@@ -6,10 +6,10 @@ const sections = {
   interface: ["PrivateKey", "Address", "DNS", "MTU", "ListenPort", "Table", "PreUp", "PostUp", "PreDown", "PostDown", "SaveConfig", "FwMark"],
   peer: ["PublicKey", "PresharedKey", "AllowedIPs", "Endpoint", "PersistentKeepalive"],
 };
-const used = ["PrivateKey", "Address", "PublicKey", "PresharedKey", "AllowedIPs", "Endpoint", "PersistentKeepalive"];
+const used = ["PrivateKey", "Address", "MTU", "PublicKey", "PresharedKey", "AllowedIPs", "Endpoint", "PersistentKeepalive"];
 const lists = ["Address", "AllowedIPs"]; // These may stand on several lines.
 const required = ["PrivateKey", "Address", "PublicKey", "AllowedIPs", "Endpoint"];
-const longestName = 31;
+const longestName = 31, largestMtu = 1420;
 
 const refuse = (fault, line, key) => { throw { refused: { fault, ...(line ? { line } : {}), ...(key ? { key } : {}) } }; };
 
@@ -95,10 +95,14 @@ function read(source) {
     keepalive = Number(alive.value);
   }
 
+  const [size] = found.get("MTU") || [];
+  if (size && (!/^\d{3,5}$/.test(size.value) || size.value < 576 || size.value > 65535)) refuse("bad_number", size.line, "MTU");
+
   return {
     values: {
       enable: true, server, port, vpn_address: dotted(own.ip), netmask: dotted(maskOf(prefix)), gateway: dotted(gateway),
       public_key, private_key, preshared_key, keepalive, allowed_ips: dotted(networkOf(allowed.ip, allowed.prefix)) + "/" + allowed.prefix,
+      mtu: size ? Math.min(size.value, largestMtu) : 0,
     },
     ignored,
   };

@@ -485,6 +485,7 @@ The type decides on the unit, so Unit is there only for the type Other. The unit
 | - | Preshared Key | `vpn.preshared_key` |
 | - | Keepalive | `vpn.keepalive` |
 | - | Allowed IPs | `vpn.allowed_ips` |
+| - | MTU | `vpn.mtu` |
 
 New on this page: the state of the tunnel with the button Reconnect, and the choice Setup (.conf file, Free service,
 Manual). All fields below Enable are folded under Manual fields. A .conf file is read in the browser and saved by the

@@ -39,9 +39,11 @@ reach the access point of the device while you try it.
 - Choose the standard `.conf` file of wg-quick, then **Save and restart**. The browser reads the file and checks it,
   asks once, saves the values and restarts the device. A file or value that is refused changes nothing.
 - One `[Peer]` and one IPv4 network in `AllowedIPs` are taken, and a server name of up to 31 characters. IPv6 entries
-  are left out. `DNS`, `MTU`, `ListenPort`, `Table`, `PreUp`, `PostUp` and the like are not used, and commands never run.
+  are left out. `DNS`, `ListenPort`, `Table`, `PreUp`, `PostUp` and the like are not used, and commands never run.
 - Three new settings: **Preshared Key**, **Keepalive** (seconds, 0 is off) and **Allowed IPs** (empty is every address,
   as before). An update leaves them empty or 0, so a working tunnel stays as it is.
+- A new setting **MTU** (576 to 1420 bytes, 0 is 1420 as before), also taken from the line `MTU` of the file. Use 1280 if
+  an upload through the VPN stops, as on a mobile network that loses full packets.
 - The other fields stand under **Manual fields**.
 - The page shows the state of the tunnel, the age of the last handshake and a warning when the network of the tunnel
   overlaps that of the device. **Reconnect** sets the tunnel up again without a restart.

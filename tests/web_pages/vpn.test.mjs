@@ -6,7 +6,7 @@ import { document, byId, button, submit, settle, pick, commit } from "./dom.mjs"
 let asked = [], works = true, refuse = "", stored = true, questions = [], agree = true;
 const key = (c) => c.repeat(43) + "=";
 const fresh = { enable: false, server: "", port: 51820, vpn_address: "192.168.1.2", netmask: "255.255.255.0", gateway: "192.168.1.1",
-  public_key: "", keepalive: 0, allowed_ips: "" };
+  public_key: "", keepalive: 0, allowed_ips: "", mtu: 0 };
 let kept = { ...fresh };
 let own = "";
 let tunnel = { vpn_state: "online", vpn_handshake: 12, vpn_overlap: false };
@@ -16,9 +16,9 @@ globalThis.setTimeout = (run, ms) => wait(run, ms === 3000 ? 0 : ms);
 globalThis.confirm = (question) => { questions.push(question); return agree; };
 
 function group(values) {
-  const fields = ["enable", "server", "port", "vpn_address", "netmask", "gateway", "public_key", "private_key", "preshared_key", "keepalive", "allowed_ips"].map((name) =>
+  const fields = ["enable", "server", "port", "vpn_address", "netmask", "gateway", "public_key", "private_key", "preshared_key", "keepalive", "allowed_ips", "mtu"].map((name) =>
     (name.endsWith("_key") && name !== "public_key" ? { key: name, set: Boolean(values[name]), max: 44 }
-      : name === "port" ? { key: name, value: values[name], min: 1, max: 65534 } : name === "keepalive" ? { key: name, value: values[name], min: 0, max: 65535 }
+      : name === "port" ? { key: name, value: values[name], min: 1, max: 65534 } : ["keepalive", "mtu"].includes(name) ? { key: name, value: values[name], min: 0, max: name === "mtu" ? 1420 : 65535 }
         : { key: name, value: values[name], ...(name === "enable" ? {} : { max: 44 }) }));
   return fields;
 }
@@ -59,7 +59,7 @@ const shown = (page) => [byId("vpn-setup").value, cardOf(page, "WireGuard .conf 
 // A new device: the .conf file is offered, the fields are folded.
 let page = await open();
 assert.deepEqual(shown(page), ["conf", false, true, false]);
-for (const name of ["server", "port", "vpn_address", "netmask", "gateway", "public_key", "private_key", "preshared_key", "keepalive", "allowed_ips"]) {
+for (const name of ["server", "port", "vpn_address", "netmask", "gateway", "public_key", "private_key", "preshared_key", "keepalive", "allowed_ips", "mtu"]) {
   let node = byId("vpn-" + name);
   while (node && node !== fold(page)) node = node.parent;
   assert.ok(node, name + " is a manual field");
@@ -124,8 +124,8 @@ await settle();
 assert.equal(ownKey().textContent, own);
 const patched = () => asked.findLast(([method]) => method === "PATCH")[2].values;
 assert.equal(patched().private_key, key("s"));
-// The service has no preshared key, keepalive or network: old ones are cleared.
-assert.deepEqual(["preshared_key", "keepalive", "allowed_ips"].map((name) => patched()[name]), ["", 0, ""]);
+// The service has no preshared key, keepalive, network or MTU: old ones are cleared.
+assert.deepEqual(["preshared_key", "keepalive", "allowed_ips", "mtu"].map((name) => patched()[name]), ["", 0, "", 0]);
 
 // The stored values tell which way the device was set up.
 page = await open();
@@ -235,7 +235,7 @@ assert.deepEqual(asked.slice(0, 4).map(([method, path]) => method + " " + path),
 assert.equal(asked[1][3], '"7"');
 assert.deepEqual(asked[1][2], { values: {
   enable: true, server: "hub.example.net", port: 4501, vpn_address: "10.9.8.7", netmask: "255.255.255.0", gateway: "10.9.8.1",
-  public_key: secrets[1], private_key: secrets[0], preshared_key: secrets[2], keepalive: 0, allowed_ips: "10.9.8.1/32",
+  public_key: secrets[1], private_key: secrets[0], preshared_key: secrets[2], keepalive: 0, allowed_ips: "10.9.8.1/32", mtu: 0,
 } });
 assert.match(page.textContent, /The device is back\. V9\.9/);
 assert.equal(button("Save and restart").disabled, true);

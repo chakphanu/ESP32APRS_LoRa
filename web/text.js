@@ -180,7 +180,7 @@ export const labels = {
   pass_weather: "Weather", pass_telemetry: "Telemetry", pass_status: "Status", pass_query: "Query", pass_buoy: "Buoy", pass_mice: "Mic-E", pass_thirdparty: "Third party", pass_all: "ALL",
   sensor: "Sensor", precision: "Precision", factor: "Factor", offset: "Offset",
   vpn_address: "Local Address", netmask: "Netmask", gateway: "Gateway", public_key: "Public Server Key", private_key: "Private Client Key",
-  preshared_key: "Preshared Key", keepalive: "Keepalive", allowed_ips: "Allowed IPs",
+  preshared_key: "Preshared Key", keepalive: "Keepalive", allowed_ips: "Allowed IPs", mtu: "MTU",
   user: "User", password: "Password", topic: "Topic", subscribe: "Subscription", mqtt_packets: "TNC", mqtt_weather: "Weather",
   wifi_power: "WiFi RF Power", network: "WiFi SSID", wifi_password: "WiFi PASSWORD",
   bt_mode: "MODE", bt_name: "NAME", bt_pin: "PIN", bt_power: "RF Power", bt_service: "UUID", bt_receive: "UUID RX", bt_send: "UUID TX",

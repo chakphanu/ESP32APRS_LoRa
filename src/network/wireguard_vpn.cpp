@@ -5,6 +5,7 @@
 #include "network/modem.h"
 #include <Arduino.h>
 #include <WiFi.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -114,7 +115,12 @@ void setUp(const IPAddress &hostIp)
         wg_netif = netif_add(&wg_netif_struct, ip_2_ip4(&ipaddr), ip_2_ip4(&netmask), ip_2_ip4(&gateway), &wg, &wireguardif_init, &ip_input);
         // Mark the interface as administratively up, link up flag is set automatically when peer connects
         if (wg_netif != NULL)
+        {
+            // Smaller for a way that loses full packets. TCP tells the other side as well.
+            if (config.wg_mtu)
+                wg_netif->mtu = std::clamp<uint16_t>(config.wg_mtu, 576, WIREGUARDIF_MTU);
             netif_set_up(wg_netif);
+        }
         UNLOCK_TCPIP_CORE();
         if (wg_netif == NULL)
         {

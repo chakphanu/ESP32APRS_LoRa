@@ -937,7 +937,9 @@ static void testVpn()
     assert(send("{\"preshared_key\":\"hunter2\"}").has("\"issue\":\"bad_key\"") && !config.wg_preshared_key[0]);
     const Answer more = send("{\"preshared_key\":" + goodKey + ",\"keepalive\":25,\"allowed_ips\":\"10.66.0.1/32\"}");
     assert(more.status == 200 && std::strlen(config.wg_preshared_key) == 44 && config.wg_keepalive == 25);
-    assert(std::string(config.wg_allowed_ips) == "10.66.0.1/32");
+    assert(std::string(config.wg_allowed_ips) == "10.66.0.1/32" && !config.wg_mtu);
+    assert(send("{\"mtu\":1280}").status == 200 && config.wg_mtu == 1280);
+    assert(send("{\"mtu\":1421}").status == 422 && send("{\"mtu\":0}").status == 200 && !config.wg_mtu);
     assert(more.field("preshared_key") == "{\"key\":\"preshared_key\",\"set\":true,\"max\":44}");
     for (const char *network : {"10.66.0.1", "10.66.0.1/", "10.66.0.1/33", "10.66.0.1/08", "10.66.0.256/32", "vpn/24", "10.66.0.1/32,::/0", "10.66.0.1/32 "})
         assert(send(std::string("{\"allowed_ips\":\"") + network + "\"}").has("\"issue\":\"bad_address\""));

@@ -24,6 +24,7 @@ bool randomReady = false;
 time_t handshake = 0;
 int netifs = 0, peers = 0, connects = 0, changes = 0, moves = 0;
 bool noLink = false; // The library finds no link to move the tunnel to.
+netif *tunnel = nullptr;
 wireguardif_peer added; // the last peer, and its preshared key
 uint8_t addedKey[32];
 ip_addr_t endpoint;
@@ -87,7 +88,10 @@ netif *netif_add(netif *n, const ip4_addr_t *, const ip4_addr_t *, const ip4_add
     assert(coreLocked);
     assert(randomReady); // wireguardif_init() makes a secret for the cookies.
     ++netifs;
-    return netifFails ? nullptr : n;
+    if (netifFails)
+        return nullptr;
+    n->mtu = WIREGUARDIF_MTU; // as wireguardif_init() does
+    return tunnel = n;
 }
 void netif_set_up(netif *n) { assert(n && coreLocked); }
 
@@ -121,14 +125,16 @@ err_t wireguardif_update_endpoint(netif *n, uint8_t, const ip_addr_t *address, u
 }
 
 // The tunnel is set up once in a run, so each setup with other values has a run of its own.
-static void testServerWishes(const char *allowed, uint32_t address, uint32_t mask)
+static void testServerWishes(const char *allowed, uint32_t address, uint32_t mask, uint16_t mtu, uint16_t used)
 {
+    config.wg_mtu = mtu;
     std::memset(config.wg_preshared_key, 'k', 43), std::strcpy(config.wg_preshared_key + 43, "=");
     config.wg_keepalive = 25;
     std::strcpy(config.wg_allowed_ips, allowed);
     fw::network::vpnClockSet();
     assert(added.preshared_key && addedKey[0] == 'k' && addedKey[31] == 'k' && added.keep_alive == 25);
     assert(added.allowed_ip.v4.addr == address && added.allowed_mask.v4.addr == mask);
+    assert(tunnel && tunnel->mtu == used); // lwIP tells the other side of a TCP connection by it.
     puts("VPN server wishes passed");
 }
 
@@ -136,9 +142,9 @@ int main(int argc, char **argv)
 {
     using namespace fw::network;
     if (argc > 1 && std::string(argv[1]) == "host")
-        return testServerWishes("10.66.0.1/32", 10u | 66u << 8 | 1u << 24, 0xFFFFFFFFu), 0;
+        return testServerWishes("10.66.0.1/32", 10u | 66u << 8 | 1u << 24, 0xFFFFFFFFu, 1280, 1280), 0;
     if (argc > 1)
-        return testServerWishes("10.66.0.0/24", 10u | 66u << 8, 0x00FFFFFFu), 0;
+        return testServerWishes("10.66.0.0/24", 10u | 66u << 8, 0x00FFFFFFu, 100, 576), 0;
     // The public key that the server must know, from the private one.
     char own[45];
     assert(wireguard_public_key((std::string(43, 'a') + "=").c_str(), own) && std::string(own) == std::string(43, 'b') + "=");
@@ -313,6 +319,7 @@ int main(int argc, char **argv)
 
     // The first tunnel had no preshared key, no keepalive and every address behind it.
     assert(!added.preshared_key && added.keep_alive == 0 && added.allowed_ip.v4.addr == 0 && added.allowed_mask.v4.addr == 0);
+    assert(tunnel->mtu == 1420);
     config.vpn = true;
     std::strcpy(config.wg_peer_address, "192.0.2.1");
 

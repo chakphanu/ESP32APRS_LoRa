@@ -15,7 +15,7 @@ const lines = {
 const file = (changes = {}, extra = []) => Object.values({ ...lines, ...changes }).filter((line) => line !== "").concat(extra).join("\n");
 const full = {
   enable: true, server: "vpn.example.net", port: 51820, vpn_address: "10.9.8.7", netmask: "255.255.255.0", gateway: "10.9.8.1",
-  public_key: peer, private_key: secret, preshared_key: shared, keepalive: 25, allowed_ips: "10.9.8.1/32",
+  public_key: peer, private_key: secret, preshared_key: shared, keepalive: 25, allowed_ips: "10.9.8.1/32", mtu: 0,
 };
 
 // A /32 address: the device needs a subnet, so it gets the /24 around it.
@@ -31,11 +31,16 @@ assert.equal(parseWireguard(file({ alive: "PersistentKeepalive = off" })).values
 // Comments, CR LF, a byte order mark, other letter case, IPv6 entries, lines that are not used.
 got = parseWireguard("\ufeff# home\r\n" + [
   "[interface]", "privatekey=" + secret, "Address = fd00::7/128, 10.9.8.7/24", "Address = fd00::8/128", "DNS = 10.9.8.1",
-  "MTU = 1420", "ListenPort = 51000", "PostUp = echo # never run", "postup = echo", "", "[PEER]  # the server",
+  "mtu = 1280", "ListenPort = 51000", "PostUp = echo # never run", "postup = echo", "", "[PEER]  # the server",
   "PublicKey = " + peer, "AllowedIPs = ::/0", "AllowedIPs = 10.9.8.9/24", "Endpoint = 203.0.113.5:443",
 ].join("\r\n"));
-assert.deepEqual(got.values, { ...full, server: "203.0.113.5", port: 443, gateway: "10.9.8.1", preshared_key: "", keepalive: 0, allowed_ips: "10.9.8.0/24" });
-assert.deepEqual(got.ignored, ["DNS", "MTU", "ListenPort", "PostUp"]);
+assert.deepEqual(got.values, { ...full, server: "203.0.113.5", port: 443, gateway: "10.9.8.1", preshared_key: "", keepalive: 0, allowed_ips: "10.9.8.0/24", mtu: 1280 });
+assert.deepEqual(got.ignored, ["DNS", "ListenPort", "PostUp"]);
+
+// The size of a packet in the tunnel. The device goes no higher than 1420.
+const mtu = (value) => parseWireguard(file({ address: lines.address + "\nMTU = " + value }));
+assert.deepEqual([576, 1280, 1420, 1500, 9000].map((size) => mtu(size).values.mtu), [576, 1280, 1420, 1420, 1420]);
+for (const wrong of ["0", "575", "65536", "-1", "1280.5", "big"]) assert.deepEqual(mtu(wrong), { refused: { fault: "bad_number", line: 4, key: "MTU" } }, wrong);
 
 // Netmask and gateway.
 const net = (address, allowed) => {

@@ -485,6 +485,7 @@ label กับ `web/text.js`
 | - | Preshared Key | `vpn.preshared_key` |
 | - | Keepalive | `vpn.keepalive` |
 | - | Allowed IPs | `vpn.allowed_ips` |
+| - | MTU | `vpn.mtu` |
 
 สิ่งใหม่ในหน้านี้: สถานะของ tunnel พร้อมปุ่ม Reconnect และตัวเลือก Setup (.conf file, Free service, Manual) ช่องค่าทั้งหมด
 ใต้ Enable พับอยู่ใน Manual fields ไฟล์ .conf ถูกอ่านในเบราว์เซอร์และบันทึกด้วยปุ่ม Save and restart

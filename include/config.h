@@ -351,6 +351,7 @@ typedef struct Config_Struct
 	char wg_preshared_key[45]; // empty: none
 	uint16_t wg_keepalive;     // seconds, 0: none
 	char wg_allowed_ips[19];   // "a.b.c.d/n" of the server; empty: 0.0.0.0/0
+	uint16_t wg_mtu;           // bytes of a packet in the tunnel, 0: 1420
 
 	char http_username[32];
 	char http_password[64];

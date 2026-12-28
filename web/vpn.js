@@ -10,7 +10,7 @@ import { reachHelp, waitForStart } from "./reach.js";
 const service = "http://hs1.hs5tqa.ampr.org:81/wg/create";
 const link = (address) => h("a", { target: "_blank", rel: "noreferrer", href: address }, address);
 // The settings that the sheet folds away, in the order of the group.
-const manual = ["server", "port", "vpn_address", "netmask", "gateway", "public_key", "private_key", "preshared_key", "keepalive", "allowed_ips"];
+const manual = ["server", "port", "vpn_address", "netmask", "gateway", "public_key", "private_key", "preshared_key", "keepalive", "allowed_ips", "mtu"];
 const labelOf = (key) => ownLabels["vpn." + key] || labels[key];
 const row = (name, ...content) => h("div", { className: "field" }, h("span", null, name), h("div", null, content));
 const age = (s) => (s < 120 ? s + " s" : s < 7200 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h") + " " + text.ago;
@@ -93,7 +93,7 @@ export default function vpn(page) {
   // What the file gives: the server and the addresses tell whether it is the right
   // one, the rest, the keys among it, by the names only.
   function summary({ values, ignored }) {
-    const empty = (key) => values[key] === "" || (key === "keepalive" && !values[key]);
+    const empty = (key) => values[key] === "" || (["keepalive", "mtu"].includes(key) && !values[key]);
     const keys = Object.keys(values);
     const plain = [["server", values.server + ":" + values.port], ["vpn_address", values.vpn_address], ["allowed_ips", values.allowed_ips]];
     const names = [[text.vpnSaved, keys.filter((key) => !empty(key)).map(labelOf)], [text.vpnEmpty, keys.filter(empty).map(labelOf)], [text.vpnIgnored, ignored]]
@@ -175,7 +175,7 @@ export default function vpn(page) {
       // The service spells it this way.
       const [server, port] = got.Enpoint.split(":");
       await form.fill({ enable: true, server, port: Number(port), vpn_address: got.Address, netmask: "255.255.255.0", gateway: got.Gateway,
-        public_key: got.PublicKey, private_key: got.PrivateKey, preshared_key: "", keepalive: 0, allowed_ips: "" });
+        public_key: got.PublicKey, private_key: got.PrivateKey, preshared_key: "", keepalive: 0, allowed_ips: "", mtu: 0 });
       fold.open = true;
       result.textContent = help.vpnFilled;
     } catch (e) {

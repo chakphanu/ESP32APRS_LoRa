@@ -10,6 +10,8 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 
 ### Since release candidate 3
 
+- The VPN has a setting MTU, also read from a `.conf` file. With 1280 an upload works over a mobile network that loses
+  full packets.
 - Fixed: the VPN moves to the modem when WiFi STA is turned off while the access point stays on. Before, the
   tunnel was lost until a restart.
 - The tabs stand in four groups with a color each, with MSG next to the DashBoard.

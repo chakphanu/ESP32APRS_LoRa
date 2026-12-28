@@ -2,6 +2,7 @@
 #include "lwip/tcpip.h"
 #include <ctime>
 #define WIREGUARDIF_INVALID_INDEX (0xFF)
+#define WIREGUARDIF_MTU (1420)
 struct wireguardif_init_data
 {
     const char *private_key;
