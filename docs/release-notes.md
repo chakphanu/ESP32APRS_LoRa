@@ -6,6 +6,13 @@ What changes for users, and what to check after an update. Newest first.
 
 ## Unreleased
 
+### VPN: the tunnel follows the modem when WiFi STA is turned off
+
+On a device with a modem and the access point on, turning WiFi STA off left the tunnel on a link that was gone,
+until a restart. Now it moves to the modem (PPP) in a few seconds, and a move that finds no link is tried again
+every 10 s. To check after the update: turn WiFi STA off and look for a new handshake at the server. Keep a way to
+reach the access point of the device while you try it.
+
 ### DashBoard: the battery
 
 - Only a board with a battery: T-Beam S3 1W, BPF, Supreme and V1.2, Heltec V3 and Wireless Tracker, APRS LoRa HT, the

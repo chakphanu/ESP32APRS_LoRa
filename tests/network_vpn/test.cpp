@@ -23,6 +23,7 @@ bool randomFails = false, netifFails = false;
 bool randomReady = false;
 time_t handshake = 0;
 int netifs = 0, peers = 0, connects = 0, changes = 0, moves = 0;
+bool noLink = false; // The library finds no link to move the tunnel to.
 wireguardif_peer added; // the last peer, and its preshared key
 uint8_t addedKey[32];
 ip_addr_t endpoint;
@@ -109,7 +110,7 @@ err_t wireguardif_add_peer(netif *n, wireguardif_peer *peer, uint8_t *index)
 }
 err_t wireguardif_connect(netif *n, uint8_t) { assert(n); ++connects; return 0; }
 time_t wireguardif_latest_handshake(netif *n, uint8_t index) { assert(n && coreLocked && index == 0); return handshake; }
-err_t wireguardif_changedevice(netif *n) { assert(n && coreLocked); ++changes; return 0; }
+err_t wireguardif_changedevice(netif *n) { assert(n && coreLocked); ++changes; return noLink ? -1 : 0; }
 err_t wireguardif_update_endpoint(netif *n, uint8_t, const ip_addr_t *address, uint16_t port)
 {
     assert(n && coreLocked && port == 51820);
@@ -288,6 +289,22 @@ int main(int argc, char **argv)
     assert(connects == before + 1 && changes == changed + 1);
     pass(1);
     assert(connects == before + 1);
+    // Without a link to move to, the server is not addressed, and it is tried again.
+    noLink = true;
+    const int unmoved = connects;
+    vpnRenewAt(now);
+    pass(1);
+    assert(changes == changed + 2 && connects == unmoved);
+    pass(9000);
+    assert(changes == changed + 2);
+    pass(1001);
+    assert(changes == changed + 3 && connects == unmoved);
+    noLink = false;
+    pass(10001);
+    assert(changes == changed + 4 && connects == unmoved + 1);
+    pass(10001);
+    assert(changes == changed + 4);
+
     handshake = 0;
     config.vpn = false;
     said.clear();

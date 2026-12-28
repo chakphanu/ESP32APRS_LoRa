@@ -951,9 +951,26 @@ static void wireguardif_tmr(void *arg) {
 }
 
 
+#if (!defined(ESP8266) || defined(IDF_VER)) && !defined(LIBRETINY)
+// The link under the tunnel: the station, else the modem, each only with an address. A link
+// that lwIP does not have any more can still be registered in esp_netif, which then answers
+// ESP_OK and writes no name. So only a netif that is found counts.
+static struct netif *wireguardif_uplink(void) {
+	static const char *const keys[] = {"WIFI_STA_DEF", "PPP_DEF"};
+	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+		char name[8] = {0,};
+		if (esp_netif_get_netif_impl_name(esp_netif_get_handle_from_ifkey(keys[i]), name) != ESP_OK)
+			continue;
+		struct netif *link = netif_find(name);
+		if (link != NULL && !ip_addr_isany(&link->ip_addr))
+			return link;
+	}
+	return NULL;
+}
+#endif
+
 err_t wireguardif_init(struct netif *netif) {
 	err_t result;
-	esp_err_t err = ESP_FAIL;
 	struct wireguardif_init_data *init_data;
 	struct wireguard_device *device;
 	struct udp_pcb *udp;
@@ -963,53 +980,8 @@ err_t wireguardif_init(struct netif *netif) {
 	struct netif* underlying_netif = NULL;
 
 #if (!defined(ESP8266) || defined(IDF_VER)) && !defined(LIBRETINY)
-	char lwip_netif_name[8] = {0,};
-
-	// list of interfaces to try to bind wireguard to
-	//const char* ifkeys[3] = {"WIFI_STA_DEF", "ETH_DEF", "PPP_DEF"};
-	const char* ifkeys[3] = {"WIFI_STA_DEF", "PPP_DEF","ETH_DEF"};
-	//const char* ifkeys[3] = {"PPP_DEF","WIFI_STA_DEF", "ETH_DEF"};
-
-	// ifkey will contain the selected interface key
-	const char* ifkey = NULL;
-
-	//ESP_LOGD(TAG, "looking for available network interface");
-	for (int i = 0; i < sizeof(ifkeys) / sizeof(char *) && err != ESP_OK; i++) {
-		ifkey = ifkeys[i];
-		err = esp_netif_get_netif_impl_name(esp_netif_get_handle_from_ifkey(ifkey), lwip_netif_name);
-		//ESP_LOGV(TAG, "esp_netif_get_netif_impl_name(%s): %s", ifkey, esp_err_to_name(err));
-		underlying_netif = netif_find(lwip_netif_name);
-		if (underlying_netif != NULL) {
-			if(underlying_netif->name[0]=='s' && underlying_netif->name[1]=='t') {
-				if(&underlying_netif->ip_addr == NULL || ip_addr_isany(&underlying_netif->ip_addr)) {
-					//ESP_LOGD(TAG, "skipping network interface: %s (%s) - no IP address", ifkey, lwip_netif_name);
-					err = ESP_FAIL;
-					continue;
-				}
-				break;
-			}
-			if(underlying_netif->name[0]=='p' && underlying_netif->name[1]=='p') {
-				// PPP interface - assume it's up
-				if(&underlying_netif->ip_addr == NULL || ip_addr_isany(&underlying_netif->ip_addr)) {
-					//ESP_LOGD(TAG, "skipping network interface: %s (%s) - no IP address", ifkey, lwip_netif_name);
-					err = ESP_FAIL;
-					continue;
-				}
-				break;
-			}
-			err = ESP_FAIL;
-		}
-	}
-	if (err != ESP_OK) {
-		//ESP_LOGE(TAG, "could not find an available network interface");
-		result = ERR_IF;
-		goto fail;
-	}
-
-	underlying_netif = netif_find(lwip_netif_name);
-
+	underlying_netif = wireguardif_uplink();
 	if (underlying_netif == NULL) {
-		//ESP_LOGE(TAG, "netif_find: cannot find %s (%s)", ifkey, lwip_netif_name);
 		result = ERR_IF;
 		goto fail;
 	}
@@ -1160,57 +1132,13 @@ err_t wireguardif_changedevice(struct netif *netif) {
 	
 	LWIP_ASSERT("netif != NULL", (netif != NULL));
 	LWIP_ASSERT("state != NULL", (netif->state != NULL));
-	err_t result;
-	esp_err_t err = ESP_FAIL;
+	err_t result = ERR_OK;
 	struct netif* underlying_netif = NULL;
 
 #if (!defined(ESP8266) || defined(IDF_VER)) && !defined(LIBRETINY)
-	char lwip_netif_name[8] = {0,};
-	const char* ifkeys[3] = {"WIFI_STA_DEF", "PPP_DEF","ETH_DEF"};
-	//const char* ifkeys[3] = {"PPP_DEF","WIFI_STA_DEF", "ETH_DEF"};
-
-	// ifkey will contain the selected interface key
-	const char* ifkey = NULL;
-
-	//ESP_LOGD(TAG, "looking for available network interface");
-	for (int i = 0; i < sizeof(ifkeys) / sizeof(char *) && err != ESP_OK; i++) {
-		ifkey = ifkeys[i];
-		err = esp_netif_get_netif_impl_name(esp_netif_get_handle_from_ifkey(ifkey), lwip_netif_name);
-		//ESP_LOGV(TAG, "esp_netif_get_netif_impl_name(%s): %s", ifkey, esp_err_to_name(err));
-		underlying_netif = netif_find(lwip_netif_name);
-		if (underlying_netif != NULL) {
-			if(underlying_netif->name[0]=='s' && underlying_netif->name[1]=='t') {
-				if(&underlying_netif->ip_addr == NULL || ip_addr_isany(&underlying_netif->ip_addr)) {
-					//ESP_LOGD(TAG, "skipping network interface: %s (%s) - no IP address", ifkey, lwip_netif_name);
-					err = ESP_FAIL;
-					continue;
-				}
-				break;
-			}
-			if(underlying_netif->name[0]=='p' && underlying_netif->name[1]=='p') {
-				// PPP interface - assume it's up
-				if(&underlying_netif->ip_addr == NULL || ip_addr_isany(&underlying_netif->ip_addr)) {
-					//ESP_LOGD(TAG, "skipping network interface: %s (%s) - no IP address", ifkey, lwip_netif_name);
-					err = ESP_FAIL;
-					continue;
-				}
-				break;
-			}
-			err = ESP_FAIL;
-		}
-	}
-	if (err != ESP_OK) {
-		//ESP_LOGE(TAG, "could not find an available network interface");
-		result = ERR_IF;
-		return result;
-	}
-
-	underlying_netif = netif_find(lwip_netif_name);
-
+	underlying_netif = wireguardif_uplink();
 	if (underlying_netif == NULL) {
-		//ESP_LOGE(TAG, "netif_find: cannot find %s (%s)", ifkey, lwip_netif_name);
-		result = ERR_IF;
-		return result;
+		return ERR_IF;
 	}
 #else  // (!defined(ESP8266) || defined(IDF_VER)) && !defined(LIBRETINY)
 	underlying_netif = netif_default;

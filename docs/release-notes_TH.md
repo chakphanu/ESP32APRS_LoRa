@@ -6,6 +6,12 @@
 
 ## ยังไม่ออกรุ่น
 
+### VPN: tunnel ย้ายไปใช้โมเด็มเมื่อปิด WiFi STA
+
+อุปกรณ์ที่มีโมเด็มและเปิด AP ไว้ เมื่อปิด WiFi STA tunnel จะค้างอยู่บน link ที่ไม่มีแล้วจนกว่าจะ restart
+ตอนนี้จะย้ายไปใช้โมเด็ม (PPP) ภายในไม่กี่วินาที และถ้ายังหา link ไม่ได้จะลองใหม่ทุก 10 วินาที
+ตรวจหลังอัปเดต: ปิด WiFi STA แล้วดูว่ามี handshake ใหม่ที่ server ระหว่างลองควรมีทางเข้า AP ของอุปกรณ์ไว้
+
 ### DashBoard: battery
 
 - เฉพาะบอร์ดที่มี battery: T-Beam S3 1W, BPF, Supreme และ V1.2, Heltec V3 และ Wireless Tracker, APRS LoRa HT, ทุ่น

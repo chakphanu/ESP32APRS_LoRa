@@ -4,6 +4,7 @@ struct ip4_addr_t { uint32_t addr; };
 struct ip_addr_t { ip4_addr_t v4; };
 struct netif { void *state; };
 using err_t = int;
+inline constexpr err_t ERR_OK = 0;
 using netif_init_fn = err_t (*)(netif *);
 using netif_input_fn = err_t (*)(void *, netif *);
 extern bool coreLocked;

@@ -10,6 +10,8 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 
 ### Since release candidate 3
 
+- Fixed: the VPN moves to the modem when WiFi STA is turned off while the access point stays on. Before, the
+  tunnel was lost until a restart.
 - The tabs stand in four groups with a color each, with MSG next to the DashBoard.
 - The dashboard shows the battery of a board that has one in a card Power: voltage, current, charge and solar voltage.
 - A card Sensors on the dashboard shows the sensors in use. `/api/v1/weather` has `energy_rows`, the sensor rows of

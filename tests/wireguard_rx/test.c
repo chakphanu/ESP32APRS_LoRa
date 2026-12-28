@@ -1,4 +1,5 @@
 // What the tunnel lets in: a packet whose SOURCE is in AllowedIPs of the peer that sent it.
+// And the link under the tunnel: that of the station, else that of the modem.
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -37,12 +38,26 @@ u16_t pbuf_copy_partial(const struct pbuf *p, void *to, u16_t length, u16_t offs
     return length;
 }
 err_t ip_input(struct pbuf *p, struct netif *netif) { (void)netif; ++delivered; pbuf_free(p); return ERR_OK; }
-struct netif *netif_find(const char *name) { (void)name; return NULL; }
+// The links as lwIP and esp_netif know them: the station first, then the modem. A station
+// that was turned off beside the access point stays registered in esp_netif, is gone in
+// lwIP, and esp_netif still answers ESP_OK and writes no name.
+struct esp_netif_obj { const char *key; bool registered; struct netif netif; bool listed; };
+static struct esp_netif_obj links[2] = {{"WIFI_STA_DEF", false, {.name = {'s', 't'}}, false},
+                                        {"PPP_DEF", false, {.name = {'p', 'p'}}, false}};
+static const struct netif *bound;
+
+struct netif *netif_find(const char *name)
+{
+    for (unsigned i = 0; i < 2; ++i)
+        if (links[i].listed && !strncmp(name, links[i].netif.name, 2))
+            return &links[i].netif;
+    return NULL;
+}
 void netif_set_link_up(struct netif *netif) { (void)netif; }
 void netif_set_link_down(struct netif *netif) { (void)netif; }
 struct udp_pcb *udp_new(void) { return NULL; }
 err_t udp_bind(struct udp_pcb *pcb, const ip_addr_t *addr, u16_t port) { (void)pcb, (void)addr, (void)port; return ERR_OK; }
-void udp_bind_netif(struct udp_pcb *pcb, const struct netif *netif) { (void)pcb, (void)netif; }
+void udp_bind_netif(struct udp_pcb *pcb, const struct netif *netif) { (void)pcb; bound = netif; }
 void udp_disconnect(struct udp_pcb *pcb) { (void)pcb; }
 void udp_recv(struct udp_pcb *pcb, udp_recv_fn receive, void *arg) { (void)pcb, (void)receive, (void)arg; }
 void udp_remove(struct udp_pcb *pcb) { (void)pcb; }
@@ -53,8 +68,21 @@ err_t udp_sendto_if(struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *to, u1
 }
 void sys_timeout(u32_t ms, void (*handler)(void *), void *arg) { (void)ms, (void)handler, (void)arg; }
 void sys_untimeout(void (*handler)(void *), void *arg) { (void)handler, (void)arg; }
-esp_netif_t *esp_netif_get_handle_from_ifkey(const char *key) { (void)key; return NULL; }
-esp_err_t esp_netif_get_netif_impl_name(esp_netif_t *netif, char *name) { (void)netif, (void)name; return ESP_FAIL; }
+esp_netif_t *esp_netif_get_handle_from_ifkey(const char *key)
+{
+    for (unsigned i = 0; i < 2; ++i)
+        if (links[i].registered && !strcmp(key, links[i].key))
+            return &links[i];
+    return NULL;
+}
+esp_err_t esp_netif_get_netif_impl_name(esp_netif_t *netif, char *name)
+{
+    if (!netif)
+        return ESP_FAIL;
+    if (netif->listed)
+        memcpy(name, netif->netif.name, 2);
+    return ESP_OK;
+}
 const char *esp_err_to_name(esp_err_t error) { (void)error; return ""; }
 
 static ip4_addr_t ip(unsigned a, unsigned b, unsigned c, unsigned d)
@@ -106,8 +134,49 @@ static bool passes(ip4_addr_t allowed, ip4_addr_t mask, ip4_addr_t source, ip4_a
     return delivered == before + 1;
 }
 
+enum link { gone, kept, noAddress, up }; // kept: registered in esp_netif alone
+
+static void set(unsigned i, enum link state)
+{
+    links[i].registered = state != gone;
+    links[i].listed = state == noAddress || state == up;
+    const ip4_addr_t address = ip(192, 0, 2, 10 + i), none = ip(0, 0, 0, 0);
+    links[i].netif.ip_addr = state == up ? address : none;
+}
+
+// The link that the tunnel takes, or NULL if it finds none and stays where it was.
+static const struct netif *moves(enum link station, enum link modem)
+{
+    static struct wireguard_device device;
+    static struct netif netif;
+    static struct udp_pcb *const socket = (struct udp_pcb *)&device;
+    memset(&device, 0, sizeof(device));
+    netif.state = &device;
+    device.udp_pcb = socket;
+    set(0, station);
+    set(1, modem);
+    bound = NULL;
+    const err_t result = wireguardif_changedevice(&netif);
+    assert((result == ERR_OK) == (bound != NULL) && device.underlying_netif == bound);
+    return bound;
+}
+
+static void testUplink(void)
+{
+    const struct netif *const station = &links[0].netif, *const modem = &links[1].netif;
+    assert(moves(up, up) == station);
+    assert(moves(up, gone) == station);
+    assert(moves(noAddress, up) == modem); // the access point of the station is away
+    assert(moves(gone, up) == modem);      // no station since the start
+    assert(moves(kept, up) == modem);      // the station was turned off beside the access point
+    assert(moves(kept, gone) == NULL);
+    assert(moves(noAddress, noAddress) == NULL);
+    assert(moves(gone, gone) == NULL);
+}
+
 int main(void)
 {
+    testUplink();
     const ip4_addr_t hub = ip(10, 77, 0, 1), own = ip(10, 77, 0, 2), other = ip(10, 9, 9, 9);
     const ip4_addr_t host = ip(255, 255, 255, 255), any = ip(0, 0, 0, 0);
 

@@ -338,8 +338,13 @@ void vpnService()
     if (wg_netif != NULL)
     {
         LOCK_TCPIP_CORE();
-        wireguardif_changedevice(wg_netif);
+        const err_t moved = wireguardif_changedevice(wg_netif);
         UNLOCK_TCPIP_CORE();
+        if (moved != ERR_OK)
+        {
+            log_w("VPN: no link for the tunnel, trying again");
+            return; // the timer is set
+        }
         askForServer(true);
     }
     connected = true;
