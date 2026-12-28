@@ -10,6 +10,7 @@ Compared with `main` at `db96df86` (2026-12-20), which is 0.9e. The proposed ver
 
 ### Since release candidate 3
 
+- The tabs stand in four groups with a color each, with MSG next to the DashBoard.
 - The dashboard shows the battery of a board that has one: voltage, current, charge and solar voltage.
 - The tab Logging is now off until it is turned on (page System, `Logging page`). With it and Syslog off, the
   log lines are not kept and about 7 KB of RAM is free.

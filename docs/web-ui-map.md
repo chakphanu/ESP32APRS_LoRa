@@ -2,7 +2,7 @@
 
 [ภาษาไทย](web-ui-map_TH.md)
 
-The new pages keep the tabs, the sections, the order and the labels of the old ones. This
+The new pages keep the tabs, the sections and the labels of the old ones; the tabs stand in groups. This
 table has every field of the old pages once. *Now* is empty where the label is still the
 same. *Setting* is the name in the settings API (`/api/v1/settings/<group>`); a group with
 several rows, such as the ten sensors, stands here once. tests/web_settings compares the
@@ -17,10 +17,11 @@ back what is stored. A field that the device refuses is marked and explained.
 |---|---|---|
 | All | TX Channel, Location and similar groups of switches stand in one row | Shorter, and they belong together |
 | All | A line at the bottom says when the device does not answer | The values on the page may be old then |
-| Logging | A new tab of NAWS4 between System and File shows the debug log as it is written, with a filter and a download. It is there only while `Logging page` on the page System is on | It was on the serial port only |
-| Memory | A new tab between System and File (after Logging on NAWS4) shows who has reserved how much RAM, and the stack of each task | The pages showed only used and free |
+| Logging | A new tab of NAWS4 between File and Memory shows the debug log as it is written, with a filter and a download. It is there only while `Logging page` on the page System is on | It was on the serial port only |
+| Memory | A new tab between File and About (after Logging on NAWS4) shows who has reserved how much RAM, and the stack of each task | The pages showed only used and free |
 | All | LOG OUT opens the login window of the browser. Cancel it to stay logged out | Only this makes the browser forget the login |
 | All | A menu for the language beside Theme: explanations, warnings and errors in Thai or English. The names stay English. The choice is stored in the device | The names are those of the manuals and of other users |
+| All | The tabs stand in four groups with a color each: DashBoard and MSG, then the pages of the station, of the network and of the device | MSG is used often, and related pages are found together |
 | All | A question before a page with unsaved changes is left | One tab too early lost the entries |
 | MOD, WiFi | A line below Enable names what uses the port, bus or network although it is off | GNSS, the modem, the display and the start with power do not ask this switch |
 | MOD, System | A line below a pin says what else has it, or that the board has wired it | Two parts on one pin do not work, and nothing told so |

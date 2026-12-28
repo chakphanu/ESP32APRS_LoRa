@@ -118,10 +118,10 @@ for group, key in re.findall(r'"(\w+)\.(\w+)": "', texts):
 entries = re.findall(r'"(\w+)"', re.search(r"const pages = \[(.*?)\];", app, re.S)[1])
 inside = dict(re.findall(r'(\w+): "(\w+)"', re.search(r"const inside = \{(.*?)\};", app)[1]))
 assert set(inside.values()) <= set(entries) and not set(inside) & set(entries)
-# The names and the order that users know from the old pages.
+# The names that users know from the old pages, in the order of the groups.
 words = dict(re.findall(r'(\w+): "([^"]*)"', texts.split("export const")[1]))
-assert [words[name] for name in entries] == ["DashBoard", "Radio", "IGATE", "DIGI", "TRACKER", "WX", "TLM", "SENSOR", "VPN", "MQTT",
-                                             "MSG", "WiFi", "MOD", "System", "Logging", "Memory", "File", "About"]
+assert [words[name] for name in entries] == ["DashBoard", "MSG", "Radio", "IGATE", "DIGI", "TRACKER", "WX", "TLM", "SENSOR", "WiFi",
+                                             "VPN", "MQTT", "MOD", "System", "File", "Logging", "Memory", "About"]
 assert used | set(entries) | set(inside) == defined, (used | set(entries) | set(inside)) ^ defined
 
 for name in (*entries, *inside):

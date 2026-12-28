@@ -137,7 +137,11 @@ assert.deepEqual([localStorage.lang, loads, document.documentElement.lang, alert
 // The tabs keep the old names and order. A page without a tab leaves that of its
 // parent active and links back to it.
 const nav = [...document.body.all()].find((n) => n.tagName === "NAV"), active = () => nav.children.filter((n) => n.ariaCurrent).map((n) => n.textContent);
-assert.equal(nav.textContent, "DashBoardRadioIGATEDIGITRACKERWXTLMSENSORVPNMSGWiFiMODSystemMemoryFileAbout", "without MQTT");
+assert.equal(nav.textContent, "DashBoardMSGRadioIGATEDIGITRACKERWXTLMSENSORWiFiVPNMODSystemFileMemoryAbout", "without MQTT");
+// Each tab has the class of its group, which gives its color.
+const tabsOf = (group) => nav.children.filter((n) => n.className === group).map((n) => n.textContent).join(" ");
+assert.deepEqual(["often", "station", "network", "device"].map(tabsOf),
+  ["DashBoard MSG", "Radio IGATE DIGI TRACKER WX TLM SENSOR", "WiFi VPN", "MOD System File Memory About"]);
 assert.deepEqual(active(), ["Radio"]);
 globalThis.location.hash = "#/packets";
 moved();
@@ -147,7 +151,7 @@ assert.match(main.textContent, /^DashBoard . Packets/);
 assert.equal(main.children[0].children[0].href, "#/dashboard");
 // The card of syslog tells the menu about the page Logging.
 listeners.logpage({ detail: true });
-assert.match(nav.textContent, /SystemLoggingMemory/);
+assert.match(nav.textContent, /FileLoggingMemory/);
 assert.deepEqual(active(), ["DashBoard"]);
 listeners.logpage({ detail: false });
 assert.ok(!nav.textContent.includes("Logging"));

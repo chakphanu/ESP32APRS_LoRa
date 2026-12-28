@@ -403,8 +403,9 @@ in, and after "Show" otherwise. Call signs are no secret, so `/api/v1/dashboard`
 
 ### New web pages
 
-The pages have the same tabs, names and order as before, in softer colors, with a dark theme and
-a layout for phones. [web-ui-map.md](web-ui-map.md) says where each old field is now. The browser
+The pages have the same tabs and names as before, in softer colors, with a dark theme and a layout for
+phones. The tabs stand in four groups with a color each: DashBoard and MSG, the station, the network and the
+device. [web-ui-map.md](web-ui-map.md) says where each old field is now. The browser
 keeps the pages, so they open faster, and they no longer ask for the login to look at the dashboard.
 
 - The menu beside Theme chooses the language of explanations, warnings and errors: English or Thai.

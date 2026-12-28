@@ -67,9 +67,16 @@ header button, header select { width: auto; min-height: 1.75rem; padding: 0 .6re
 header option { background: var(--card); color: var(--text); }
 footer { padding: .6rem; font-size: .75rem; border-radius: 0 0 .4rem .4rem; }
 nav { position: relative; display: flex; flex-wrap: wrap; gap: .2rem; padding: .6rem .6rem 0; border-bottom: 1px solid var(--frame); }
-nav a { padding: .3rem .55rem; font-size: .9rem; border: 1px solid var(--edge); border-bottom: 0; border-radius: .6rem .6rem 0 0; background: var(--bg); color: var(--text); text-decoration: none; white-space: nowrap; }
-nav a:hover { background: var(--tint); }
-nav a[aria-current] { background: var(--good); border-color: var(--good); color: #fff; }
+nav a { padding: .3rem .55rem; font-size: .9rem; border: 1px solid var(--edge); border-top: 3px solid var(--hue); border-bottom: 0; border-radius: .6rem .6rem 0 0; background: var(--bg); background: color-mix(in srgb, var(--hue) 18%, var(--card)); color: var(--text); text-decoration: none; white-space: nowrap; }
+nav a:hover { background: var(--tint); background: color-mix(in srgb, var(--hue) 34%, var(--card)); }
+nav a[aria-current] { background: var(--hue); border-color: var(--hue); color: #fff; }
+/* One color for each group of tabs. Red and yellow say error and warning here. The gap
+   between the groups shows them also to an eye that does not tell the colors apart. */
+nav .often { --hue: var(--good); }
+nav .station { --hue: #2b6cc0; }
+nav .network { --hue: #7a4fb5; }
+nav .device { --hue: #66717f; }
+nav .often + :not(.often), nav .station + :not(.station), nav .network + :not(.network) { margin-left: .7rem; }
 .alarm { position: sticky; top: 0; z-index: 9; margin: 0; padding: .5rem 1rem; background: var(--alarm); color: #fff; font-weight: 700; }
 .alarm a { color: #fff; }
 main { padding: var(--pad); }

@@ -2,10 +2,12 @@ import { h, api, get, poll, hasChanges } from "./core.js";
 import { text } from "./text.js";
 import { help, language, languageFor, languages } from "./help.js";
 
-// The tabs, with the names and the order that users know from the old pages. Each is a
-// module of the same name.
-const pages = ["dashboard", "radio", "igate", "digi", "tracker", "wx", "tlm", "sensor",
-  "vpn", "mqtt", "messages", "wifi", "mod", "system", "logging", "memory", "files", "about"];
+// The tabs, with the names that users know from the old pages, in groups: what is used
+// often, the APRS station, the network and the device. Each is a module of the same name.
+const pages = [["dashboard", "messages"], ["radio", "igate", "digi", "tracker", "wx", "tlm", "sensor"],
+  ["wifi", "vpn", "mqtt"], ["mod", "system", "files", "logging", "memory", "about"]];
+// The class of each group, which gives its tabs a color in app.css.
+const groups = ["often", "station", "network", "device"];
 // Pages without a tab of their own, and the tab from which they open.
 const inside = { packets: "dashboard", gnss: "dashboard", commands: "system" };
 const start = "dashboard";
@@ -73,7 +75,7 @@ function mark(tab) {
 async function show() {
   shown = location.hash;
   const wanted = shown.slice(2);
-  const name = Object.hasOwn(inside, wanted) || pages.includes(wanted) ? wanted : start, tab = inside[name] || name;
+  const name = Object.hasOwn(inside, wanted) || pages.some((group) => group.includes(wanted)) ? wanted : start, tab = inside[name] || name;
   mark(tab);
   const page = h("div", { className: "page" }, text.loading);
   main.replaceChildren(...(inside[name] ? [h("p", { className: "way" }, h("a", { href: "#/" + tab }, text[tab]), " \u203a " + text[name])] : []), page);
@@ -95,7 +97,9 @@ function drawMenu(system) {
   // The name of a new device is that of the product.
   host.textContent = system.host === product ? "" : system.host;
   version.textContent = "V" + system.version;
-  const draw = () => tabs.replaceChildren(...pages.filter((name) => (needs[name] ? system[needs[name]] : system[name] !== false)).map((name) => h("a", { id: "tab-" + name, href: "#/" + name }, text[name])));
+  const has = (name) => (needs[name] ? system[needs[name]] : system[name] !== false);
+  const draw = () => tabs.replaceChildren(...pages.flatMap((names, i) => names.filter(has)
+    .map((name) => h("a", { id: "tab-" + name, href: "#/" + name, className: groups[i] }, text[name]))));
   draw();
   // The card of syslog tells whether the page Logging is on, so its tab comes or goes at once.
   addEventListener("logpage", ({ detail }) => { system.log_page = detail; draw(); mark(current); });
